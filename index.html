@@ -1,0 +1,188 @@
+// ==================== CUSTOMER VIEW ====================
+function checkCustomerView() {
+  if (window.location.hash && window.location.hash.length > 5 && window.location.hash !== '#/customer') {
+    try {
+      const data = JSON.parse(decodeURIComponent(window.location.hash.substring(1)));
+      if (data && data.flyerId) {
+        document.getElementById('admin-view').classList.add('hidden');
+        document.getElementById('customer-view').classList.remove('hidden');
+        loadCustomerView(data.flyerId);
+        return;
+      }
+    } catch(e) { console.log('Invalid hash:', e); }
+  }
+  document.getElementById('admin-view').classList.remove('hidden');
+  document.getElementById('customer-view').classList.add('hidden');
+}
+
+let customerProducts = {};
+
+function loadCustomerView(flyerId) {
+  const flyers = getData(STORAGE_KEYS.flyers);
+  const flyer = flyers.find(f => f.id === flyerId);
+  if (!flyer) { document.getElementById('cust-products').innerHTML = '&lt;p class="text-muted text-center"&gt;Encarte não encontrado. Verifique o link.&lt;/p&gt;'; return; }
+  const settings = getSettings();
+  document.getElementById('cust-business-name').textContent = settings.businessName || '';
+  document.title = (settings.businessName || 'Cotação') + ' - Smart Insert';
+  customerProducts = {};
+  const products = getData(STORAGE_KEYS.products);
+  const container = document.getElementById('cust-products');
+  if (!flyer.products || Object.keys(flyer.products).length === 0) { container.innerHTML = '&lt;p class="text-muted text-center"&gt;Este encarte não possui produtos.&lt;/p&gt;'; return; }
+  let html = '&lt;div class="grid-2"&gt;';
+  Object.keys(flyer.products).forEach(pid => {
+    const p = products.find(x => x.id === pid);
+    if (!p) return;
+    const price = flyer.products[pid].price;
+    const key = 'cp_' + pid;
+    customerProducts[key] = { productId: pid, name: p.name, imageUrl: p.imageUrl, price: price };
+    html += '&lt;div class="card" id="cust-card-' + key + '"&gt;&lt;div class="flex"&gt;&lt;img class="thumb" src="' + (p.imageUrl||'') + '" style="width:70px;height:70px;object-fit:cover"&gt;&lt;div style="margin-left:12px;flex:1"&gt;&lt;strong&gt;' + escapeHtml(p.name) + '&lt;/strong&gt;&lt;p style="font-size:22px;color:var(--green);font-weight:700" class="mt-1"&gt;R$ ' + Number(price).toFixed(2).replace('.',',') + '&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class="flex mt-2" style="align-items:center;gap:8px"&gt;&lt;label style="font-size:12px;color:var(--text2)"&gt;Qtd:&lt;/label&gt;&lt;button class="btn btn-sm" onclick="changeQty(\'' + key + '\',-1)"&gt;-&lt;/button&gt;&lt;input type="number" id="qty-' + key + '" value="1" min="1" style="width:60px;text-align:center" onchange="updateQty(\'' + key + '\')"&gt;&lt;button class="btn btn-sm" onclick="changeQty(\'' + key + '\',1)"&gt;+&lt;/button&gt;&lt;span style="margin-left:auto;font-weight:600;color:var(--accent)" id="subtotal-' + key + '"&gt;R$ ' + price.toFixed(2).replace('.',',') + '&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;';
+  });
+  html += '&lt;/div&gt;';
+  container.innerHTML = html;
+  window.customerProducts = customerProducts;
+  calculateTotal();
+}
+
+function changeQty(key, delta) {
+  const input = document.getElementById('qty-' + key);
+  let val = parseInt(input.value) || 1;
+  val = Math.max(1, val + delta);
+  input.value = val;
+  updateQty(key);
+}
+
+function updateQty(key) {
+  const input = document.getElementById('qty-' + key);
+  let qty = parseInt(input.value) || 1;
+  if (!window.customerProducts[key]) return;
+  const cp = window.customerProducts[key];
+  const subtotal = cp.price * qty;
+  document.getElementById('subtotal-' + key).textContent = 'R$ ' + subtotal.toFixed(2).replace('.', ',');
+  window.customerProducts[key].qty = qty;
+  window.customerProducts[key].subtotal = subtotal;
+  calculateTotal();
+}
+
+function calculateTotal() {
+  let total = 0;
+  Object.values(window.customerProducts || {}).forEach(cp => { total += (cp.qty || 1) * cp.price; });
+  document.getElementById('cust-total').textContent = 'R$ ' + total.toFixed(2).replace('.', ',');
+}
+
+function sendWhatsApp() {
+  const settings = getSettings();
+  const phone = settings.whatsapp;
+  if (!phone) { alert('Configure o número do WhatsApp nas Configurações primeiro!'); return; }
+  const name = document.getElementById('cust-name').value.trim();
+  if (!window.customerProducts || Object.keys(window.customerProducts).length === 0) return;
+  let msg = '*📋 Cotação - ' + (settings.businessName || 'Minha Empresa') + '*%0A%0A';
+  let total = 0;
+  Object.values(window.customerProducts).forEach(cp => {
+    if ((cp.qty || 1) > 0) {
+      msg += '• ' + cp.name + '%0A  ' + cp.qty + 'x R$ ' + cp.price.toFixed(2).replace('.', ',') + ' = R$ ' + cp.subtotal.toFixed(2).replace('.', ',') + '%0A%0A';
+      total += cp.subtotal;
+    }
+  });
+  msg += '*📌 TOTAL: R$ ' + total.toFixed(2).replace('.', ',') + '*%0A%0A';
+  if (name) msg += '*Nome:* ' + name + '%0A%0A';
+  msg += '_Enviado via Smart Insert_';
+  window.open('https://wa.me/' + phone + '?text=' + msg, '_blank');
+}
+
+// ==================== SETTINGS ====================
+function saveSettings() {
+  const settings = { businessName: document.getElementById('setting-business-name').value.trim(), whatsapp: document.getElementById('setting-whatsapp').value.trim() };
+  localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+  alert('Configurações salvas!');
+  logAction('Configurações atualizadas');
+}
+
+// ==================== IMPORT/EXPORT ====================
+function exportJSON() {
+  const data = { products: getData(STORAGE_KEYS.products), flyers: getData(STORAGE_KEYS.flyers), settings: getSettings(), exportDate: new Date().toISOString(), source: 'Smart Insert - Importação Parcial (10 produtos do catálogo original)' };
+  downloadFile(JSON.stringify(data, null, 2), 'smart-insert-export.json', 'application/json');
+  logAction('Catálogo exportado em JSON');
+}
+
+function exportCSV() {
+  const products = getData(STORAGE_KEYS.products);
+  let csv = 'Nome,Imagem,Preco%0A';
+  products.forEach(p => { csv += '"' + p.name.replace(/"/g,'""') + '","' + (p.imageUrl||'') + '",0%0A'; });
+  downloadFile(csv, 'smart-insert-catalog.csv', 'text/csv');
+  logAction('Catálogo exportado em CSV');
+}
+
+function importFile(event) {
+  const file = event.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      if (file.name.endsWith('.json')) {
+        const data = JSON.parse(e.target.result);
+        if (data.products && data.products.length > 0) {
+          let existing = getData(STORAGE_KEYS.products);
+          const existingNames = new Set(existing.map(p => p.name.toLowerCase()));
+          let added = 0;
+          data.products.forEach(p => {
+            if (!existingNames.has(p.name.toLowerCase())) {
+              existing.push({ id: generateId(), name: p.name, imageUrl: p.imageUrl || '' });
+              added++;
+            }
+          });
+          setData(STORAGE_KEYS.products, existing);
+          renderProducts(); updateStats();
+          alert('Importação concluída: ' + added + ' novos produtos adicionados (' + (data.source || 'sem fonte') + ')');
+          logAction('Importação: ' + added + ' novos produtos');
+        }
+        if (data.settings) { localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(data.settings)); logAction('Configurações importadas'); }
+      } else {
+        const lines = e.target.result.split('\n').filter(l => l.trim());
+        if (lines.length > 1) {
+          let products = getData(STORAGE_KEYS.products);
+          let headers = lines[0].split(',');
+          let nameIdx = headers.findIndex(h => h.toLowerCase().includes('nome'));
+          let imgIdx = headers.findIndex(h => h.toLowerCase().includes('imagem') || h.toLowerCase().includes('img'));
+          for (let i = 1; i &lt; lines.length; i++) {
+            const cols = lines[i].split(',');
+            if (cols[nameIdx]) {
+              const name = cols[nameIdx].replace(/"/g, '').trim();
+              const image = imgIdx >= 0 ? cols[imgIdx].replace(/"/g, '').trim() : '';
+              if (name && !products.find(p => p.name.toLowerCase() === name.toLowerCase())) {
+                products.push({ id: generateId(), name, imageUrl: image });
+              }
+            }
+          }
+          setData(STORAGE_KEYS.products, products);
+          renderProducts(); updateStats();
+          alert('Importação CSV concluída!');
+          logAction('Importação CSV concluída');
+        }
+      }
+    } catch(err) { alert('Erro ao importar arquivo: ' + err.message); }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+function downloadFile(content, filename, type) {
+  const blob = new Blob([content], { type: type + ';charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+function exportAllData() { exportJSON(); }
+
+function clearAllData() {
+  if (!confirm('⚠️ ATENÇÃO: Isso apagará TODOS os dados (produtos, encartes, configurações). Continuar?')) return;
+  if (!confirm('Tem certeza absoluta? Esta ação não pode ser desfeita.')) return;
+  Object.values(STORAGE_KEYS).forEach(key => localStorage.removeItem(key));
+  localStorage.clear();
+  location.reload();
+}
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
