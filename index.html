@@ -138,6 +138,7 @@ img{max-width:100%}
 .lightbox-close{position:fixed;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:#fff;font-size:22px;line-height:1}
 .customer-item h3{font-size:14px;margin:2px 0 6px;line-height:1.35}
 .price{color:var(--green);font-weight:800;font-size:19px}
+.metric{font-size:12px;color:var(--muted);margin:2px 0 0}
 .price.pending{color:var(--muted);font-size:13px;font-weight:600}
 .qty-row{display:flex;align-items:center;gap:7px;margin-top:10px;flex-wrap:wrap}
 .qty-row button{width:32px;height:32px;border-radius:8px;background:#eef2f5;border:1px solid var(--line);font-weight:800;font-size:16px}
@@ -340,6 +341,7 @@ img{max-width:100%}
     <img id="lightbox-img" src="" alt="">
     <h3 id="lightbox-name"></h3>
     <div class="lb-price" id="lightbox-price"></div>
+    <div class="metric" id="lightbox-metric" style="text-align:center"></div>
     <div class="lb-hint">Toque na foto para ampliar mais · toque fora ou na tecla Esc para fechar</div>
     <div class="btn-row" style="justify-content:center;margin-top:14px"><button class="btn accent small" id="lightbox-add" onclick="addToDraftFromLightbox()">Adicionar à cotação</button></div>
   </div>
@@ -381,6 +383,44 @@ function parseBRL(text){
   else if(!/^\d+(\.\d{1,2})?$/.test(s)) return null;
   const v = Number(s);
   return Number.isFinite(v) && v > 0 ? v : null;
+}
+
+/* Valor por kg, por litro ou por unidade, para a página do cliente.
+   Regra do Diogo: kg/L só quando a embalagem passa de 1,999 kg/L;
+   unidades sempre mostram o valor por unidade. */
+function parseNumBR(s){ return parseFloat(String(s).replace(',', '.')); }
+function metricPrice(p){
+  if(p.preco == null) return '';
+  const emb = String(p.embalagem || '').trim();
+  if(!emb) return '';
+  const preco = Number(p.preco);
+  let m;
+  // 10X1KG, 10 X 1,01KG, 2X500G: pacote com unidades
+  m = emb.match(/(\d+)\s*[xX]\s*([\d]+(?:[.,]\d+)?)\s*(kg|g|l|ml)\b/i);
+  if(m){
+    const units = Number(m[1]);
+    if(units > 1) return money(preco / units) + '/unidade';
+  }
+  // C/100, C/400, C/10, C/150, C/300, C/50
+  m = emb.match(/C\/\s*(\d+)/i);
+  if(m){ const units = Number(m[1]); if(units > 0) return money(preco / units) + '/unidade'; }
+  // Embalagem só com número: 100, 400, 50 (unidades)
+  if(/^\d+$/.test(emb)){ const units = Number(emb); if(units > 0) return money(preco / units) + '/unidade'; }
+  // Peso/volume: 5KG, 1,01KG, 9.8KG, 500G, 1L, 960ml, 3.3KG(2KG D)
+  m = emb.match(/([\d]+(?:[.,]\d+)?)\s*(kg|g|l|ml)\b/i);
+  if(!m) return '';
+  let v = parseNumBR(m[1]); const u = m[2].toLowerCase();
+  if(u === 'g') v = v / 1000;   // gramas -> kg
+  if(u === 'ml') v = v / 1000;  // ml -> L
+  if(u === 'kg' || u === 'g'){
+    if(v > 1.999) return money(preco / v) + '/kg';
+    return '';
+  }
+  if(u === 'l' || u === 'ml'){
+    if(v > 1.999) return money(preco / v) + '/L';
+    return '';
+  }
+  return '';
 }
 function b64url(obj){
   const bytes = new TextEncoder().encode(JSON.stringify(obj));
@@ -450,13 +490,14 @@ function photoHtml(p, zoomable){
 /* ---- lightbox: ampliar a foto (item 2) ---- */
 let lightboxProductId = null;
 function openLightbox(id){
-  const p = findProduct(id) || (customerData && customerData.itens.find(it => String(it.id) === String(id))) || null;
+  const p = (customerData && customerData.itens.find(it => String(it.id) === String(id))) || (draft.itens.find(it => String(it.id) === String(id))) || findProduct(id) || null;
   if(!p || !p.foto) return;
   lightboxProductId = String(p.id);
   const img = $('#lightbox-img');
   img.src = p.foto; img.alt = p.nome; img.classList.remove('zoomed');
   $('#lightbox-name').textContent = p.nome + (p.embalagem ? ' — ' + p.embalagem : '');
   $('#lightbox-price').textContent = p.preco != null ? money(p.preco) : 'Vou verificar e já te passo o valor.';
+  const lbm = $('#lightbox-metric'); if(lbm) lbm.textContent = metricPrice(p);
   $('#lightbox-add').classList.toggle('hidden', !!customerData);
   $('#lightbox').classList.remove('hidden');
   document.body.style.overflow = 'hidden';
@@ -670,6 +711,7 @@ function renderDraft(){
     '<div class="draft-item" data-draft-id="' + esc(it.id) + '">' +
     '<div style="cursor:zoom-in" onclick="openLightbox(\'' + esc(it.id) + '\')">' + photoHtml(it) + '</div>' +
     '<div><strong>' + esc(it.nome) + '</strong><span class="emb">' + esc(it.embalagem || '') + (it.qtdColagem ? ' · qtd. na colagem: ' + it.qtdColagem : '') + '</span>' +
+    (it.preco != null && metricPrice(it) ? '<span class="small muted" style="display:block">' + metricPrice(it) + '</span>' : '') +
     (it.preco == null ? '<span class="small" style="color:#8a6d00">Sem preço — será exibido “Vou verificar e já te passo o valor.”</span>' : '') + '</div>' +
     '<input type="text" inputmode="decimal" placeholder="Preço R$" aria-label="Preço de ' + esc(it.nome) + '" value="' + (it.preco != null ? String(it.preco).replace('.', ',') : '') + '" onchange="setDraftPrice(\'' + esc(it.id) + '\', this.value)" data-price="' + esc(it.id) + '">' +
     '<button class="rm" aria-label="Remover ' + esc(it.nome) + '" onclick="removeFromDraft(\'' + esc(it.id) + '\')">×</button></div>'
@@ -1106,6 +1148,7 @@ function renderCustomerItems(){
     '<article class="customer-item"><div class="product-image" onclick="openLightbox(\'' + esc(p.id) + '\')" role="button" tabindex="0" aria-label="Ampliar foto de ' + esc(p.nome) + '">' + photoHtml(p, true) + '</div>' +
     '<div style="min-width:0;flex:1"><h3>' + esc(p.nome) + '</h3><div class="muted small">' + esc(p.embalagem || '') + '</div>' +
     (p.preco != null ? '<div class="price">' + money(p.preco) + '</div>' : '<div class="price pending">Vou verificar e já te passo o valor.</div>') +
+    (metricPrice(p) ? '<div class="metric">' + metricPrice(p) + '</div>' : '') +
     '<div class="qty-row"><button aria-label="Diminuir quantidade" onclick="setQty(' + i + ', -1)">−</button>' +
     '<input id="qty-' + i + '" type="number" min="0" step="1" value="0" aria-label="Quantidade de ' + esc(p.nome) + '" onchange="manualQty(' + i + ')">' +
     '<button aria-label="Aumentar quantidade" onclick="setQty(' + i + ', 1)">+</button>' +
@@ -1167,7 +1210,7 @@ window.addEventListener('hashchange', () => {
     navigate('painel', {push: false});
   }
 });
-window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, mensagemCliente, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; }};
+window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, mensagemCliente, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; }};
 init();
 </script>
 </body>
