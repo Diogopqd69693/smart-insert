@@ -34,6 +34,8 @@ img{max-width:100%}
 .hidden{display:none!important}
 .topbar{background:var(--brand);color:#fff;position:sticky;top:0;z-index:20}
 .topbar-inner{max-width:1180px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px;justify-content:space-between}
+.back-btn{flex:none;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:99px;padding:8px 14px;font-weight:700;font-size:13px}
+.back-btn:active{background:rgba(255,255,255,.28)}
 .brand{display:flex;align-items:center;gap:11px;min-width:0}
 .brand-mark{width:40px;height:40px;flex:none;border-radius:11px;background:var(--accent);display:grid;place-items:center}
 .brand-mark svg{width:22px;height:22px}
@@ -156,6 +158,7 @@ img{max-width:100%}
 <body>
 <div id="admin-view">
 <header class="topbar"><div class="topbar-inner">
+  <button id="back-btn" class="back-btn hidden" onclick="goBack()" aria-label="Voltar para a página anterior">← Voltar</button>
   <div class="brand"><div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-5 9 5v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21V12h6v9"/></svg></div>
   <div><strong>SMART INSERT</strong><small>ENCARTES E COTAÇÕES</small></div></div>
   <div class="seller">Diogo — Representante comercial Festpan<br>WhatsApp (21) 96495-1774</div>
@@ -412,11 +415,14 @@ function openLightbox(id){
   $('#lightbox-add').classList.toggle('hidden', !!customerData);
   $('#lightbox').classList.remove('hidden');
   document.body.style.overflow = 'hidden';
+  if(!overlayOpen) pushOverlayState('lightbox');
 }
 function closeLightbox(){
+  if(!$('#lightbox').classList.contains('hidden') && overlayOpen === 'lightbox'){ overlayOpen = null; closeOverlayFromUI(); }
   $('#lightbox').classList.add('hidden');
   document.body.style.overflow = '';
   lightboxProductId = null;
+  updateBackButton();
 }
 function addToDraftFromLightbox(){
   if(!lightboxProductId) return;
@@ -486,16 +492,76 @@ function useModalPhoto(id){
   saveProduct(id);
 }
 /* ---- navegação ---- */
-function navigate(page){
+let currentPage = 'painel';
+let navStack = ['painel'];
+let overlayOpen = null; // 'lightbox' | 'modal' | null
+let overlayStatePushed = false;
+let suppressNextPop = false;
+function showPage(page){
   document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
   const el = document.getElementById('page-' + page); if(el) el.classList.remove('hidden');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.page === page));
+  currentPage = page;
   if(page === 'catalogo') renderCatalog();
   if(page === 'fotos') renderMissing();
   if(page === 'clientes') renderClients();
   if(page === 'cotacoes') renderCotacoes();
   if(page === 'painel') renderDraft();
+  updateBackButton();
 }
+function navigate(page, opts){
+  opts = opts || {};
+  if(page === currentPage){ showPage(page); return; }
+  showPage(page);
+  if(opts.push === false) return;
+  try{ history.pushState({siPage: page}, ''); }catch(e){}
+  navStack.push(page);
+  updateBackButton();
+}
+function updateBackButton(){
+  const btn = document.getElementById('back-btn'); if(!btn) return;
+  btn.classList.toggle('hidden', !(navStack.length > 1 || overlayOpen));
+}
+function goBack(){
+  if(overlayOpen){ history.back(); return; }
+  if(navStack.length > 1){ history.back(); return; }
+  toast('Você já está na primeira página.');
+}
+function pushOverlayState(kind){
+  overlayOpen = kind; overlayStatePushed = true;
+  try{ history.pushState({siOverlay: kind}, ''); }catch(e){}
+  updateBackButton();
+}
+function closeOverlayOnPop(){
+  const kind = overlayOpen;
+  overlayOpen = null; overlayStatePushed = false;
+  if(kind === 'lightbox'){ closeLightbox(); }
+  else if(kind === 'modal'){ closeModal(); }
+  updateBackButton();
+}
+function closeOverlayFromUI(){
+  // A entrada de histórico criada ao abrir a janela é removida, sem navegar.
+  if(overlayStatePushed){
+    overlayStatePushed = false;
+    suppressNextPop = true;
+    try{ history.back(); }catch(e){ suppressNextPop = false; }
+  }
+}
+window.addEventListener('popstate', (e) => {
+  if(suppressNextPop){ suppressNextPop = false; return; }
+  if(overlayOpen){ closeOverlayOnPop(); return; }
+  const st = e.state || {};
+  if(st.siPage){
+    const idx = navStack.lastIndexOf(st.siPage);
+    navStack = idx >= 0 ? navStack.slice(0, idx + 1) : ['painel', st.siPage];
+    showPage(st.siPage);
+  } else if(st.siOverlay){
+    showPage(currentPage);
+  } else {
+    navStack = ['painel'];
+    showPage('painel');
+  }
+});
 /* ---- catálogo ---- */
 let catalogQuery = '', catalogShown = 60;
 const BATCH = 60;
@@ -817,6 +883,7 @@ function openProductModal(id){
     reader.onload = () => { pendingImage = reader.result; $('#m-image-preview').innerHTML = '<img src="' + pendingImage + '" alt="prévia">'; };
     reader.readAsDataURL(f);
   });
+  if(!overlayOpen) pushOverlayState('modal');
 }
 function saveProduct(id){
   const nome = $('#m-product-name').value.trim();
@@ -849,7 +916,11 @@ function deleteProduct(id){
   saveDb(); saveDraft(); renderCatalog(); renderDraft(); renderMissing();
   toast('Produto excluído.');
 }
-function closeModal(){ $('#modal-root').innerHTML = ''; pendingImage = ''; }
+function closeModal(){
+  if($('#modal-root').innerHTML && overlayOpen === 'modal'){ overlayOpen = null; closeOverlayFromUI(); }
+  $('#modal-root').innerHTML = ''; pendingImage = '';
+  updateBackButton();
+}
 /* ---- backup ---- */
 function exportData(){
   const blob = new Blob([JSON.stringify(db, null, 2)], {type: 'application/json'});
@@ -974,18 +1045,21 @@ function init(){
   $('#catalog-search').addEventListener('input', e => { catalogQuery = e.target.value; catalogShown = BATCH; renderCatalog(); });
   $('#import-file').addEventListener('change', e => { importData(e.target.files && e.target.files[0]); e.target.value = ''; });
   updateStats(); updateClientSuggestions(); renderDraft(); renderClients(); renderCotacoes();
-  if(!loadCustomer()) navigate('painel');
+  try{ history.replaceState({siPage: 'painel'}, ''); }catch(e){}
+  if(!loadCustomer()) navigate('painel', {push: false});
+  updateBackButton();
 }
-document.addEventListener('keydown', e => { if(e.key === 'Escape') closeLightbox(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if(overlayOpen === 'modal') closeModal(); else closeLightbox(); } });
 window.addEventListener('hashchange', () => {
   if(location.hash.startsWith('#cotacao=')){ loadCustomer(); }
   else {
     $('#customer-view').classList.add('hidden');
     $('#admin-view').classList.remove('hidden');
-    navigate('painel');
+    navStack = ['painel'];
+    navigate('painel', {push: false});
   }
 });
-window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO};
+window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, get currentPage(){ return currentPage; }};
 init();
 </script>
 </body>
