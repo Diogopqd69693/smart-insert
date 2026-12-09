@@ -44,8 +44,9 @@ img{max-width:100%}
 .back-btn{flex:none;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:99px;padding:10px 15px;min-height:44px;font-weight:700;font-size:13px}
 .back-btn:active{background:rgba(255,255,255,.28)}
 .brand{display:flex;align-items:center;gap:11px;min-width:0}
-.brand-mark{width:42px;height:42px;flex:none;border-radius:12px;background:var(--accent);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28),0 2px 8px rgba(0,0,0,.2);display:grid;place-items:center}
-.brand-mark svg{width:23px;height:23px}
+.brand-logo{width:42px;height:42px;flex:none;border-radius:12px;object-fit:contain;background:#fff;padding:2px}
+.logo-preview{display:flex;align-items:center;gap:10px;min-height:52px}
+.logo-preview img{height:52px;max-width:200px;object-fit:contain}
 .brand strong{display:block;font-size:16px;letter-spacing:.06em;line-height:1.2}
 .brand small{display:block;font-size:11px;color:#bcd3e2;letter-spacing:.08em}
 .topbar .seller{font-size:13px;color:#fff;text-align:right;line-height:1.45}
@@ -152,7 +153,7 @@ img{max-width:100%}
 .theme-swatches span{width:22px;height:22px;border-radius:50%;display:block}
 .theme-sample{padding:16px;border-radius:16px;background:var(--bg);color:var(--ink)}
 .customer-head{text-align:center;padding:26px 0 16px}
-.customer-head .brand-mark{margin:0 auto 12px}
+.customer-logo{height:56px;max-width:240px;object-fit:contain;margin:0 auto 12px;display:block}
 .customer-head h1{font-size:clamp(24px,5vw,34px);margin:0 0 5px;letter-spacing:-.01em}
 #cust-validade{display:inline-block;padding:7px 14px;border:1px solid var(--line);border-radius:99px;background:var(--card);font-size:13px;font-weight:600;color:var(--ink-soft);margin:6px 0 4px}
 #cust-validade:empty{display:none}
@@ -193,6 +194,7 @@ img{max-width:100%}
   .back-btn{padding:10px 12px}
   .topbar .seller strong{font-size:13px}
   .topbar-inner{padding:10px 14px}
+  .brand-logo{width:36px;height:36px}
   .form-grid{grid-template-columns:1fr}
   .customer-products{grid-template-columns:1fr}
   .customer-item .product-image{width:88px;height:88px}
@@ -227,9 +229,9 @@ img{max-width:100%}
 <div id="admin-view">
 <header class="topbar"><div class="topbar-inner">
   <button id="back-btn" class="back-btn hidden" data-action="go-back" aria-label="Voltar para a página anterior">← Voltar</button>
-  <div class="brand"><div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-5 9 5v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21V12h6v9"/></svg></div>
+  <div class="brand"><img id="brand-logo" class="brand-logo hidden" alt="Logo">
   <div><strong>SMART INSERT</strong><small>ENCARTES E COTAÇÕES</small></div></div>
-  <div class="seller" id="seller-line"><strong>Olá, Diogo</strong><br><span class="seller-sub">Representante comercial Festpan · WhatsApp (21) 96495-1774</span></div>
+  <div class="seller" id="seller-line"><strong>Olá, Diogo</strong><br><span class="seller-sub">WhatsApp (21) 96495-1774</span></div>
   <button id="logout-btn" class="back-btn hidden" data-action="logout">Sair</button>
 </div></header>
 <div class="wrap">
@@ -403,10 +405,17 @@ img{max-width:100%}
     <div class="link-box" style="margin-top:0"><p class="small" id="custom-preview" style="margin:0;white-space:pre-line"></p></div>
   </div>
   <div class="panel"><h2>Meus dados</h2>
-    <p class="muted small" style="margin:6px 0 12px">Nome e WhatsApp que aparecem na página do cliente e recebem os pedidos. O padrão é o Diogo.</p>
+    <p class="muted small" style="margin:6px 0 12px">Nome, WhatsApp e logo que aparecem na página do cliente. Os pedidos chegam no WhatsApp de recebimento. O padrão é o Diogo.</p>
     <div class="form-grid">
       <div class="field"><label for="seller-name">Nome da empresa</label><input id="seller-name" placeholder="Ex.: Festpan — Diogo"></div>
       <div class="field"><label for="seller-whatsapp">WhatsApp de recebimento</label><input id="seller-whatsapp" inputmode="tel" placeholder="(21) 96495-1774"></div>
+    </div>
+    <div class="field"><span class="lbl">Logo</span>
+      <div id="seller-logo-preview" class="logo-preview"><span class="muted small">Sem logo — o cabeçalho mostra só o nome SMART INSERT.</span></div>
+      <div class="field" style="margin-top:8px"><label for="seller-logo-url">URL da imagem do logo</label><input id="seller-logo-url" type="url" autocomplete="off" placeholder="https://.../logo.png" data-input="logo-url"></div>
+      <div class="btn-row"><button class="btn secondary small" type="button" data-action="use-logo-url">Usar esta URL</button><button class="btn secondary small" type="button" data-action="pick-logo-file">Escolher arquivo</button><button class="btn ghost small" type="button" data-action="remove-logo">Remover logo</button></div>
+      <input type="file" id="seller-logo-file" accept="image/*" class="hidden" data-change="logo-file" aria-label="Escolher arquivo do logo">
+      <span class="small muted">O logo aparece no cabeçalho do aplicativo e no topo da página do cliente. O arquivo da galeria é comprimido para no máximo 256 px.</span>
     </div>
     <div class="field"><span class="lbl">Formas de pagamento aceitas (padrão das novas cotações)</span>
       <div class="check-list" id="seller-payments">
@@ -443,11 +452,11 @@ img{max-width:100%}
 <div id="customer-view" class="hidden">
   <div class="customer-wrap">
     <div class="customer-head">
-      <img class="customer-thumb" src="thumbnail.jpg" alt="Pedido Festpan — Smart Insert, Diogo, representante comercial Festpan">
-      <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-5 9 5v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21V12h6v9"/></svg></div>
-      <div class="eyebrow">PEDIDO / COTAÇÃO FESTPAN</div>
+      <img class="customer-thumb" id="cust-thumb" src="thumbnail.jpg" alt="Pedido — Smart Insert">
+      <img id="cust-logo" class="customer-logo hidden" alt="Logo">
+      <div class="eyebrow">PEDIDO / COTAÇÃO</div>
       <h1 id="cust-title">Faça seu pedido</h1>
-      <p id="cust-subtitle" class="muted">Diogo — Representante comercial Festpan · WhatsApp (21) 96495-1774</p>
+      <p id="cust-subtitle" class="muted">Diogo · WhatsApp (21) 96495-1774</p>
       <p id="cust-validade" class="muted"></p>
       <p class="muted">É simples: digite a quantidade de cada produto que você quer e toque em Enviar pedido no WhatsApp.</p>
       <p class="small" style="margin:6px 0 0">Toque na foto de um produto para ampliar e ver melhor.</p>
@@ -467,7 +476,7 @@ img{max-width:100%}
       <button class="btn success customer-send" id="btn-send-order" data-action="send-order">Enviar pedido no WhatsApp</button>
       <p class="small muted" style="margin:12px 0 0;text-align:center">O pedido abre no WhatsApp pronto para enviar ao Diogo.</p>
     </div>
-    <div class="customer-footer" id="cust-footer">Cotação Festpan · Diogo, representante comercial · Todo o Rio de Janeiro</div>
+    <div class="customer-footer" id="cust-footer">Cotação · Diogo</div>
   </div>
 </div>
 
@@ -515,6 +524,9 @@ function saveSeller(){
   db.settings = db.settings || {};
   db.settings.businessName = nome;
   db.settings.whatsapp = wa;
+  /* Logo por URL digitado no campo: se for uma URL válida, salva junto. */
+  const lurl = (($('#seller-logo-url') || {}).value || '').trim();
+  if(/^https?:\/\//i.test(lurl)) db.settings.logo = lurl;
   const sm = [];
   document.querySelectorAll('#seller-payments input[type="checkbox"]').forEach(cb => { if(cb.checked) sm.push(cb.value); });
   let sbd = Math.round(Number(($('#seller-boleto-dias') || {}).value) || 0); sbd = Math.max(1, Math.min(90, sbd));
@@ -573,8 +585,93 @@ function greetName(){
 function renderSellerInfo(){
   const n = $('#seller-info-name'); if(n) n.textContent = sellerName();
   const w = $('#seller-info-wa'); if(w) w.textContent = 'WhatsApp de recebimento dos pedidos: ' + formatPhone(sellerWhatsapp());
-  const hl = $('#seller-line'); if(hl) hl.innerHTML = '<strong>Olá, ' + esc(greetName()) + '</strong><br><span class="seller-sub">Representante comercial Festpan · WhatsApp ' + esc(formatPhone(sellerWhatsapp())) + '</span>';
+  const hl = $('#seller-line'); if(hl) hl.innerHTML = '<strong>Olá, ' + esc(greetName()) + '</strong><br><span class="seller-sub">WhatsApp ' + esc(formatPhone(sellerWhatsapp())) + '</span>';
+  const bl = $('#brand-logo');
+  if(bl){
+    const lg = sellerLogo();
+    if(lg){ bl.src = lg; bl.classList.remove('hidden'); }
+    else { bl.removeAttribute('src'); bl.classList.add('hidden'); }
+  }
 }
+/* ---- logo do vendedor (Rodada 23): imagem da marca, editável em Meus
+   dados. Pode ser uma URL ou um upload comprimido (data URL). O logo
+   aparece no cabeçalho do aplicativo e no topo da página do cliente, e
+   viaja no link v2 (campo l). A imagem de prévia do link no WhatsApp
+   (thumbnail.jpg) é um arquivo estático e NÃO muda por vendedor. */
+function sellerLogo(){ return validLogo((db.settings && db.settings.logo) || ''); }
+function validLogo(v){
+  if(typeof v !== 'string') return '';
+  const s = v.trim();
+  if(!s || s.length > 200000) return '';
+  if(/^https?:\/\//i.test(s)) return s;
+  if(/^data:image\/(png|jpeg);base64,/.test(s)) return s;
+  return '';
+}
+/* Compressão do logo: no máximo 256 px. PNG mantém o formato (preserva a
+   transparência do logo); outros formatos viram JPEG q0,7 com fundo branco. */
+function compressLogoFile(file, done){
+  if(!file || !file.type.startsWith('image/')){ toast('Selecione um arquivo de imagem.'); return; }
+  if(file.size > 8000000){ toast('Imagem acima de 8 MB. Reduza o arquivo antes de enviar.'); return; }
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    const max = 256;
+    const scale = Math.min(1, max / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d');
+    const isPng = file.type === 'image/png';
+    if(!isPng){ ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); }
+    ctx.drawImage(img, 0, 0, w, h);
+    URL.revokeObjectURL(url);
+    const out = isPng ? cv.toDataURL('image/png') : cv.toDataURL('image/jpeg', 0.7);
+    if(out.length > 200000){ toast('O logo continua muito grande mesmo comprimido.'); return; }
+    done(out);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast('Não foi possível ler esta imagem.'); };
+  img.src = url;
+}
+function renderLogoPreview(){
+  const box = $('#seller-logo-preview'); if(!box) return;
+  const lg = sellerLogo();
+  if(lg) box.innerHTML = '<img src="' + esc(lg) + '" alt="Logo atual">';
+  else box.innerHTML = '<span class="muted small">Sem logo — o cabeçalho mostra só o nome SMART INSERT.</span>';
+}
+function previewLogoUrl(input){
+  const box = $('#seller-logo-preview'); if(!box) return;
+  const url = (input.value || '').trim();
+  if(/^https?:\/\//i.test(url)) box.innerHTML = '<img src="' + esc(url) + '" alt="prévia do logo" onerror="this.outerHTML=\'<span class=&quot;muted small&quot;>Não foi possível carregar esta imagem.</span>\'">';
+  else renderLogoPreview();
+}
+function useLogoUrl(){
+  const url = ($('#seller-logo-url') || {}).value || '';
+  const u = url.trim();
+  if(!/^https?:\/\//i.test(u)){ toast('Cole um endereço de imagem válido, começando com https://'); return; }
+  db.settings = db.settings || {};
+  db.settings.logo = u;
+  saveDb(); renderPersonalizar(); renderSellerInfo();
+  toast('Logo salvo. Ele aparece no cabeçalho e na página do cliente.');
+}
+function useLogoFile(input){
+  const f = input.files && input.files[0]; if(!f) return;
+  compressLogoFile(f, dataUrl => {
+    db.settings = db.settings || {};
+    db.settings.logo = dataUrl;
+    saveDb(); renderPersonalizar(); renderSellerInfo();
+    toast('Logo salvo. Ele aparece no cabeçalho e na página do cliente.');
+  });
+  input.value = '';
+}
+function pickLogoFile(){ const f = $('#seller-logo-file'); if(f) f.click(); }
+function removeLogo(){
+  if(!sellerLogo()){ toast('Não há logo para remover.'); return; }
+  db.settings = db.settings || {};
+  db.settings.logo = '';
+  saveDb(); renderPersonalizar(); renderSellerInfo();
+  toast('Logo removido.');
+}
+
 const INSTRUCAO = 'Olá! Segue sua cotação Festpan. Para pedir é simples: 1) Clique no link abaixo; 2) Toque na foto de um produto para ampliar e ver melhor; 3) Digite a quantidade de cada produto que você quer; 4) Confira o total e toque em Enviar pedido no WhatsApp. Qualquer dúvida, me chama aqui.';
 const THEMES = {
   azul: {nome: 'Azul Festpan', brand: '#0b3d5c', brandDark: '#082c42', accent: '#d96c1e', accentInk: '#a34d0c', green: '#1e7a4c', greenDark: '#14603b', bg: '#f4f6f8', card: '#ffffff', ink: '#1a2a3a', muted: '#5a6b7c', line: '#dce3e8', lineSoft: '#e9eef2'},
@@ -584,7 +681,14 @@ const THEMES = {
 };
 const THEME_VARS = {brand: '--brand', brandDark: '--brand-dark', accent: '--accent', accentInk: '--accent-ink', green: '--green', greenDark: '--green-dark', bg: '--bg', card: '--card', ink: '--ink', muted: '--muted', line: '--line', lineSoft: '--line-soft'};
 function themeVarsStyle(t){ return Object.keys(THEME_VARS).map(k => THEME_VARS[k] + ':' + t[k]).join(';'); }
-function mensagemCliente(){ return (db.settings && db.settings.mensagem) || INSTRUCAO; }
+/* A instrução padrão menciona a Festpan só quando o vendedor é o Diogo
+   (o padrão); para outro vendedor, a versão neutra. O texto é editável em
+   Personalizar — a mensagem salva pelo vendedor sempre manda. */
+function defaultInstrucao(){
+  if(sellerName() !== 'Festpan — Diogo') return INSTRUCAO.replace('sua cotação Festpan', 'sua cotação');
+  return INSTRUCAO;
+}
+function mensagemCliente(){ return (db.settings && db.settings.mensagem) || defaultInstrucao(); }
 function temaAtual(){ return (db.settings && THEMES[db.settings.tema]) ? db.settings.tema : 'azul'; }
 const THUMB_URL = 'https://diogopqd69693.github.io/smart-insert/thumbnail.jpg';
 const KEY = 'smartInsert.v2';
@@ -739,7 +843,7 @@ function unb64url(str){
 function defaultDb(){
   return {
     products: CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})),
-    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: 'Festpan — Diogo', whatsapp: DIOGO_WHATSAPP, mensagem: '', tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: ''}}
+    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: 'Festpan — Diogo', whatsapp: DIOGO_WHATSAPP, mensagem: '', logo: '', tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: ''}}
   };
 }
 function loadDb(){
@@ -894,7 +998,13 @@ function sbClientRows(){ return db.clients.map(c => ({owner_id: sbUserId(), loca
 function sbQuoteRows(){ return db.cotacoes.map(c => ({owner_id: sbUserId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
 function sbSettingsRow(){
   const st = db.settings || {};
-  return {owner_id: sbUserId(), business_name: st.businessName || 'Festpan — Diogo', whatsapp: digits(st.whatsapp || '') || DIOGO_WHATSAPP, mensagem: st.mensagem || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos)};
+  const row = {owner_id: sbUserId(), business_name: st.businessName || 'Festpan — Diogo', whatsapp: digits(st.whatsapp || '') || DIOGO_WHATSAPP, mensagem: st.mensagem || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos)};
+  /* O logo sincroniza quando cabe: URL sempre; upload comprimido só até
+     50 KB — maior que isso, fica só neste aparelho e o resto do sync não
+     trava (o fallback abaixo tenta sem o logo se a coluna não existir). */
+  const lg = validLogo(st.logo || '');
+  if(lg && lg.length <= 50000) row.logo = lg;
+  return row;
 }
 function sbProductRows(){
   const rows = [];
@@ -928,7 +1038,15 @@ async function sbPush(){
   const full = (() => { try{ return localStorage.getItem(FULLRESYNC_KEY) === '1'; }catch(e){ return false; } })();
   await sbUpsert('clientes', sbClientRows(), 'owner_id,local_id');
   await sbUpsert('cotacoes', sbQuoteRows(), 'owner_id,local_id');
-  await sbUpsert('configuracoes', [sbSettingsRow()], 'owner_id');
+  /* O logo (Rodada 23) só existe na tabela depois de rodar a migração
+     supabase-migracao-logo.sql. Sem a coluna, o upsert com o logo falha —
+     tenta de novo sem ele, para não travar o resto da sincronização. */
+  let cfgOk = false;
+  for(const v of [r => r, r => { const c = {...r}; delete c.logo; return c; }]){
+    try{ await sbUpsert('configuracoes', [v(sbSettingsRow())], 'owner_id'); cfgOk = true; break; }
+    catch(e){ /* tenta a próxima variante, sem o logo */ }
+  }
+  if(!cfgOk) throw new Error('sync configuracoes');
   /* Unidades por caixa (Rodada 19): a coluna unidades_por_caixa só existe
      depois de rodar a migração. Se o Diogo ainda não rodou, o upsert com
      o campo novo falha — tenta de novo sem esse campo, para não travar o
@@ -982,6 +1100,7 @@ function sbRebuildFromServer(rows){
     next.settings.mensagem = cfg.mensagem || '';
     next.settings.tema = THEMES[cfg.tema] ? cfg.tema : 'azul';
     next.settings.pagamentos = normPagamentos(cfg.pagamentos);
+    if(typeof cfg.logo === 'string') next.settings.logo = validLogo(cfg.logo);
   }
   next.settings.supabase = sbConfig(); /* a conexão é por aparelho: não viaja no banco */
   const byId = {};
@@ -1766,6 +1885,14 @@ function buildQuoteDataV2(){
      para a página do cliente (aberta em outro aparelho) usar os dados certos. */
   if(sellerWhatsapp() !== DIOGO_WHATSAPP) data.w = sellerWhatsapp();
   if(sellerName() !== 'Festpan — Diogo') data.s = sellerName();
+  /* O logo viaja no link quando definido: URL viaja como URL; upload viaja
+     como data URL comprimida, só se ficar pequena (limite de 10 KB) — se
+     passar, a página do cliente mostra só o nome da empresa, sem quebrar. */
+  const lg = sellerLogo();
+  if(lg){
+    if(/^https?:\/\//i.test(lg)) data.l = lg;
+    else if(lg.length <= 10240) data.l = lg;
+  }
   /* Formas de pagamento: m com os ids separados por vírgula; b só quando o
      prazo do boleto não é 7 dias e d só quando há desconto do Pix, para não
      alongar o link à toa. */
@@ -1894,7 +2021,7 @@ function decodeQuote(raw){
       return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p), unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v)};
     }).filter(Boolean);
     if(!itens.length) throw new Error('invalid');
-    return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || sellerName(), whatsapp: digits(data.w || '') || sellerWhatsapp(), itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg), pedido: decodePedido(data)};
+    return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || sellerName(), whatsapp: digits(data.w || '') || sellerWhatsapp(), itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg), logo: validLogo(data.l) || sellerLogo(), pedido: decodePedido(data)};
   }
   /* Link v1: valida os itens do mesmo jeito; id fora do formato vira 'novo-'. */
   const itens = data.itens.map((it, idx) => {
@@ -2222,6 +2349,7 @@ function validateBackup(incoming){
       businessName: typeof st.businessName === 'string' && st.businessName.trim() ? st.businessName.slice(0, 100) : 'Festpan — Diogo',
       whatsapp: typeof st.whatsapp === 'string' && digits(st.whatsapp) ? digits(st.whatsapp).slice(0, 20) : DIOGO_WHATSAPP,
       mensagem: typeof st.mensagem === 'string' ? st.mensagem.slice(0, 2000) : '',
+      logo: typeof st.logo === 'string' && st.logo.length <= 200000 ? st.logo : '',
       tema: THEMES[st.tema] ? st.tema : 'azul',
       pagamentos: normPagamentos(st.pagamentos),
       supabase: normSupabaseSettings(st.supabase)
@@ -2254,13 +2382,15 @@ function applyCustomerTheme(temaId){
 function updateCustomPreview(){
   const pv = $('#custom-preview'); if(!pv) return;
   const v = $('#custom-message').value.trim();
-  pv.textContent = (v || INSTRUCAO) + '\n\n[link da cotação]';
+  pv.textContent = (v || defaultInstrucao()) + '\n\n[link da cotação]';
 }
 function renderPersonalizar(){
   const ta = $('#custom-message'); if(!ta) return;
   ta.value = mensagemCliente();
   const sn = $('#seller-name'); if(sn) sn.value = sellerName();
   const sw = $('#seller-whatsapp'); if(sw) sw.value = formatPhone(sellerWhatsapp());
+  const lu = $('#seller-logo-url'); if(lu) lu.value = /^https?:\/\//i.test(sellerLogo()) ? sellerLogo() : '';
+  renderLogoPreview();
   const sb = sbConfig();
   const su = $('#sb-url'); if(su) su.value = sb.url;
   const sk = $('#sb-key'); if(sk) sk.value = sb.anonKey;
@@ -2293,7 +2423,7 @@ function selectTheme(id){
 function saveCustomMessage(){
   const v = $('#custom-message').value.trim();
   db.settings = db.settings || {};
-  db.settings.mensagem = (v && v !== INSTRUCAO) ? v : '';
+  db.settings.mensagem = (v && v !== defaultInstrucao()) ? v : '';
   saveDb(); renderPersonalizar();
   toast('Mensagem salva. Os próximos links vão com essa mensagem.');
 }
@@ -2306,7 +2436,7 @@ function restoreDefaultMessage(){
 /* ---- visão do cliente ---- */
 let customerData = null, quantities = {};
 function buildOrderMessage(data, qtys){
-  const lines = ['Pedido Festpan'];
+  const lines = ['Pedido — ' + cleanText(data.vendedor || sellerName(), 100)];
   if(data.cliente) lines.push('Cotação para ' + cleanText(data.cliente));
   if(data.validade) lines.push('Validade: ' + fmtDate(data.validade));
   if(data.pagamento) lines.push('Pagamento: ' + PAGAMENTO_NOME(data.pagamento));
@@ -2347,7 +2477,14 @@ function loadCustomer(){
     $('#cust-validade').textContent = criadaTxt + (data.validade ? (criadaTxt ? ' · ' : '') + (vencida ? 'vencida em ' : 'válida até ') + fmtDate(data.validade) : '');
     $('#cust-validade').style.color = vencida ? 'var(--red)' : '';
     $('#cust-subtitle').textContent = (data.vendedor || sellerName()) + ' · WhatsApp ' + formatPhone(data.whatsapp || sellerWhatsapp());
-    const cf = $('#cust-footer'); if(cf) cf.textContent = 'Cotação Festpan · ' + (data.vendedor || sellerName());
+    const cf = $('#cust-footer'); if(cf) cf.textContent = 'Cotação · ' + (data.vendedor || sellerName());
+    const cl = $('#cust-logo');
+    if(cl){
+      const lg = data.logo || sellerLogo();
+      if(lg){ cl.src = lg; cl.classList.remove('hidden'); }
+      else { cl.removeAttribute('src'); cl.classList.add('hidden'); }
+    }
+    const ct = $('#cust-thumb'); if(ct) ct.alt = 'Pedido — Smart Insert, ' + (data.vendedor || sellerName());
     renderCustomerItems();
     renderCustomerPayments();
     return true;
@@ -2525,6 +2662,9 @@ document.addEventListener('click', e => {
     case 'save-custom-message': saveCustomMessage(); break;
     case 'restore-default-message': restoreDefaultMessage(); break;
     case 'save-seller': saveSeller(); break;
+    case 'use-logo-url': useLogoUrl(); break;
+    case 'pick-logo-file': pickLogoFile(); break;
+    case 'remove-logo': removeLogo(); break;
     case 'send-order': sendWhatsApp(); break;
     case 'close-lightbox': closeLightbox(); break;
     case 'add-from-lightbox': addToDraftFromLightbox(); break;
@@ -2572,6 +2712,7 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'draft-validade') setDraftValidade(el.dataset.id, el.value);
   else if(el.dataset.change === 'manual-qty') manualQty(Number(el.dataset.idx));
   else if(el.dataset.change === 'missing-file') useMissingFile(el, el.dataset.id);
+  else if(el.dataset.change === 'logo-file') useLogoFile(el);
   else if(el.dataset.change === 'draft-payment') onDraftPaymentChange(el);
   else if(el.dataset.change === 'draft-boleto') onDraftBoletoChange(el);
   else if(el.dataset.change === 'draft-desconto') onDraftDescontoChange(el);
@@ -2582,6 +2723,7 @@ document.addEventListener('input', e => {
   const el = e.target.closest('[data-input]');
   if(!el) return;
   if(el.dataset.input === 'missing-url') previewMissingUrl(el);
+  else if(el.dataset.input === 'logo-url') previewLogoUrl(el);
   else if(el.dataset.input === 'modal-image') previewModalImage();
   else if(el.dataset.input === 'custom-preview') updateCustomPreview();
 });
@@ -2631,7 +2773,7 @@ window.addEventListener('hashchange', () => {
     navigate('painel', {push: false});
   }
 });
-window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
+window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin,
 get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; }};
 init();
