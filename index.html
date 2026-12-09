@@ -109,6 +109,17 @@ img{max-width:100%}
 .pedido-status.novo{background:#fff6e0;color:#8a6d00}
 .pedido-status.confirmado{background:#e6f4ea;color:#14603b}
 .pedido-status.cancelado{background:#fdecea;color:#b3261e}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:var(--shadow)}
+.stat-card .stat-label{font-size:12px;color:var(--muted);font-weight:600}
+.stat-card .stat-value{font-size:24px;font-weight:800;margin-top:4px}
+.rel-month{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line-soft)}
+.rel-month:last-child{border-bottom:0}
+.rel-month .rel-month-label{font-size:13px;font-weight:700}
+.rel-bar{height:10px;background:var(--line-soft);border-radius:99px;overflow:hidden}
+.rel-bar i{display:block;height:100%;background:var(--brand);border-radius:99px}
+.rel-top{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line-soft)}
+.rel-top:last-child{border-bottom:0}
 .empty{padding:32px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px}
 .modal-backdrop{position:fixed;inset:0;background:rgba(8,30,46,.55);display:grid;place-items:center;padding:16px;z-index:50}
 .modal{width:min(620px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:16px;padding:22px;box-shadow:0 25px 90px rgba(0,0,0,.35)}
@@ -203,6 +214,7 @@ img{max-width:100%}
   <button class="tab" data-page="clientes" data-action="navigate" data-page="clientes">Clientes</button>
   <button class="tab" data-page="cotacoes" data-action="navigate" data-page="cotacoes">Minhas cotações</button>
   <button class="tab" data-page="pedidos" data-action="navigate" data-page="pedidos">Pedidos <span id="pedidos-badge" class="badge hidden">0</span></button>
+  <button class="tab" data-page="relatorio" data-action="navigate" data-page="relatorio">Relatório</button>
   <button class="tab" data-page="backup" data-action="navigate" data-page="backup">Backup</button>
   <button class="tab" data-page="personalizar" data-action="navigate" data-page="personalizar">Personalizar</button>
 </nav>
@@ -314,6 +326,11 @@ img{max-width:100%}
     <div id="pedidos-missing" class="empty hidden">Rode o código da tabela de pedidos no Supabase para ativar o painel.</div>
     <div id="pedidos-list"></div>
   </div>
+</section>
+
+<section id="page-relatorio" class="page hidden">
+  <div class="page-head"><div class="eyebrow">RELATÓRIO</div><h1>Relatório</h1><p class="muted" style="margin:0">Resumo das cotações e dos pedidos, calculado com os dados deste navegador. Funciona offline e sem login.</p></div>
+  <div id="relatorio-body"></div>
 </section>
 
 <section id="page-backup" class="page hidden">
@@ -965,7 +982,7 @@ async function sbSync(){
     await sbPull();
     await sbPullPedidos();
     sbSetStatus('sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
-    updateStats(); renderClients(); renderCotacoes(); renderDraft(); renderDraftPayments(); renderPersonalizar(); renderCatalog(); renderPedidos();
+    updateStats(); renderClients(); renderCotacoes(); renderDraft(); renderDraftPayments(); renderPersonalizar(); renderCatalog(); renderPedidos(); renderRelatorio();
     return true;
   }catch(e){
     sbSetStatus('a sincronizar — ' + (e && e.message ? e.message : 'sem conexão'));
@@ -1073,6 +1090,70 @@ async function sbPullPedidos(){
     /* outro erro (sem rede, tabela sem acesso): mantém o cache, não quebra o sync */
   }
   renderPedidos();
+}
+/* ---- Relatório simples (Rodada 16) ----
+   Calculado só com os dados deste navegador (cotações e pedidos em cache).
+   Funciona offline e sem login. Cotações entram como contagem, nunca como
+   valor em reais: dinheiro só existe em pedidos, que têm quantidade e total.
+   Pedidos cancelados não entram em nenhum total, média, top nem barra. */
+const REL_MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+function relMonthKey(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+function relMonthLabel(key){ const p = key.split('-'); return REL_MESES[Number(p[1]) - 1] + '/' + p[0]; }
+function relDateOf(x){ const s = (x && (x.criadoEm || x.criado_em || x.created_at)) || ''; const d = new Date(s); return isNaN(d) ? null : d; }
+function relNum(v){ const n = Number(v); return Number.isFinite(n) ? n : 0; }
+function relValidOrders(){ return pedidosCache.filter(p => p && p.status !== 'cancelado'); }
+function computeRelatorio(){
+  const now = new Date();
+  const curKey = relMonthKey(now);
+  const keys = [];
+  for(let i = 5; i >= 0; i--){ const d = new Date(now.getFullYear(), now.getMonth() - i, 1); keys.push(relMonthKey(d)); }
+  const byMonth = {}; keys.forEach(k => { byMonth[k] = {key: k, cotacoes: 0, pedidos: 0, total: 0}; });
+  (db.cotacoes || []).forEach(c => { const d = relDateOf(c); if(!d) return; const k = relMonthKey(d); if(byMonth[k]) byMonth[k].cotacoes++; });
+  const valid = relValidOrders();
+  valid.forEach(p => { const d = relDateOf(p); if(!d) return; const k = relMonthKey(d); if(byMonth[k]){ byMonth[k].pedidos++; byMonth[k].total += relNum(p.total); } });
+  const cur = byMonth[curKey];
+  const ticket = cur.pedidos ? cur.total / cur.pedidos : null;
+  const byClient = {};
+  valid.forEach(p => { const name = String(p.cliente || 'Cliente').trim() || 'Cliente'; const e = byClient[name] || (byClient[name] = {nome: name, pedidos: 0, total: 0}); e.pedidos++; e.total += relNum(p.total); });
+  const topClientes = Object.values(byClient).sort((a, b) => b.total - a.total || b.pedidos - a.pedidos).slice(0, 5);
+  const byClientQuotes = {};
+  (db.cotacoes || []).forEach(c => { const name = String(c.cliente || 'Cliente').trim() || 'Cliente'; byClientQuotes[name] = (byClientQuotes[name] || 0) + 1; });
+  const topCotacoes = Object.entries(byClientQuotes).map(([nome, cotacoes]) => ({nome, cotacoes})).sort((a, b) => b.cotacoes - a.cotacoes || a.nome.localeCompare(b.nome, 'pt-BR')).slice(0, 5);
+  const byProduct = {};
+  valid.forEach(p => (Array.isArray(p.itens) ? p.itens : []).forEach(it => { const name = String(it.nome || '').trim(); if(!name) return; byProduct[name] = (byProduct[name] || 0) + relNum(it.quantidade); }));
+  const topProdutos = Object.entries(byProduct).map(([nome, qtd]) => ({nome, qtd})).sort((a, b) => b.qtd - a.qtd || a.nome.localeCompare(b.nome, 'pt-BR')).slice(0, 5);
+  return {cur, ticket, months: keys.map(k => byMonth[k]), topClientes, topCotacoes, topProdutos, hasData: (db.cotacoes || []).length > 0 || pedidosCache.length > 0};
+}
+function renderRelatorio(){
+  const el = $('#relatorio-body'); if(!el) return;
+  const r = computeRelatorio();
+  if(!r.hasData){
+    el.innerHTML = '<div class="panel"><div class="empty">Sem dados ainda. Gere uma cotação no Painel ou receba um pedido pelo link para ver o relatório aqui.</div></div>';
+    return;
+  }
+  const mesAtual = new Date().toLocaleDateString('pt-BR', {month: 'long', year: 'numeric'});
+  const maxTotal = Math.max.apply(null, r.months.map(m => m.total).concat([0]));
+  let h = '<div class="panel"><h2>Mês atual — ' + esc(mesAtual) + '</h2><div class="stat-grid">' +
+    '<div class="stat-card"><div class="stat-label">Cotações enviadas</div><div class="stat-value">' + r.cur.cotacoes + '</div></div>' +
+    '<div class="stat-card"><div class="stat-label">Pedidos recebidos</div><div class="stat-value">' + r.cur.pedidos + '</div></div>' +
+    '<div class="stat-card"><div class="stat-label">Total em pedidos</div><div class="stat-value">' + money(r.cur.total) + '</div></div>' +
+    '<div class="stat-card"><div class="stat-label">Ticket médio</div><div class="stat-value">' + (r.ticket == null ? '—' : money(r.ticket)) + '</div></div>' +
+    '</div><p class="small muted" style="margin:0">Os valores em reais são só dos pedidos. As cotações entram como contagem: o valor de uma cotação não é venda.</p></div>';
+  h += '<div class="panel"><h2>Por mês</h2>' + r.months.map(m =>
+    '<div class="rel-month"><div class="rel-month-label">' + esc(relMonthLabel(m.key)) + '</div><div>' +
+    '<div class="small">' + m.cotacoes + ' cotações · ' + m.pedidos + ' pedidos · ' + money(m.total) + '</div>' +
+    '<div class="rel-bar"><i style="width:' + (maxTotal ? Math.round(m.total / maxTotal * 100) : 0) + '%"></i></div></div></div>'
+  ).join('') + '</div>';
+  h += '<div class="panel"><h2>Clientes que mais pedem</h2>' + (r.topClientes.length ? r.topClientes.map(c =>
+    '<div class="rel-top"><div><strong>' + esc(c.nome) + '</strong><div class="small muted">' + c.pedidos + (c.pedidos === 1 ? ' pedido' : ' pedidos') + '</div></div><strong>' + money(c.total) + '</strong></div>'
+  ).join('') : '<p class="muted small" style="margin:0">Nenhum pedido recebido ainda.</p>') + '</div>';
+  h += '<div class="panel"><h2>Clientes com mais cotações</h2>' + (r.topCotacoes.length ? r.topCotacoes.map(c =>
+    '<div class="rel-top"><div><strong>' + esc(c.nome) + '</strong></div><strong>' + c.cotacoes + (c.cotacoes === 1 ? ' cotação' : ' cotações') + '</strong></div>'
+  ).join('') : '<p class="muted small" style="margin:0">Nenhuma cotação enviada ainda.</p>') + '</div>';
+  h += '<div class="panel"><h2>Produtos mais pedidos</h2>' + (r.topProdutos.length ? r.topProdutos.map(p =>
+    '<div class="rel-top"><div><strong>' + esc(p.nome) + '</strong></div><strong>' + p.qtd + '</strong></div>'
+  ).join('') : '<p class="muted small" style="margin:0">Nenhum produto pedido ainda.</p>') + '</div>';
+  el.innerHTML = h;
 }
 function showLogin(){
   $('#admin-view').classList.add('hidden');
@@ -1286,6 +1367,7 @@ function showPage(page){
   if(page === 'clientes') renderClients();
   if(page === 'cotacoes') renderCotacoes();
   if(page === 'pedidos') renderPedidos();
+  if(page === 'relatorio') renderRelatorio();
   if(page === 'painel') renderDraft();
   if(page === 'personalizar') renderPersonalizar();
   updateBackButton();
@@ -2286,7 +2368,7 @@ function init(){
   $('#draft-validade').addEventListener('change', () => { draft.validade = $('#draft-validade').value; saveDraft(); });
   $('#catalog-search').addEventListener('input', e => { catalogQuery = e.target.value; catalogShown = BATCH; renderCatalog(); });
   $('#import-file').addEventListener('change', e => { importData(e.target.files && e.target.files[0]); e.target.value = ''; });
-  updateStats(); updateClientSuggestions(); renderDraft(); renderDraftPayments(); renderClients(); renderCotacoes(); renderPedidos();
+  updateStats(); updateClientSuggestions(); renderDraft(); renderDraftPayments(); renderClients(); renderCotacoes(); renderPedidos(); renderRelatorio();
   /* Aviso de link enviado guardado antes de abrir o WhatsApp: mostra ao voltar. */
   try{ const st = localStorage.getItem(KEY + '.sentToast'); if(st){ localStorage.removeItem(KEY + '.sentToast'); toast(st); } }catch(e){}
   const loginEnter = e => { if(e.key === 'Enter') doLogin(); };
