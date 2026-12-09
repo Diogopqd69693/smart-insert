@@ -230,9 +230,10 @@ img{max-width:100%}
       <input id="catalog-search" class="search" type="search" placeholder="Buscar produto pelo nome..." aria-label="Buscar produto pelo nome">
       <button class="btn" onclick="openProductModal()">Novo produto</button>
     </div>
-    <p class="small muted" style="margin-top:0">Toque na foto ou no cartão do produto para adicionar à cotação atual. O nome é exibido completo, como vem do catálogo.</p>
+    <p class="small muted" style="margin-top:0">Toque na foto ou no cartão do produto para adicionar à cotação atual. O nome é exibido completo, como vem do catálogo. Para tirar um produto descontinuado, toque em “Excluir produto” no cartão dele; para acrescentar um produto novo, toque em “Novo produto” acima.</p>
     <div id="catalog-grid" class="grid-products"></div>
     <div style="text-align:center;margin-top:16px"><button class="btn secondary" id="load-more" onclick="loadMore()">Carregar mais</button></div>
+    <div id="removed-list"></div>
   </div>
 </section>
 
@@ -437,7 +438,7 @@ function unb64url(str){
 function defaultDb(){
   return {
     products: CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})),
-    clients: [], cotacoes: [], lastPrices: {}, settings: {businessName: 'Festpan — Diogo', whatsapp: DIOGO_WHATSAPP, mensagem: '', tema: 'azul'}
+    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], settings: {businessName: 'Festpan — Diogo', whatsapp: DIOGO_WHATSAPP, mensagem: '', tema: 'azul'}
   };
 }
 function loadDb(){
@@ -449,6 +450,8 @@ function loadDb(){
     db.clients = Array.isArray(db.clients) ? db.clients : [];
     db.cotacoes = Array.isArray(db.cotacoes) ? db.cotacoes : [];
     db.lastPrices = db.lastPrices || {};
+    db.removedCatalogIds = Array.isArray(db.removedCatalogIds) ? db.removedCatalogIds.map(String) : [];
+    db.products = db.products.filter(pr => !db.removedCatalogIds.includes(String(pr.id)));
     db.settings = db.settings || {};
     if(typeof db.settings.mensagem !== 'string') db.settings.mensagem = '';
     if(!THEMES[db.settings.tema]) db.settings.tema = 'azul';
@@ -460,7 +463,10 @@ function loadDb(){
     db.products.forEach(function(pr){ byId[String(pr.id)] = pr; });
     CATALOGO.forEach(function(cp){
       const saved = byId[String(cp.id)];
-      if(!saved){ db.products.push({id: String(cp.id), nome: cp.nome, embalagem: cp.embalagem || '', foto: cp.foto || ''}); return; }
+      if(!saved){
+        if(db.removedCatalogIds.includes(String(cp.id))) return; // produto descontinuado, removido pelo Diogo: não volta sozinho
+        db.products.push({id: String(cp.id), nome: cp.nome, embalagem: cp.embalagem || '', foto: cp.foto || ''}); return;
+      }
       saved.nome = cp.nome; saved.embalagem = cp.embalagem || saved.embalagem || '';
       if(!saved.foto && cp.foto && !saved.fotoRemoved) saved.foto = cp.foto;
     });
@@ -668,13 +674,15 @@ function renderCatalog(){
     '<button class="btn secondary small add" data-add="' + esc(p.id) + '" onclick="addToDraft(\'' + esc(p.id) + '\')">Adicionar à cotação</button>' +
     (p.foto ? '<button class="btn ghost small zoom-btn" onclick="event.stopPropagation();openLightbox(\'' + esc(p.id) + '\')">Ampliar foto</button>' : '') +
     '<button class="btn ghost small" style="margin-top:6px" onclick="event.stopPropagation();openProductModal(\'' + esc(p.id) + '\')">Adicionar imagem</button>' +
-    (p.foto ? '<button class="btn ghost small" style="margin-top:6px;color:var(--red)" onclick="event.stopPropagation();removeProductPhoto(\'' + esc(p.id) + '\')">Remover imagem</button>' : '<a class="btn ghost small" href="' + googleSearchUrl(p.nome) + '" target="_blank" rel="noopener" style="margin-top:6px">Buscar foto no Google</a>') + '</div></article>'
+    (p.foto ? '<button class="btn ghost small" style="margin-top:6px;color:var(--red)" onclick="event.stopPropagation();removeProductPhoto(\'' + esc(p.id) + '\')">Remover imagem</button>' : '<a class="btn ghost small" href="' + googleSearchUrl(p.nome) + '" target="_blank" rel="noopener" style="margin-top:6px">Buscar foto no Google</a>') +
+    '<button class="btn danger small" style="margin-top:6px" onclick="event.stopPropagation();deleteProduct(\'' + esc(p.id) + '\')">Excluir produto</button></div></article>'
   ).join('') || '<div class="empty">Nenhum produto encontrado para essa busca.</div>';
   const lm = $('#load-more');
   lm.classList.toggle('hidden', items.length <= catalogShown);
   lm.textContent = items.length > catalogShown ? 'Carregar mais (' + (items.length - catalogShown) + ' restantes)' : 'Carregar mais';
   const cc = $('#catalog-count');
   cc.textContent = db.products.length + ' produtos, ' + db.products.filter(p => p.foto).length + ' com foto' + (catalogQuery ? ' · ' + items.length + ' na busca' : '');
+  renderRemoved();
 }
 function loadMore(){ catalogShown += BATCH; renderCatalog(); }
 /* ---- cotação atual (rascunho) ---- */
@@ -1001,11 +1009,28 @@ function removeProductPhoto(id){
 }
 function deleteProduct(id){
   const p = findProduct(id); if(!p) return;
-  if(!confirm('Excluir "' + p.nome + '" do catálogo?')) return;
+  if(!confirm('Excluir "' + p.nome + '" do catálogo? Ele some das próximas cotações, mas links já enviados continuam funcionando. Dá para restaurar depois.')) return;
+  if(CATALOGO.some(cp => String(cp.id) === String(id)) && !db.removedCatalogIds.includes(String(id))) db.removedCatalogIds.push(String(id));
   db.products = db.products.filter(x => String(x.id) !== String(id));
   draft.itens = draft.itens.filter(i => String(i.id) !== String(id));
   saveDb(); saveDraft(); renderCatalog(); renderDraft(); renderMissing();
-  toast('Produto excluído.');
+  toast('Produto excluído do catálogo.');
+}
+function restoreProduct(id){
+  const cp = CATALOGO.find(c => String(c.id) === String(id)); if(!cp) return;
+  db.removedCatalogIds = db.removedCatalogIds.filter(x => String(x) !== String(id));
+  if(!findProduct(id)) db.products.push({id: String(cp.id), nome: cp.nome, embalagem: cp.embalagem || '', foto: cp.foto || ''});
+  saveDb(); renderCatalog(); renderMissing();
+  toast('Produto restaurado no catálogo.');
+}
+function renderRemoved(){
+  const box = document.getElementById('removed-list'); if(!box) return;
+  const removed = (db.removedCatalogIds || []).map(id => CATALOGO.find(c => String(c.id) === String(id))).filter(Boolean);
+  if(!removed.length){ box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="panel" style="margin-top:18px"><h2>Produtos removidos do catálogo</h2>' +
+    '<p class="muted small" style="margin:6px 0 10px">Produtos descontinuados, fora das próximas cotações. Links já enviados continuam funcionando.</p>' +
+    removed.map(cp => '<div class="list-row" style="padding:10px 14px"><div><strong>' + esc(cp.nome) + '</strong><div class="meta">' + esc(cp.embalagem || '') + '</div></div>' +
+    '<button class="btn secondary small" onclick="restoreProduct(\'' + esc(cp.id) + '\')">Restaurar</button></div>').join('') + '</div>';
 }
 function closeModal(){
   if($('#modal-root').innerHTML && overlayOpen === 'modal'){ overlayOpen = null; closeOverlayFromUI(); }
@@ -1032,6 +1057,7 @@ function importData(file){
         clients: Array.isArray(incoming.clients) ? incoming.clients : [],
         cotacoes: Array.isArray(incoming.cotacoes) ? incoming.cotacoes : (Array.isArray(incoming.flyers) ? incoming.flyers : []),
         lastPrices: incoming.lastPrices || {},
+        removedCatalogIds: Array.isArray(incoming.removedCatalogIds) ? incoming.removedCatalogIds.map(String) : [],
         settings: {
           businessName: (incoming.settings && incoming.settings.businessName) || 'Festpan — Diogo',
           whatsapp: (incoming.settings && incoming.settings.whatsapp) || DIOGO_WHATSAPP,
