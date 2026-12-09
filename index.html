@@ -374,7 +374,7 @@ function loadDb(){
       const saved = byId[String(cp.id)];
       if(!saved){ db.products.push({id: String(cp.id), nome: cp.nome, embalagem: cp.embalagem || '', foto: cp.foto || ''}); return; }
       saved.nome = cp.nome; saved.embalagem = cp.embalagem || saved.embalagem || '';
-      if(!saved.foto && cp.foto) saved.foto = cp.foto;
+      if(!saved.foto && cp.foto && !saved.fotoRemoved) saved.foto = cp.foto;
     });
     try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){}
     return db;
@@ -451,7 +451,7 @@ function useMissingFile(input, id){
   const reader = new FileReader();
   reader.onload = () => {
     const p = findProduct(id); if(!p) return;
-    p.foto = reader.result; saveDb(); renderMissing(); renderCatalog();
+    p.foto = reader.result; p.fotoRemoved = false; saveDb(); renderMissing(); renderCatalog();
     toast('Foto salva para ' + p.nome + '.');
   };
   reader.readAsDataURL(f);
@@ -467,7 +467,7 @@ function useMissingPhoto(id, btn){
   var url = row.querySelector('.missing-url').value.trim();
   if(!/^https?:\/\//i.test(url)){ toast('Cole um endereço de imagem válido, começando com https://'); return; }
   var p = findProduct(id); if(!p) return;
-  p.foto = url; saveDb(); renderMissing(); renderCatalog(); toast('Foto salva para ' + p.nome + '.');
+  p.foto = url; p.fotoRemoved = false; saveDb(); renderMissing(); renderCatalog(); toast('Foto salva para ' + p.nome + '.');
 }
 function previewModalImage(){
   var box = $('#m-image-preview'); if(!box) return;
@@ -514,7 +514,8 @@ function renderCatalog(){
     '<div class="product-info"><strong>' + esc(p.nome) + '</strong><span class="emb">' + esc(p.embalagem || '') + '</span>' +
     '<button class="btn secondary small add" data-add="' + esc(p.id) + '" onclick="addToDraft(\'' + esc(p.id) + '\')">Adicionar à cotação</button>' +
     (p.foto ? '<button class="btn ghost small zoom-btn" onclick="event.stopPropagation();openLightbox(\'' + esc(p.id) + '\')">Ampliar foto</button>' : '') +
-    (p.foto ? '' : '<a class="btn ghost small" href="' + googleSearchUrl(p.nome) + '" target="_blank" rel="noopener" style="margin-top:6px">Buscar foto no Google</a><button class="btn ghost small" style="margin-top:6px" onclick="openProductModal(\'' + esc(p.id) + '\')">Adicionar foto</button>') + '</div></article>'
+    '<button class="btn ghost small" style="margin-top:6px" onclick="event.stopPropagation();openProductModal(\'' + esc(p.id) + '\')">Adicionar imagem</button>' +
+    (p.foto ? '<button class="btn ghost small" style="margin-top:6px;color:var(--red)" onclick="event.stopPropagation();removeProductPhoto(\'' + esc(p.id) + '\')">Remover imagem</button>' : '<a class="btn ghost small" href="' + googleSearchUrl(p.nome) + '" target="_blank" rel="noopener" style="margin-top:6px">Buscar foto no Google</a>') + '</div></article>'
   ).join('') || '<div class="empty">Nenhum produto encontrado para essa busca.</div>';
   const lm = $('#load-more');
   lm.classList.toggle('hidden', items.length <= catalogShown);
@@ -826,11 +827,19 @@ function saveProduct(id){
   if(id){
     const p = findProduct(id); if(!p) return;
     p.nome = nome; p.embalagem = embalagem; p.foto = foto;
+    p.fotoRemoved = !foto;
   } else {
     db.products.push({id: 'x' + uid(), nome, embalagem, foto});
   }
   pendingImage = ''; saveDb(); closeModal(); renderCatalog(); renderDraft(); renderMissing();
   toast('Produto salvo.');
+}
+function removeProductPhoto(id){
+  const p = findProduct(id); if(!p || !p.foto) return;
+  if(!confirm('Remover a foto de "' + p.nome + '"? O produto fica sem foto.')) return;
+  p.foto = ''; p.fotoRemoved = true;
+  saveDb(); renderCatalog(); renderDraft(); renderMissing();
+  toast('Foto removida de ' + p.nome + '.');
 }
 function deleteProduct(id){
   const p = findProduct(id); if(!p) return;
@@ -857,7 +866,7 @@ function importData(file){
       const incoming = JSON.parse(reader.result);
       if(!Array.isArray(incoming.products) || !incoming.products.length) throw new Error('O arquivo não contém uma lista de produtos.');
       db = {
-        products: incoming.products.filter(p => p && p.nome).map(p => ({id: String(p.id || uid()), nome: String(p.nome), embalagem: String(p.embalagem || ''), foto: String(p.foto || p.imageUrl || '')})),
+        products: incoming.products.filter(p => p && p.nome).map(p => ({id: String(p.id || uid()), nome: String(p.nome), embalagem: String(p.embalagem || ''), foto: String(p.foto || p.imageUrl || ''), fotoRemoved: !!p.fotoRemoved})),
         clients: Array.isArray(incoming.clients) ? incoming.clients : [],
         cotacoes: Array.isArray(incoming.cotacoes) ? incoming.cotacoes : (Array.isArray(incoming.flyers) ? incoming.flyers : []),
         lastPrices: incoming.lastPrices || {},
