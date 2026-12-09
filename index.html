@@ -103,6 +103,12 @@ img{max-width:100%}
 .list-row{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:14px;border:1px solid var(--line);border-radius:12px;margin:10px 0;background:#fff;flex-wrap:wrap}
 .list-row h3{margin:0 0 4px;font-size:15px}
 .list-row .meta{font-size:12px;color:var(--muted)}
+.tab .badge{display:inline-block;min-width:18px;padding:1px 6px;margin-left:4px;border-radius:99px;background:var(--red);color:#fff;font-size:11px;font-weight:700;text-align:center}
+.tab.active .badge{background:#fff;color:var(--brand)}
+.pedido-status{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}
+.pedido-status.novo{background:#fff6e0;color:#8a6d00}
+.pedido-status.confirmado{background:#e6f4ea;color:#14603b}
+.pedido-status.cancelado{background:#fdecea;color:#b3261e}
 .empty{padding:32px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px}
 .modal-backdrop{position:fixed;inset:0;background:rgba(8,30,46,.55);display:grid;place-items:center;padding:16px;z-index:50}
 .modal{width:min(620px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:16px;padding:22px;box-shadow:0 25px 90px rgba(0,0,0,.35)}
@@ -196,6 +202,7 @@ img{max-width:100%}
   <button class="tab" data-page="fotos" data-action="navigate" data-page="fotos">Fotos faltando</button>
   <button class="tab" data-page="clientes" data-action="navigate" data-page="clientes">Clientes</button>
   <button class="tab" data-page="cotacoes" data-action="navigate" data-page="cotacoes">Minhas cotações</button>
+  <button class="tab" data-page="pedidos" data-action="navigate" data-page="pedidos">Pedidos <span id="pedidos-badge" class="badge hidden">0</span></button>
   <button class="tab" data-page="backup" data-action="navigate" data-page="backup">Backup</button>
   <button class="tab" data-page="personalizar" data-action="navigate" data-page="personalizar">Personalizar</button>
 </nav>
@@ -293,6 +300,20 @@ img{max-width:100%}
 <section id="page-cotacoes" class="page hidden">
   <div class="page-head"><div class="eyebrow">HISTÓRICO</div><h1>Minhas cotações</h1><p class="muted" style="margin:0">Cada cotação tem seu próprio link individual. Cotações antigas não são alteradas quando você cria uma nova.</p></div>
   <div class="panel"><div id="cotacoes-list"></div></div>
+</section>
+
+<section id="page-pedidos" class="page hidden">
+  <div class="page-head"><div class="eyebrow">PEDIDOS RECEBIDOS</div><h1>Pedidos</h1><p class="muted" style="margin:0">Pedidos enviados pelos clientes no link. O WhatsApp continua sendo o canal do pedido — aqui fica o registro.</p></div>
+  <div class="panel">
+    <div class="btn-row" id="pedidos-filtros" role="group" aria-label="Filtrar pedidos por status">
+      <button class="btn small" data-action="pedido-filtro" data-id="todos">Todos</button>
+      <button class="btn small" data-action="pedido-filtro" data-id="novo">Novos</button>
+      <button class="btn small" data-action="pedido-filtro" data-id="confirmado">Confirmados</button>
+      <button class="btn small" data-action="pedido-filtro" data-id="cancelado">Cancelados</button>
+    </div>
+    <div id="pedidos-missing" class="empty hidden">Rode o código da tabela de pedidos no Supabase para ativar o painel.</div>
+    <div id="pedidos-list"></div>
+  </div>
 </section>
 
 <section id="page-backup" class="page hidden">
@@ -572,6 +593,12 @@ function normSupabaseSettings(s){
 }
 function sbConfig(){ return normSupabaseSettings(db.settings && db.settings.supabase); }
 function sbReady(){ const c = sbConfig(); return !!(c.url && c.anonKey); }
+/* Referência do projeto (os 20 caracteres de https://<ref>.supabase.co).
+   Vai no link para a página do cliente saber onde salvar o pedido. */
+function sbProjectRef(){
+  const m = (sbConfig().url || '').match(/^https:\/\/([a-z0-9]+)\.supabase\.co\/?$/);
+  return m ? m[1] : '';
+}
 function sellerPagamentos(){ const pg = normPagamentos(db.settings && db.settings.pagamentos); if(!pg.metodos.length) pg.metodos = defaultPagamentos().metodos; return pg; }
 function draftPagamentos(){ return normPagamentos(draft.pagamentos); }
 function decodePagamentos(pg){
@@ -936,8 +963,9 @@ async function sbSync(){
     if(!ok) throw new Error('Sessão expirada. Entre novamente.');
     if(sbIsDirty()) await sbPush();
     await sbPull();
+    await sbPullPedidos();
     sbSetStatus('sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
-    updateStats(); renderClients(); renderCotacoes(); renderDraft(); renderDraftPayments(); renderPersonalizar(); renderCatalog();
+    updateStats(); renderClients(); renderCotacoes(); renderDraft(); renderDraftPayments(); renderPersonalizar(); renderCatalog(); renderPedidos();
     return true;
   }catch(e){
     sbSetStatus('a sincronizar — ' + (e && e.message ? e.message : 'sem conexão'));
@@ -958,6 +986,93 @@ function schedulePush(){
       sbSetStatus('sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
     }catch(e){ sbSetStatus('a sincronizar — ' + (e && e.message ? e.message : 'sem conexão')); }
   }, 800);
+}
+/* ---- Pedidos recebidos (Rodada 14) ----
+   Os pedidos chegam pelo WhatsApp como hoje; a página do cliente também
+   salva uma cópia na tabela pedidos (só quando o link leva os dados do
+   pedido). O painel lista esses pedidos, com status e ações. A lista é
+   puxada do banco junto com o sync da Fase B e fica em cache no
+   navegador para abrir offline. Sem a tabela criada no Supabase, mostra
+   uma mensagem calma em vez de erro. */
+const PEDIDOS_KEY = KEY + '.pedidos';
+const PEDIDO_STATUS = {novo: 'Novo', confirmado: 'Confirmado', cancelado: 'Cancelado'};
+let pedidosCache = [];
+let pedidosMissing = false;
+let pedidosFilter = 'todos';
+try{ const pc = JSON.parse(localStorage.getItem(PEDIDOS_KEY) || 'null'); if(Array.isArray(pc)) pedidosCache = pc; }catch(e){}
+function pedidosNovosCount(){ return pedidosCache.filter(p => p.status === 'novo').length; }
+function renderPedidosBadge(){
+  const b = $('#pedidos-badge'); if(!b) return;
+  const n = pedidosNovosCount();
+  b.textContent = n;
+  b.classList.toggle('hidden', !n);
+}
+function renderPedidos(){
+  const list = $('#pedidos-list'); if(!list) return;
+  const miss = $('#pedidos-missing'); if(miss) miss.classList.toggle('hidden', !pedidosMissing);
+  document.querySelectorAll('#pedidos-filtros [data-action="pedido-filtro"]').forEach(btn => btn.classList.toggle('accent', btn.dataset.id === pedidosFilter));
+  const rows = pedidosFilter === 'todos' ? pedidosCache : pedidosCache.filter(p => p.status === pedidosFilter);
+  if(!rows.length){
+    list.innerHTML = '<div class="empty">' + (pedidosCache.length ? 'Nenhum pedido com este status.' : 'Nenhum pedido recebido ainda. Quando um cliente enviar um pedido pelo link, ele aparece aqui.') + '</div>';
+  } else {
+    list.innerHTML = rows.map(p => {
+      const itens = Array.isArray(p.itens) ? p.itens : [];
+      const dataTxt = p.criado_em ? new Date(p.criado_em).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : '';
+      const wa = digits(p.cliente_whatsapp || '');
+      return '<div class="list-row"><div><h3>' + esc(p.cliente || 'Cliente') + ' <span class="pedido-status ' + esc(p.status || 'novo') + '">' + esc(PEDIDO_STATUS[p.status] || p.status || 'Novo') + '</span></h3>' +
+        '<div class="meta">' + dataTxt + ' · Total ' + money(p.total) + (p.pagamento ? ' · ' + esc(PAGAMENTO_NOME(p.pagamento)) : '') + (p.pagamento_detalhe ? ' · ' + esc(p.pagamento_detalhe) : '') + '</div>' +
+        '<div class="small" style="margin-top:6px">' + itens.map(it => esc(it.nome || '') + ' — ' + (it.quantidade || 0) + ' × ' + (it.preco_unitario == null ? 'a verificar' : money(it.preco_unitario)) + ' = ' + (it.total == null ? 'a verificar' : money(it.total))).join('<br>') + '</div></div>' +
+        '<div class="btn-row">' +
+        (p.status !== 'confirmado' ? '<button class="btn success small" data-action="pedido-confirm" data-id="' + esc(p.id) + '">Confirmar</button>' : '') +
+        (p.status !== 'cancelado' ? '<button class="btn small" data-action="pedido-cancel" data-id="' + esc(p.id) + '">Cancelar</button>' : '') +
+        (wa ? '<button class="btn secondary small" data-action="pedido-whatsapp" data-id="' + esc(p.id) + '">WhatsApp</button>' : '') +
+        '<button class="btn danger small" data-action="pedido-delete" data-id="' + esc(p.id) + '">Excluir</button></div></div>';
+    }).join('');
+  }
+  renderPedidosBadge();
+}
+function pedidoById(id){ return UUID_RE.test(String(id || '')) ? pedidosCache.find(p => p.id === id) : null; }
+async function pedidoSetStatus(id, status){
+  const p = pedidoById(id); if(!p) return;
+  p.status = status;
+  renderPedidos();
+  try{
+    await sbRest('pedidos', {method: 'PATCH', query: 'id=eq.' + encodeURIComponent(id), prefer: 'return=minimal', body: {status}});
+    try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
+    toast(status === 'confirmado' ? 'Pedido confirmado.' : 'Pedido cancelado.');
+  }catch(e){
+    toast('Não foi possível atualizar o pedido no banco.', true);
+  }
+}
+async function pedidoDelete(id){
+  const p = pedidoById(id); if(!p) return;
+  if(!confirm('Excluir este pedido do painel? O pedido enviado no WhatsApp não é apagado.')) return;
+  pedidosCache = pedidosCache.filter(x => x.id !== id);
+  renderPedidos();
+  try{
+    await sbRest('pedidos', {method: 'DELETE', query: 'id=eq.' + encodeURIComponent(id), prefer: 'return=minimal'});
+    try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
+  }catch(e){ toast('Não foi possível excluir o pedido no banco.', true); }
+}
+function pedidoWhatsApp(id){
+  const p = pedidoById(id); if(!p) return;
+  const wa = digits(p.cliente_whatsapp || '');
+  if(!wa){ toast('Este pedido não tem WhatsApp do cliente.'); return; }
+  location.href = 'https://wa.me/' + wa;
+}
+async function sbPullPedidos(){
+  if(!sbReady() || !sbSession) return;
+  try{
+    const rows = await sbRest('pedidos', {query: 'select=*&order=criado_em.desc&limit=200'});
+    pedidosCache = Array.isArray(rows) ? rows : [];
+    pedidosMissing = false;
+    try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
+  }catch(e){
+    const msg = String((e && e.message) || '');
+    if(msg.indexOf('PGRST205') >= 0) pedidosMissing = true;
+    /* outro erro (sem rede, tabela sem acesso): mantém o cache, não quebra o sync */
+  }
+  renderPedidos();
 }
 function showLogin(){
   $('#admin-view').classList.add('hidden');
@@ -1170,6 +1285,7 @@ function showPage(page){
   if(page === 'fotos') renderMissing();
   if(page === 'clientes') renderClients();
   if(page === 'cotacoes') renderCotacoes();
+  if(page === 'pedidos') renderPedidos();
   if(page === 'painel') renderDraft();
   if(page === 'personalizar') renderPersonalizar();
   updateBackButton();
@@ -1465,6 +1581,15 @@ function buildQuoteDataV2(){
   data.pg = {m: pg.metodos.join(',')};
   if(pg.boletoDias !== 7) data.pg.b = pg.boletoDias;
   if(pg.descontoPix) data.pg.d = pg.descontoPix;
+  /* Registro do pedido (Rodada 14): só quando o vendedor está logado e
+     com o Supabase configurado — o link leva o id do vendedor (o), a
+     chave pública (k) e a referência do projeto (u) para a página do
+     cliente salvar o pedido no banco. Sem login ou sem Supabase, o
+     link é exatamente o de hoje, sem esses campos. */
+  if(sbSession && sbReady()){
+    const ref = sbProjectRef();
+    if(sbUserId() && ref) { data.o = sbUserId(); data.k = sbConfig().anonKey; data.u = ref; }
+  }
   return data;
 }
 /* Validação do link (A-1): sem backend não há como assinar o link de forma
@@ -1481,6 +1606,16 @@ function validLinkPrice(cents){
   const n = Number(cents);
   if(!Number.isFinite(n) || n <= 0 || n > MAX_PRECO_LINK * 100) throw new Error('invalid');
   return n / 100;
+}
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/* Dados do pedido no link (Rodada 14): id do vendedor, chave pública e
+   referência do projeto. Qualquer valor inválido ou ausente = sem registro
+   de pedido, sem quebrar a abertura do link. */
+function decodePedido(data){
+  if(!data || typeof data.o !== 'string' || !UUID_RE.test(data.o)) return null;
+  if(typeof data.k !== 'string' || !data.k.trim() || data.k.length > 500) return null;
+  if(typeof data.u !== 'string' || !/^[a-z0-9]{20}$/.test(data.u)) return null;
+  return {owner: data.o, key: data.k.trim(), ref: data.u};
 }
 function decodeQuote(raw){
   const data = unb64url(raw);
@@ -1501,7 +1636,7 @@ function decodeQuote(raw){
       return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p)};
     }).filter(Boolean);
     if(!itens.length) throw new Error('invalid');
-    return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || sellerName(), whatsapp: digits(data.w || '') || sellerWhatsapp(), itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg)};
+    return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || sellerName(), whatsapp: digits(data.w || '') || sellerWhatsapp(), itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg), pedido: decodePedido(data)};
   }
   /* Link v1: valida os itens do mesmo jeito; id fora do formato vira 'novo-'. */
   const itens = data.itens.map((it, idx) => {
@@ -1510,7 +1645,7 @@ function decodeQuote(raw){
     return {id, nome: cleanText(it.nome, 300), embalagem: cleanText(it.embalagem, 200), foto: typeof it.foto === 'string' ? it.foto.slice(0, 2000) : '', preco: it.preco == null ? null : validLinkPrice(Math.round(Number(it.preco) * 100))};
   });
   if(!itens.length) throw new Error('invalid');
-  return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', criadaEm: '', vendedor: cleanText(data.vendedor, 100) || sellerName(), whatsapp: digits(data.whatsapp || '') || sellerWhatsapp(), itens, tema: 'azul', pagamentos: null};
+  return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', criadaEm: '', vendedor: cleanText(data.vendedor, 100) || sellerName(), whatsapp: digits(data.whatsapp || '') || sellerWhatsapp(), itens, tema: 'azul', pagamentos: null, pedido: null};
 }
 function quoteUrl(data){
   return location.href.split('#')[0] + '#cotacao=' + b64url(data);
@@ -2024,10 +2159,36 @@ function selectCustomerPayment(id){
   renderCustomerItems();
   updateCustomerPaymentInfo();
 }
+/* Registro do pedido no banco (Rodada 14): a página do cliente salva o
+   pedido na tabela pedidos com a chave pública que veio no link. O pedido
+   no WhatsApp não depende disso: a tentativa tem 5 s de limite, sobrevive
+   à navegação (keepalive) e qualquer falha é silenciosa para o cliente
+   (só fica no console). O WhatsApp do cliente não é conhecido aqui — a
+   página do cliente não pede nenhum dado dele — por isso vai vazio. */
+function orderRecordItems(data, qtys){
+  const unit = it => (data.pagamento && data.pagamentos) ? precoComDesconto(it.preco, pagamentoDesconto(data.pagamentos, data.pagamento)) : it.preco;
+  return data.itens.map((it, i) => ({...it, qty: qtys[i] || 0})).filter(it => it.qty > 0).map(it => {
+    const up = unit(it);
+    return {nome: cleanText(it.nome, 300), quantidade: it.qty, preco_unitario: up == null ? null : Number(up), total: up == null ? null : Math.round(it.qty * up * 100) / 100};
+  });
+}
+function saveOrderRecord(){
+  const pd = customerData && customerData.pedido;
+  if(!pd) return;
+  const itens = orderRecordItems(customerData, quantities);
+  if(!itens.length) return;
+  const total = Math.round(itens.reduce((s, it) => s + (it.total == null ? 0 : it.total), 0) * 100) / 100;
+  const pagamento = customerData.pagamento || null;
+  const body = {owner_id: pd.owner, cotacao_id: null, cliente: cleanText(customerData.cliente, 200), cliente_whatsapp: '', itens, total, pagamento, pagamento_detalhe: pagamento === 'boleto' ? fmtDate(boletoVencimento()) : null, origem: 'link'};
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5000);
+  fetch('https://' + pd.ref + '.supabase.co/rest/v1/pedidos', {method: 'POST', headers: {'apikey': pd.key, 'Content-Type': 'application/json', 'Prefer': 'return=minimal'}, body: JSON.stringify(body), keepalive: true, signal: ctrl.signal}).catch(e => { console.warn('Pedido não registrado no banco:', e && e.message ? e.message : e); }).finally(() => clearTimeout(timer));
+}
 function sendWhatsApp(){
   if(!customerData) return;
   const chosen = customerData.itens.map((p, i) => ({...p, qty: quantities[i] || 0})).filter(p => p.qty > 0);
   if(!chosen.length){ toast('Informe a quantidade de pelo menos um produto.'); return; }
+  saveOrderRecord(); /* não aguarda: o WhatsApp abre mesmo se o banco falhar */
   const msg = buildOrderMessage(customerData, quantities);
   location.href = 'https://wa.me/' + (digits(customerData.whatsapp) || sellerWhatsapp()) + '?text=' + encodeURIComponent(msg);
 }
@@ -2079,6 +2240,11 @@ document.addEventListener('click', e => {
     case 'open-quote': openQuote(id); break;
     case 'reopen-quote': reopenQuote(id); break;
     case 'delete-quote': deleteQuote(id); break;
+    case 'pedido-filtro': pedidosFilter = id; renderPedidos(); break;
+    case 'pedido-confirm': pedidoSetStatus(id, 'confirmado'); break;
+    case 'pedido-cancel': pedidoSetStatus(id, 'cancelado'); break;
+    case 'pedido-delete': pedidoDelete(id); break;
+    case 'pedido-whatsapp': pedidoWhatsApp(id); break;
     case 'select-theme': selectTheme(id); break;
     case 'login': doLogin(); break;
     case 'logout': doLogout(); break;
@@ -2120,7 +2286,7 @@ function init(){
   $('#draft-validade').addEventListener('change', () => { draft.validade = $('#draft-validade').value; saveDraft(); });
   $('#catalog-search').addEventListener('input', e => { catalogQuery = e.target.value; catalogShown = BATCH; renderCatalog(); });
   $('#import-file').addEventListener('change', e => { importData(e.target.files && e.target.files[0]); e.target.value = ''; });
-  updateStats(); updateClientSuggestions(); renderDraft(); renderDraftPayments(); renderClients(); renderCotacoes();
+  updateStats(); updateClientSuggestions(); renderDraft(); renderDraftPayments(); renderClients(); renderCotacoes(); renderPedidos();
   /* Aviso de link enviado guardado antes de abrir o WhatsApp: mostra ao voltar. */
   try{ const st = localStorage.getItem(KEY + '.sentToast'); if(st){ localStorage.removeItem(KEY + '.sentToast'); toast(st); } }catch(e){}
   const loginEnter = e => { if(e.key === 'Enter') doLogin(); };
