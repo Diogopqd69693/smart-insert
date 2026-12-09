@@ -754,6 +754,10 @@ function loadDb(){
     db.removedCatalogIds = Array.isArray(db.removedCatalogIds) ? db.removedCatalogIds.map(String) : [];
     db.removedCustomProducts = Array.isArray(db.removedCustomProducts) ? db.removedCustomProducts.filter(x => x && typeof x.nome === 'string') : [];
     db.products = db.products.filter(pr => !db.removedCatalogIds.includes(String(pr.id)));
+    /* Validade do produto (Rodada 21): valores antigos em formato de
+       duração (objeto {n, u} da Rodada 20) são descartados; só data ISO
+       válida fica. */
+    db.products.forEach(pr => { const vp = validValidadeProduto(pr.validadeProduto); if(vp) pr.validadeProduto = vp; else delete pr.validadeProduto; });
     db.settings = db.settings || {};
     if(typeof db.settings.mensagem !== 'string') db.settings.mensagem = '';
     if(!THEMES[db.settings.tema]) db.settings.tema = 'azul';
@@ -784,6 +788,11 @@ let draft = {cliente: '', clienteWhatsapp: '', validade: '', itens: []};
    não é guardado no rascunho. */
 let draftValidadeNote = '';
 try{ const saved = JSON.parse(localStorage.getItem(KEY + '.draft') || 'null'); if(saved && Array.isArray(saved.itens)) draft = saved; }catch(e){}
+if(Array.isArray(draft.itens)){
+  let draftChanged = false;
+  draft.itens.forEach(it => { const vp = validValidadeProduto(it.validadeProduto); if(vp){ if(it.validadeProduto !== vp){ it.validadeProduto = vp; draftChanged = true; } } else if('validadeProduto' in it){ delete it.validadeProduto; draftChanged = true; } });
+  if(draftChanged){ try{ localStorage.setItem(KEY + '.draft', JSON.stringify(draft)); }catch(e){} }
+}
 draft.pagamentos = draft.pagamentos ? normPagamentos(draft.pagamentos) : sellerPagamentos();
 function persist(key, value){
   try{ localStorage.setItem(key, value); return true; }
@@ -920,8 +929,9 @@ async function sbPush(){
   await sbUpsert('clientes', sbClientRows(), 'owner_id,local_id');
   await sbUpsert('cotacoes', sbQuoteRows(), 'owner_id,local_id');
   await sbUpsert('configuracoes', [sbSettingsRow()], 'owner_id');
-  /* Unidades por caixa (Rodada 19) e validade do produto (Rodada 20): as
-     colunas unidades_por_caixa e validade_produto só existem depois de
+  /* Unidades por caixa (Rodada 19) e validade do produto (Rodada 20,
+     data ISO desde a Rodada 21): as colunas unidades_por_caixa e
+     validade_produto só existem depois de
      rodar as migrações. Se o Diogo ainda não rodou alguma, o upsert com
      o campo novo falha — tenta de novo sem esse campo, para não travar o
      resto da sincronização (clientes, cotações etc.). Tenta com os dois
@@ -1501,7 +1511,7 @@ function renderCatalog(){
     '<div class="product-image" data-action="add-to-draft" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Adicionar ' + esc(p.nome) + ' à cotação">' + photoHtml(p) + '</div>' +
     '<div class="product-info"><strong>' + esc(p.nome) + '</strong><span class="emb">' + esc(p.embalagem || '') + '</span>' +
     (p.unidadesPorCaixa ? '<span class="small muted" style="display:block">Caixa com ' + p.unidadesPorCaixa + ' unidades</span>' : '') +
-    (p.validadeProduto ? '<span class="small muted" style="display:block">Validade: ' + formatValidade(p.validadeProduto) + '</span>' : '') +
+    (formatValidade(p.validadeProduto) ? '<span class="small muted" style="display:block">Validade: ' + formatValidade(p.validadeProduto) + '</span>' : '') +
     '<button class="btn secondary small add" data-add="' + esc(p.id) + '" data-action="add-to-draft" data-id="' + esc(p.id) + '">Adicionar à cotação</button>' +
     '<div class="card-actions">' +
     (p.foto ? '<button class="btn ghost small" data-action="open-lightbox" data-id="' + esc(p.id) + '">Ampliar foto</button>' : '') +
@@ -1509,7 +1519,7 @@ function renderCatalog(){
     '<button class="btn ghost small" data-action="open-product-modal" data-id="' + esc(p.id) + '">Unidades por caixa</button>' +
     '<button class="btn ghost small" data-action="open-product-modal" data-id="' + esc(p.id) + '">Validade do produto</button>' +
     (p.unidadesPorCaixa ? '<button class="btn ghost small" style="color:var(--red)" data-action="remove-unidades-caixa" data-id="' + esc(p.id) + '">Remover unidades</button>' : '') +
-    (p.validadeProduto ? '<button class="btn ghost small" style="color:var(--red)" data-action="remove-validade-produto" data-id="' + esc(p.id) + '">Remover validade</button>' : '') +
+    (validValidadeProduto(p.validadeProduto) ? '<button class="btn ghost small" style="color:var(--red)" data-action="remove-validade-produto" data-id="' + esc(p.id) + '">Remover validade</button>' : '') +
     (p.foto ? '<button class="btn ghost small" style="color:var(--red)" data-action="remove-product-photo" data-id="' + esc(p.id) + '">Remover imagem</button>' : '<a class="btn ghost small" href="' + googleSearchUrl(p.nome) + '" target="_blank" rel="noopener">Buscar foto no Google</a>') +
     '<button class="btn danger small full" data-action="delete-product" data-id="' + esc(p.id) + '">Excluir produto</button></div></div></article>'
   ).join('') || '<div class="empty">Nenhum produto encontrado para essa busca. Confira a grafia ou tente outro termo.</div>';
@@ -1526,7 +1536,7 @@ function addToDraft(id){
   const p = findProduct(id); if(!p) return;
   if(draft.itens.some(i => String(i.id) === String(id))){ toast('Este produto já está na cotação.'); return; }
   const last = db.lastPrices[String(id)];
-  draft.itens.push({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', preco: last != null ? last : null, qtdColagem: null, unidadesPorCaixa: p.unidadesPorCaixa || null, validadeProduto: p.validadeProduto ? {...p.validadeProduto} : null});
+  draft.itens.push({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', preco: last != null ? last : null, qtdColagem: null, unidadesPorCaixa: p.unidadesPorCaixa || null, validadeProduto: validValidadeProduto(p.validadeProduto)});
   saveDraft(); renderDraft(); toast(p.nome + ' adicionado à cotação.');
 }
 function removeFromDraft(id){
@@ -1633,7 +1643,7 @@ function parsePaste(text){
       continue;
     }
     const item = hit
-      ? {id: String(hit.id), nome: hit.nome, embalagem: hit.embalagem || '', foto: hit.foto || '', preco, qtdColagem: qtd, unidadesPorCaixa: hit.unidadesPorCaixa || null, validadeProduto: hit.validadeProduto ? {...hit.validadeProduto} : null}
+      ? {id: String(hit.id), nome: hit.nome, embalagem: hit.embalagem || '', foto: hit.foto || '', preco, qtdColagem: qtd, unidadesPorCaixa: hit.unidadesPorCaixa || null, validadeProduto: validValidadeProduto(hit.validadeProduto)}
       : {id: 'novo-' + uid(), nome: name, embalagem: '', foto: '', preco, qtdColagem: qtd, novo: true};
     if(!hit) warnings.push('Produto novo, sem foto no catálogo: ' + name + '. Cadastre a imagem dele em Produtos.');
     if(preco == null) warnings.push('Sem preço claro na linha: ' + name + '. O preço ficou em branco.');
@@ -1806,41 +1816,37 @@ function draftUnidades(it){
   if(live) return validUnidadesCaixa(live.unidadesPorCaixa);
   return validUnidadesCaixa(it.unidadesPorCaixa);
 }
-/* Validade do produto (Rodada 20): prazo de validade / shelf life, formado
-   por número inteiro maior que zero + unidade (dias, meses ou anos).
-   No banco e no rascunho vive como objeto {n, u}; no link v2 viaja como
-   string compacta ("12m", "90d", "2a"). Vazio = não informado. */
-const MAX_VALIDADE_NUM = 10000;
-const VALIDADE_UNIDADES = ['dias', 'meses', 'anos'];
-function parseValidadeProduto(numRaw, unit){
-  if(numRaw == null || String(numRaw).trim() === '') return null;
-  const n = Number(String(numRaw).trim());
-  if(!Number.isInteger(n) || n <= 0 || n > MAX_VALIDADE_NUM) return null;
-  if(!VALIDADE_UNIDADES.includes(unit)) return null;
-  return {n, u: unit};
+/* Validade do produto (Rodada 20, corrigida na Rodada 21): DATA de
+   vencimento do produto, guardada como ISO "AAAA-MM-DD" e exibida como
+   DD/MM/AAAA. Vazio = não informado. Valores antigos da Rodada 20 em
+   formato de duração ("12m", "90d", "2a") ou objeto {n, u} são
+   ignorados, sem quebrar nada: o Diogo preenche de novo como data. */
+function isRealDateISO(s){
+  /* Regex literal aqui (não um const declarado depois): esta função é
+     chamada pelo loadDb() durante a carga inicial do script, antes de
+     qualquer const declarado mais abaixo existir. */
+  if(typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + 'T12:00:00');
+  return !isNaN(d) && d.getFullYear() === Number(s.slice(0, 4)) && d.getMonth() + 1 === Number(s.slice(5, 7)) && d.getDate() === Number(s.slice(8, 10));
+}
+function parseValidadeProduto(raw){
+  if(raw == null || String(raw).trim() === '') return null;
+  const s = String(raw).trim();
+  return isRealDateISO(s) ? s : null;
 }
 function validValidadeProduto(v){
-  if(!v || typeof v !== 'object') return null;
-  return parseValidadeProduto(v.n, v.u);
+  if(typeof v !== 'string') return null;
+  return isRealDateISO(v) ? v : null;
 }
 function validadeToLink(v){
-  const ok = validValidadeProduto(v);
-  if(!ok) return null;
-  return ok.n + (ok.u === 'dias' ? 'd' : ok.u === 'meses' ? 'm' : 'a');
+  return validValidadeProduto(v);
 }
 function validadeFromLink(str){
-  if(typeof str !== 'string') return null;
-  const m = str.match(/^(\d+)([dma])$/);
-  if(!m) return null;
-  const n = Number(m[1]);
-  if(!Number.isInteger(n) || n <= 0 || n > MAX_VALIDADE_NUM) return null;
-  return {n, u: m[2] === 'd' ? 'dias' : m[2] === 'm' ? 'meses' : 'anos'};
+  return validValidadeProduto(str);
 }
 function formatValidade(v){
   const ok = validValidadeProduto(v);
-  if(!ok) return '';
-  const nome = ok.u === 'dias' ? (ok.n === 1 ? 'dia' : 'dias') : ok.u === 'meses' ? (ok.n === 1 ? 'mês' : 'meses') : (ok.n === 1 ? 'ano' : 'anos');
-  return ok.n + ' ' + nome;
+  return ok ? fmtDate(ok) : '';
 }
 /* Valor vigente de validade do item: o do produto no catálogo manda
    quando o produto ainda existe — mesmo padrão de draftUnidades(). */
@@ -1874,8 +1880,9 @@ function decodeQuote(raw){
         if(!src) return null;
         const u = it.length >= 3 ? validUnidadesCaixa(it[2]) : null;
         if(it.length === 3 && u == null) throw new Error('invalid');
+        /* 4º elemento: data ISO de vencimento; valor antigo da Rodada 20
+           ("12m") ou inválido é ignorado, sem quebrar o link. */
         const vp = it.length === 4 ? validadeFromLink(it[3]) : null;
-        if(it.length === 4 && vp == null) throw new Error('invalid');
         return {id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: validLinkPrice(it[1]), unidadesPorCaixa: u, validadeProduto: vp};
       }
       if(!it || typeof it !== 'object') throw new Error('invalid');
@@ -2048,7 +2055,7 @@ function openProductModal(id){
     '<div class="field"><label for="m-product-name">Nome do produto</label><input id="m-product-name" value="' + esc(p.nome) + '" placeholder="Nome completo, sem cortar"></div>' +
     '<div class="field"><label for="m-product-emb">Embalagem</label><input id="m-product-emb" value="' + esc(p.embalagem || '') + '" placeholder="Ex.: 1,01KG"></div>' +
     '<div class="field"><label for="m-product-caixa">Unidades por caixa (opcional)</label><input id="m-product-caixa" type="text" inputmode="numeric" value="' + (p.unidadesPorCaixa ? String(p.unidadesPorCaixa) : '') + '" placeholder="Ex.: 12"></div>' +
-    '<div class="field"><label for="m-product-validade-num">Validade do produto (opcional)</label><div class="btn-row"><input id="m-product-validade-num" type="text" inputmode="numeric" value="' + (p.validadeProduto ? String(p.validadeProduto.n) : '') + '" placeholder="Ex.: 12" style="flex:1" aria-label="Número da validade"><select id="m-product-validade-un" aria-label="Unidade da validade">' + ['dias', 'meses', 'anos'].map(u => '<option value="' + u + '"' + ((p.validadeProduto ? p.validadeProduto.u : 'meses') === u ? ' selected' : '') + '>' + u + '</option>').join('') + '</select></div></div>' +
+    '<div class="field"><label for="m-product-validade">Validade do produto (opcional)</label><input id="m-product-validade" type="date" value="' + (validValidadeProduto(p.validadeProduto) || '') + '" aria-label="Data de vencimento do produto"><span class="small muted">Data do vencimento, ex.: 12/07/2027.</span></div>' +
     '<div class="field"><label for="m-product-image">URL da imagem</label><input id="m-product-image" value="' + esc(p.foto || '') + '" placeholder="https://..." data-input="modal-image"></div>' +
     '<div class="field"><span class="lbl">Buscar a foto no Google Imagens</span><div class="btn-row"><button type="button" class="btn secondary small" data-action="open-google-images-modal">Buscar no Google Imagens</button><button type="button" class="btn secondary small" data-action="use-modal-photo" data-id="' + esc(p.id) + '">Usar esta imagem</button></div><span class="small muted">Abra a busca, toque e segure na foto (ou clique com o botão direito no computador) e escolha “Copiar endereço da imagem”. Cole o endereço no campo “URL da imagem” acima, confira a prévia e toque em “Usar esta imagem”. Use somente a foto do produto exato, com a mesma marca e a mesma embalagem. Nunca use a foto de outro produto ou uma ilustração gerada.</span></div>' +
     '<div class="field"><label for="m-product-file">Ou selecione uma imagem do dispositivo</label><input id="m-product-file" type="file" accept="image/*"><span class="small muted">A imagem fica guardada neste navegador.</span></div>' +
@@ -2071,9 +2078,10 @@ function saveProduct(id){
   const caixaRaw = $('#m-product-caixa').value.trim();
   const caixa = validUnidadesCaixa(caixaRaw);
   if(caixaRaw !== '' && caixa == null){ toast('Unidades por caixa inválidas. Informe um número inteiro maior que zero, ou deixe em branco.'); return; }
-  const valNumRaw = $('#m-product-validade-num').value.trim();
-  const valProd = parseValidadeProduto(valNumRaw, $('#m-product-validade-un').value);
-  if(valNumRaw !== '' && valProd == null){ toast('Validade do produto inválida. Informe um número inteiro maior que zero e escolha dias, meses ou anos, ou deixe em branco.'); return; }
+  const valRaw = $('#m-product-validade').value.trim();
+  const valProd = parseValidadeProduto(valRaw);
+  if(valRaw !== '' && valProd == null){ toast('Validade do produto inválida. Informe a data de vencimento (dia/mês/ano), ou deixe em branco.'); return; }
+  if(valProd && valProd < todayISO()){ toast('Essa data já passou — confira o vencimento.'); return; }
   if(id){
     const p = findProduct(id); if(!p) return;
     p.nome = nome; p.embalagem = embalagem; p.foto = foto;
@@ -2118,7 +2126,7 @@ function deleteProduct(id){
   } else if(!(db.removedCustomProducts || []).some(x => String(x.id) === String(id))){
     const rem = {id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''};
     if(p.unidadesPorCaixa) rem.unidadesPorCaixa = p.unidadesPorCaixa;
-    if(p.validadeProduto) rem.validadeProduto = {...p.validadeProduto};
+    const rvp = validValidadeProduto(p.validadeProduto); if(rvp) rem.validadeProduto = rvp;
     db.removedCustomProducts.push(rem);
   }
   db.products = db.products.filter(x => String(x.id) !== String(id));
@@ -2199,7 +2207,7 @@ function validateBackup(incoming){
       if(Array.isArray(it)){
         if(it.length !== 2 && it.length !== 3 && it.length !== 4) throw new Error('O arquivo tem um item de cotação inválido.');
         if(it.length === 3 && validUnidadesCaixa(it[2]) == null) throw new Error('O arquivo tem um item de cotação inválido.');
-        if(it.length === 4 && validadeFromLink(it[3]) == null) throw new Error('O arquivo tem um item de cotação inválido.');
+        /* Validade antiga da Rodada 20 ("12m") no item é ignorada, não invalida o backup. */
       } else if(!isPlainObj(it) || typeof it.n !== 'string') throw new Error('O arquivo tem um item de cotação inválido.');
     });
     return {id: validBackupId(c.id) || uid(), cliente: c.cliente.slice(0, 200), validade: typeof c.validade === 'string' ? c.validade.slice(0, 10) : '', itens: c.itens, url: typeof c.url === 'string' ? c.url.slice(0, 4000) : '', criadoEm: typeof c.criadoEm === 'string' ? c.criadoEm : new Date().toISOString(), pagamentos: isPlainObj(c.pagamentos) ? normPagamentos(c.pagamentos) : null};
