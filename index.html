@@ -32,6 +32,9 @@ button{cursor:pointer}
 img{max-width:100%}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .hidden{display:none!important}
+.login-wrap{max-width:460px;margin:56px auto 0;padding:0 16px}
+.login-wrap .panel{padding:24px}
+.login-wrap h1{font-size:22px;margin:4px 0 6px}
 .topbar{background:var(--brand);color:#fff;position:sticky;top:0;z-index:20}
 .topbar-inner{max-width:1180px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px;justify-content:space-between}
 .back-btn{flex:none;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:99px;padding:8px 14px;font-weight:700;font-size:13px}
@@ -164,12 +167,27 @@ img{max-width:100%}
 </style>
 </head>
 <body>
+<div id="login-view" class="hidden">
+  <div class="login-wrap">
+    <div class="panel">
+      <div class="eyebrow">SMART INSERT</div>
+      <h1>Entrar no painel</h1>
+      <p class="muted small" style="margin:0 0 14px">Entre com o e-mail e a senha criados no Supabase para sincronizar clientes, cotações e produtos entre aparelhos. A página do cliente continua abrindo sem login.</p>
+      <div class="field"><label for="login-email">E-mail</label><input id="login-email" type="email" autocomplete="username" placeholder="seu@email.com"></div>
+      <div class="field"><label for="login-password">Senha</label><input id="login-password" type="password" autocomplete="current-password" placeholder="Sua senha"></div>
+      <p id="login-error" class="small hidden" style="color:var(--red);margin:0 0 10px"></p>
+      <div class="btn-row"><button class="btn" data-action="login">Entrar</button></div>
+      <p class="small muted" style="margin:16px 0 0">Sem internet ou sem acesso ao banco? <button type="button" class="btn ghost small" data-action="local-only">Continuar só neste aparelho, sem sincronizar</button></p>
+    </div>
+  </div>
+</div>
 <div id="admin-view">
 <header class="topbar"><div class="topbar-inner">
   <button id="back-btn" class="back-btn hidden" data-action="go-back" aria-label="Voltar para a página anterior">← Voltar</button>
   <div class="brand"><div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-5 9 5v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21V12h6v9"/></svg></div>
   <div><strong>SMART INSERT</strong><small>ENCARTES E COTAÇÕES</small></div></div>
   <div class="seller" id="seller-line">Diogo — Representante comercial Festpan<br>WhatsApp (21) 96495-1774</div>
+  <button id="logout-btn" class="back-btn hidden" data-action="logout">Sair</button>
 </div></header>
 <div class="wrap">
 <nav class="tabs" aria-label="Seções do painel">
@@ -290,9 +308,18 @@ img{max-width:100%}
       <button class="btn secondary" data-action="trigger-import">Importar backup JSON</button>
     </div>
   </div>
+  <div class="panel"><h2>Banco de dados (Supabase)</h2>
+    <p class="muted small" id="sync-status">Sincronização: não configurada.</p>
+    <div class="btn-row">
+      <button class="btn secondary" data-action="sync-now">Sincronizar agora</button>
+      <button class="btn hidden" id="btn-migrate" data-action="migrate-to-cloud">Enviar meus dados para o banco</button>
+      <button class="btn secondary hidden" id="btn-connect" data-action="show-login">Conectar ao banco</button>
+    </div>
+    <p class="muted small" style="margin:10px 0 0">“Enviar meus dados para o banco” copia clientes, cotações, configurações e produtos deste navegador para o banco, uma única vez. Depois disso, cada alteração sincroniza sozinha. A migração não apaga nada deste navegador.</p>
+  </div>
   <div class="panel"><h2>Sobre o armazenamento</h2>
     <p class="muted small" id="storage-usage">Calculando uso de armazenamento…</p>
-    <p class="muted">Esta versão estática guarda os dados neste navegador (localStorage). O link individual da cotação é compacto: leva só o código de cada produto e o preço, e a página do cliente reconstrói nome, embalagem e foto do catálogo embutido — por isso abre sem servidor e sem login. Links antigos, no formato anterior, continuam funcionando. Para sincronizar o painel entre aparelhos e guardar pedidos num painel central, será necessário conectar um banco de dados.</p>
+    <p class="muted">Esta versão estática guarda os dados neste navegador (localStorage). O link individual da cotação é compacto: leva só o código de cada produto e o preço, e a página do cliente reconstrói nome, embalagem e foto do catálogo embutido — por isso abre sem servidor e sem login. Links antigos, no formato anterior, continuam funcionando. Com o banco conectado (aba Personalizar → Meus dados → Banco de dados), clientes, cotações e produtos também ficam guardados no Supabase e sincronizam entre aparelhos; sem conexão, o aplicativo continua funcionando com os dados deste navegador.</p>
   </div>
 </section>
 
@@ -328,6 +355,12 @@ img{max-width:100%}
         <div class="field"><label for="seller-desconto-pix">Desconto do Pix (%)</label><input id="seller-desconto-pix" type="number" min="0" max="100" step="0.5" value="0"></div>
       </div>
       <span class="small muted">Novas cotações já nascem com estas formas marcadas; dá para mudar na hora de enviar o link.</span>
+    </div>
+    <div class="field" style="margin-top:14px"><span class="lbl">Banco de dados (Supabase)</span>
+      <p class="small muted" style="margin:4px 0 8px">Ligue o painel ao banco para sincronizar entre aparelhos. A chave pública (Publishable) é pública por desenho do Supabase; a chave secreta (service_role) nunca entra aqui.</p>
+      <div class="field"><label for="sb-url">URL do projeto</label><input id="sb-url" type="url" autocomplete="off" placeholder="https://xxxx.supabase.co"></div>
+      <div class="field"><label for="sb-key">Chave pública (Publishable / anon)</label><input id="sb-key" type="text" autocomplete="off" placeholder="Copie em Settings → API → Publishable key no painel do Supabase"></div>
+      <div class="btn-row"><button class="btn secondary small" type="button" data-action="test-connection">Testar conexão</button><span id="sb-test-result" class="small" role="status"></span></div>
     </div>
     <div class="btn-row"><button class="btn" data-action="save-seller">Salvar meus dados</button></div>
   </div>
@@ -421,6 +454,11 @@ function saveSeller(){
   let sbd = Math.round(Number(($('#seller-boleto-dias') || {}).value) || 0); sbd = Math.max(1, Math.min(90, sbd));
   let sdc = Number(($('#seller-desconto-pix') || {}).value); if(!Number.isFinite(sdc)) sdc = 0; sdc = Math.max(0, Math.min(100, sdc));
   db.settings.pagamentos = normPagamentos({metodos: sm, boletoDias: sbd, descontoPix: sdc});
+  const oldSb = sbConfig();
+  const sbUrl = ($('#sb-url') || {}).value || '';
+  const sbKey = ($('#sb-key') || {}).value || '';
+  db.settings.supabase = normSupabaseSettings({url: sbUrl, anonKey: sbKey});
+  if(db.settings.supabase.url !== oldSb.url || db.settings.supabase.anonKey !== oldSb.anonKey){ sbClearSession(); }
   saveDb(); renderPersonalizar(); renderSellerInfo();
   toast('Dados do vendedor salvos. Os próximos links vão com esse nome e WhatsApp.');
 }
@@ -475,6 +513,17 @@ function mensagemCliente(){ return (db.settings && db.settings.mensagem) || INST
 function temaAtual(){ return (db.settings && THEMES[db.settings.tema]) ? db.settings.tema : 'azul'; }
 const THUMB_URL = 'https://diogopqd69693.github.io/smart-insert/thumbnail.jpg';
 const KEY = 'smartInsert.v2';
+/* Supabase (Fase B): a URL e a chave pública ficam em db.settings.supabase,
+   preenchidas pelo vendedor em Personalizar → Meus dados. A chave é a
+   Publishable (anon), pública por desenho do Supabase; a service_role
+   nunca entra no aplicativo. A sessão vive numa chave separada. */
+const SB_PROJECT_URL = 'https://pfhxigwxgggonjxtxfwe.supabase.co';
+const SESSION_KEY = KEY + '.session';
+const SYNC_KEY = KEY + '.sync';
+const DIRTY_KEY = KEY + '.dirty';
+const TOMBSTONES_KEY = KEY + '.tombstones';
+const FULLRESYNC_KEY = KEY + '.fullresync';
+const LOCALONLY_KEY = KEY + '.localonly';
 const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-5);
 const $ = s => document.querySelector(s);
 /* Ids válidos: letras, dígitos, _ e -. Qualquer id vindo de link ou backup
@@ -514,6 +563,14 @@ function normPagamentos(p){
   let dc = Number(p.descontoPix); if(!Number.isFinite(dc)) dc = 0; dc = Math.max(0, Math.min(100, dc));
   return {metodos: m, boletoDias: b, descontoPix: dc};
 }
+function normSupabaseSettings(s){
+  if(!s || typeof s !== 'object') return {url: SB_PROJECT_URL, anonKey: ''};
+  const url = typeof s.url === 'string' && s.url.trim().startsWith('https://') ? s.url.trim().replace(/\/+$/, '') : SB_PROJECT_URL;
+  const anonKey = typeof s.anonKey === 'string' ? s.anonKey.trim().slice(0, 500) : '';
+  return {url, anonKey};
+}
+function sbConfig(){ return normSupabaseSettings(db.settings && db.settings.supabase); }
+function sbReady(){ const c = sbConfig(); return !!(c.url && c.anonKey); }
 function sellerPagamentos(){ const pg = normPagamentos(db.settings && db.settings.pagamentos); if(!pg.metodos.length) pg.metodos = defaultPagamentos().metodos; return pg; }
 function draftPagamentos(){ return normPagamentos(draft.pagamentos); }
 function decodePagamentos(pg){
@@ -601,7 +658,7 @@ function unb64url(str){
 function defaultDb(){
   return {
     products: CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})),
-    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: 'Festpan — Diogo', whatsapp: DIOGO_WHATSAPP, mensagem: '', tema: 'azul', pagamentos: defaultPagamentos()}
+    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: 'Festpan — Diogo', whatsapp: DIOGO_WHATSAPP, mensagem: '', tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: ''}}
   };
 }
 function loadDb(){
@@ -620,6 +677,7 @@ function loadDb(){
     if(typeof db.settings.mensagem !== 'string') db.settings.mensagem = '';
     if(!THEMES[db.settings.tema]) db.settings.tema = 'azul';
     db.settings.pagamentos = normPagamentos(db.settings.pagamentos);
+    db.settings.supabase = normSupabaseSettings(db.settings.supabase);
     /* Mescla o catálogo embutido novo com o salvo: produtos novos entram,
        foto embutida preenche produto salvo sem foto, e foto que o Diogo
        escolheu (Google/upload) nunca é sobrescrita. Sem isso, quem já
@@ -651,8 +709,323 @@ function persist(key, value){
     return false;
   }
 }
-const saveDb = () => { persist(KEY, JSON.stringify(db)); updateStats(); };
+const saveDb = () => { persist(KEY, JSON.stringify(db)); updateStats(); schedulePush(); };
 const saveDraft = () => { persist(KEY + '.draft', JSON.stringify(draft)); updateStats(); };
+/* ---- Supabase: login e sincronização (Fase B) ----
+   O painel do vendedor sincroniza com o banco; a página do cliente
+   (#cotacao=) nunca chama o Supabase e abre sem login. Sem URL/chave
+   configuradas, ou sem sessão, o aplicativo funciona só com o
+   localStorage, como antes. O rascunho (KEY + '.draft') não vai para
+   o banco. Conflito entre aparelhos: último a salvar ganha; exclusões
+   são registradas (tombstones) para não ressuscitarem no outro aparelho. */
+let sbSession = null;
+let sbSyncing = false;
+let sbPushTimer = null;
+let sbApplying = false; /* true enquanto o pull reconstrói o db: não re-empurra */
+let sbStatusText = '';
+try{ sbSession = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); }catch(e){ sbSession = null; }
+function sbUserId(){ return sbSession && sbSession.user && sbSession.user.id; }
+function sbTokenValid(){ return !!(sbSession && sbSession.access_token && sbSession.expires_at && Date.now() < sbSession.expires_at - 60000); }
+function sbSaveSession(sess){ sbSession = sess; try{ localStorage.setItem(SESSION_KEY, JSON.stringify(sess)); }catch(e){} }
+function sbClearSession(){ sbSession = null; try{ localStorage.removeItem(SESSION_KEY); }catch(e){} }
+function sbLocalOnly(){ try{ return localStorage.getItem(LOCALONLY_KEY) === '1'; }catch(e){ return false; } }
+function sbSetLocalOnly(v){ try{ if(v) localStorage.setItem(LOCALONLY_KEY, '1'); else localStorage.removeItem(LOCALONLY_KEY); }catch(e){} }
+function sbLastSync(){ try{ return Number(localStorage.getItem(SYNC_KEY) || 0) || 0; }catch(e){ return 0; } }
+function sbSetLastSync(ts){ try{ localStorage.setItem(SYNC_KEY, String(ts)); }catch(e){} }
+function sbMarkDirty(){ try{ localStorage.setItem(DIRTY_KEY, String(Date.now())); }catch(e){} }
+function sbClearDirty(){ try{ localStorage.removeItem(DIRTY_KEY); }catch(e){} }
+function sbIsDirty(){
+  if(!sbLastSync()) return true; /* nunca sincronizou: empurra antes de puxar */
+  try{ return Number(localStorage.getItem(DIRTY_KEY) || 0) > sbLastSync(); }catch(e){ return false; }
+}
+function sbTombstones(){ try{ const t = JSON.parse(localStorage.getItem(TOMBSTONES_KEY) || 'null'); return t && Array.isArray(t.clientes) && Array.isArray(t.cotacoes) ? t : {clientes: [], cotacoes: []}; }catch(e){ return {clientes: [], cotacoes: []}; } }
+function sbSaveTombstones(t){ try{ localStorage.setItem(TOMBSTONES_KEY, JSON.stringify(t)); }catch(e){} }
+function sbAddTombstone(table, localId){
+  const t = sbTombstones();
+  t[table] = t[table] || [];
+  if(!t[table].includes(String(localId))) t[table].push(String(localId));
+  sbSaveTombstones(t);
+}
+async function sbAuthRequest(path, body){
+  const c = sbConfig();
+  const r = await fetch(c.url + '/auth/v1' + path, {method: 'POST', headers: {'apikey': c.anonKey, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const data = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error((data && (data.msg || data.message)) || ('HTTP ' + r.status));
+  return data;
+}
+async function sbLogin(email, password){
+  const data = await sbAuthRequest('/token?grant_type=password', {email, password});
+  if(!data.access_token || !data.user || !data.user.id) throw new Error('login inválido');
+  sbSaveSession({access_token: data.access_token, refresh_token: data.refresh_token, expires_at: Date.now() + (data.expires_in || 3600) * 1000, user: {id: data.user.id, email: data.user.email || email}});
+  sbSetLocalOnly(false);
+  return sbSession;
+}
+async function sbRefresh(){
+  if(!sbSession || !sbSession.refresh_token) return false;
+  try{
+    const data = await sbAuthRequest('/token?grant_type=refresh_token', {refresh_token: sbSession.refresh_token});
+    if(!data.access_token) return false;
+    sbSaveSession({access_token: data.access_token, refresh_token: data.refresh_token || sbSession.refresh_token, expires_at: Date.now() + (data.expires_in || 3600) * 1000, user: sbSession.user});
+    return true;
+  }catch(e){ return false; }
+}
+async function sbEnsureToken(){
+  if(!sbSession) return false;
+  if(sbTokenValid()) return true;
+  if(await sbRefresh()) return true;
+  sbClearSession();
+  return false;
+}
+async function sbRest(table, opts){
+  opts = opts || {};
+  const c = sbConfig();
+  const ok = await sbEnsureToken();
+  if(!ok) throw new Error('Sessão expirada. Entre novamente.');
+  const url = c.url + '/rest/v1/' + table + (opts.query ? '?' + opts.query : '');
+  const headers = {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': 'application/json'};
+  if(opts.prefer) headers.Prefer = opts.prefer;
+  const r = await fetch(url, {method: opts.method || 'GET', headers, body: opts.body ? JSON.stringify(opts.body) : undefined});
+  if(!r.ok){
+    const t = await r.text().catch(() => '');
+    throw new Error('Supabase ' + r.status + (t ? ': ' + t.slice(0, 200) : ''));
+  }
+  if(opts.prefer && opts.prefer.indexOf('return=minimal') >= 0) return null;
+  const txt = await r.text();
+  return txt ? JSON.parse(txt) : null;
+}
+/* Linhas do banco a partir do db local. Produtos do catálogo editados ou
+   sem foto vão com local_id 'cat-<id>' e origem 'catalogo'; removidos do
+   catálogo vão na mesma linha com removido: true (o índice único de
+   (owner_id, catalogo_id) só permite uma linha por produto). */
+function sbClientRows(){ return db.clients.map(c => ({owner_id: sbUserId(), local_id: String(c.id), nome: c.nome, whatsapp: c.whatsapp || ''})); }
+function sbQuoteRows(){ return db.cotacoes.map(c => ({owner_id: sbUserId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
+function sbSettingsRow(){
+  const st = db.settings || {};
+  return {owner_id: sbUserId(), business_name: st.businessName || 'Festpan — Diogo', whatsapp: digits(st.whatsapp || '') || DIOGO_WHATSAPP, mensagem: st.mensagem || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos)};
+}
+function sbProductRows(){
+  const rows = [];
+  const catIds = {};
+  CATALOGO.forEach(p => { catIds[String(p.id)] = true; });
+  db.products.forEach(p => {
+    const id = String(p.id);
+    if(catIds[id]){
+      const cat = CATALOGO.find(cp => String(cp.id) === id);
+      if(!p.editado && (p.foto || '') === (cat.foto || '') && !p.fotoRemoved) return;
+      rows.push({owner_id: sbUserId(), local_id: 'cat-' + id, catalogo_id: id, origem: 'catalogo', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: !!p.editado, removido: false});
+    } else {
+      rows.push({owner_id: sbUserId(), local_id: id, catalogo_id: null, origem: 'custom', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: true, removido: false});
+    }
+  });
+  (db.removedCatalogIds || []).forEach(id => {
+    rows.push({owner_id: sbUserId(), local_id: 'cat-' + String(id), catalogo_id: String(id), origem: 'catalogo', nome: '', embalagem: '', foto: '', foto_removed: false, editado: false, removido: true});
+  });
+  (db.removedCustomProducts || []).forEach(x => {
+    rows.push({owner_id: sbUserId(), local_id: String(x.id), catalogo_id: null, origem: 'custom', nome: x.nome, embalagem: x.embalagem || '', foto: x.foto || '', foto_removed: false, editado: false, removido: true});
+  });
+  return rows;
+}
+function sbLastPriceRows(){ return Object.keys(db.lastPrices || {}).map(k => ({owner_id: sbUserId(), produto_id: String(k), preco: Number(db.lastPrices[k])})).filter(r => Number.isFinite(r.preco) && r.preco > 0); }
+async function sbUpsert(table, rows, onConflict){
+  if(!rows.length) return;
+  await sbRest(table, {method: 'POST', query: 'on_conflict=' + onConflict, prefer: 'resolution=merge-duplicates,return=minimal', body: rows});
+}
+async function sbPush(){
+  if(!sbReady() || !sbSession) return false;
+  const full = (() => { try{ return localStorage.getItem(FULLRESYNC_KEY) === '1'; }catch(e){ return false; } })();
+  await sbUpsert('clientes', sbClientRows(), 'owner_id,local_id');
+  await sbUpsert('cotacoes', sbQuoteRows(), 'owner_id,local_id');
+  await sbUpsert('configuracoes', [sbSettingsRow()], 'owner_id');
+  await sbUpsert('produtos_custom', sbProductRows(), 'owner_id,local_id');
+  await sbUpsert('ultimos_precos', sbLastPriceRows(), 'owner_id,produto_id');
+  const tb = sbTombstones();
+  for(const table of ['clientes', 'cotacoes']){
+    for(const lid of (tb[table] || [])){
+      await sbRest(table, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(sbUserId()) + '&local_id=eq.' + encodeURIComponent(lid), prefer: 'return=minimal'});
+    }
+  }
+  if(full){
+    const specs = [
+      {t: 'clientes', k: 'local_id', have: new Set(sbClientRows().map(r => r.local_id))},
+      {t: 'cotacoes', k: 'local_id', have: new Set(sbQuoteRows().map(r => r.local_id))},
+      {t: 'produtos_custom', k: 'local_id', have: new Set(sbProductRows().map(r => r.local_id))},
+      {t: 'ultimos_precos', k: 'produto_id', have: new Set(sbLastPriceRows().map(r => r.produto_id))}
+    ];
+    for(const spec of specs){
+      const serverRows = await sbRest(spec.t, {query: 'select=' + spec.k + '&limit=1000'});
+      for(const row of (serverRows || [])){
+        if(!spec.have.has(String(row[spec.k]))) await sbRest(spec.t, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(sbUserId()) + '&' + spec.k + '=eq.' + encodeURIComponent(String(row[spec.k])), prefer: 'return=minimal'});
+      }
+    }
+    try{ localStorage.removeItem(FULLRESYNC_KEY); }catch(e){}
+  }
+  sbSaveTombstones({clientes: [], cotacoes: []});
+  sbSetLastSync(Date.now());
+  sbClearDirty();
+  return true;
+}
+function sbRebuildFromServer(rows){
+  const next = defaultDb();
+  next.clients = (rows.clientes || []).map(r => ({id: String(r.local_id), nome: r.nome || '', whatsapp: r.whatsapp || ''}));
+  next.cotacoes = (rows.cotacoes || []).map(r => ({id: String(r.local_id), cliente: r.cliente || '', validade: r.validade || '', itens: Array.isArray(r.itens) ? r.itens : [], url: r.url || '', criadoEm: r.criado_em || r.created_at || new Date().toISOString(), pagamentos: r.pagamentos ? normPagamentos(r.pagamentos) : null}));
+  const cfg = (rows.configuracoes || [])[0];
+  if(cfg){
+    next.settings.businessName = cfg.business_name || next.settings.businessName;
+    next.settings.whatsapp = cfg.whatsapp || next.settings.whatsapp;
+    next.settings.mensagem = cfg.mensagem || '';
+    next.settings.tema = THEMES[cfg.tema] ? cfg.tema : 'azul';
+    next.settings.pagamentos = normPagamentos(cfg.pagamentos);
+  }
+  next.settings.supabase = sbConfig(); /* a conexão é por aparelho: não viaja no banco */
+  const byId = {};
+  next.products.forEach(p => { byId[String(p.id)] = p; });
+  (rows.produtos_custom || []).forEach(r => {
+    const lid = String(r.local_id);
+    if(r.origem === 'custom'){
+      if(r.removido){ next.removedCustomProducts.push({id: lid, nome: r.nome || '', embalagem: r.embalagem || '', foto: r.foto || ''}); }
+      else if(!byId[lid]){ next.products.push({id: lid, nome: r.nome || '', embalagem: r.embalagem || '', foto: r.foto || '', fotoRemoved: !!r.foto_removed, editado: true}); }
+    } else if(r.origem === 'catalogo' && r.catalogo_id){
+      const cid = String(r.catalogo_id);
+      if(r.removido){ if(!next.removedCatalogIds.includes(cid)) next.removedCatalogIds.push(cid); }
+      else {
+        const p = byId[cid];
+        if(p){ p.nome = r.nome || p.nome; p.embalagem = r.embalagem || ''; p.foto = r.foto || ''; p.fotoRemoved = !!r.foto_removed; p.editado = true; }
+      }
+    }
+  });
+  next.products = next.products.filter(pr => !next.removedCatalogIds.includes(String(pr.id)));
+  (rows.ultimos_precos || []).forEach(r => { const v = Number(r.preco); if(Number.isFinite(v) && v > 0) next.lastPrices[String(r.produto_id)] = v; });
+  return next;
+}
+async function sbPull(){
+  const rows = {};
+  for(const t of ['clientes', 'cotacoes', 'configuracoes', 'produtos_custom', 'ultimos_precos']){
+    rows[t] = await sbRest(t, {query: 'select=*&limit=1000'});
+  }
+  sbApplying = true;
+  try{
+    db = sbRebuildFromServer(rows);
+    persist(KEY, JSON.stringify(db));
+  } finally { sbApplying = false; }
+  sbSetLastSync(Date.now());
+  sbClearDirty();
+  return rows;
+}
+function sbSetStatus(text){
+  sbStatusText = text;
+  const el = $('#sync-status');
+  if(el) el.textContent = 'Sincronização: ' + text;
+  renderSyncUI();
+}
+function renderSyncUI(){
+  const hasSession = !!sbSession;
+  const ready = sbReady();
+  const m = $('#btn-migrate'); if(m) m.classList.toggle('hidden', !(hasSession && ready));
+  const c = $('#btn-connect'); if(c) c.classList.toggle('hidden', !(!hasSession && ready));
+  const lb = $('#logout-btn'); if(lb) lb.classList.toggle('hidden', !hasSession);
+}
+async function sbSync(){
+  if(sbSyncing) return false;
+  if(!sbReady() || !sbSession) return false;
+  if(!navigator.onLine){ sbSetStatus('sem conexão — a sincronizar quando voltar a internet'); return false; }
+  sbSyncing = true;
+  sbSetStatus('sincronizando…');
+  try{
+    const ok = await sbEnsureToken();
+    if(!ok) throw new Error('Sessão expirada. Entre novamente.');
+    if(sbIsDirty()) await sbPush();
+    await sbPull();
+    sbSetStatus('sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
+    updateStats(); renderClients(); renderCotacoes(); renderDraft(); renderDraftPayments(); renderPersonalizar(); renderCatalog();
+    return true;
+  }catch(e){
+    sbSetStatus('a sincronizar — ' + (e && e.message ? e.message : 'sem conexão'));
+    return false;
+  }finally{ sbSyncing = false; }
+}
+function schedulePush(){
+  if(!sbReady() || !sbSession || sbApplying) return;
+  sbMarkDirty();
+  sbSetStatus('a sincronizar…');
+  clearTimeout(sbPushTimer);
+  sbPushTimer = setTimeout(async () => {
+    if(!navigator.onLine) return;
+    try{
+      const ok = await sbEnsureToken();
+      if(!ok){ sbSetStatus('sessão expirada — entre novamente em Backup'); return; }
+      await sbPush();
+      sbSetStatus('sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
+    }catch(e){ sbSetStatus('a sincronizar — ' + (e && e.message ? e.message : 'sem conexão')); }
+  }, 800);
+}
+function showLogin(){
+  $('#admin-view').classList.add('hidden');
+  $('#customer-view').classList.add('hidden');
+  $('#login-view').classList.remove('hidden');
+  const err = $('#login-error'); if(err){ err.classList.add('hidden'); err.textContent = ''; }
+  renderSyncUI();
+  updateBackButton();
+}
+function showAdmin(){
+  $('#login-view').classList.add('hidden');
+  $('#admin-view').classList.remove('hidden');
+  renderSyncUI();
+  navigate('painel', {push: false});
+}
+async function doLogin(){
+  const email = ($('#login-email').value || '').trim();
+  const pw = $('#login-password').value || '';
+  const err = $('#login-error');
+  if(!email || !pw){ if(err){ err.textContent = 'Informe o e-mail e a senha.'; err.classList.remove('hidden'); } return; }
+  try{
+    await sbLogin(email, pw);
+    showAdmin();
+    toast('Conectado ao banco. Sincronizando…');
+    sbSync();
+  }catch(e){
+    if(err){ err.textContent = 'E-mail ou senha inválidos.'; err.classList.remove('hidden'); }
+  }
+}
+function doLogout(){
+  sbClearSession();
+  sbSetStatus('não conectado — entre para sincronizar.');
+  showLogin();
+  toast('Você saiu. Os dados continuam neste aparelho.');
+}
+async function testConnection(){
+  const url = ($('#sb-url').value || '').trim().replace(/\/+$/, '');
+  const key = ($('#sb-key').value || '').trim();
+  const out = $('#sb-test-result');
+  if(!url || !key){ if(out) out.textContent = 'Preencha a URL e a chave pública.'; return; }
+  if(out) out.textContent = 'Testando…';
+  try{
+    const r = await fetch(url + '/rest/v1/clientes?select=id&limit=1', {headers: {'apikey': key}});
+    if(r.status === 401 || r.status === 403){ if(out) out.textContent = 'Chave inválida. Confira a Publishable key em Settings → API.'; return; }
+    if(!r.ok){ if(out) out.textContent = 'Erro ' + r.status + ' ao conectar. Confira a URL.'; return; }
+    await r.json();
+    if(out) out.textContent = 'Conectado ✓';
+  }catch(e){ if(out) out.textContent = 'Não foi possível conectar. Verifique a internet e a URL.'; }
+}
+async function migrateToCloud(){
+  if(!sbReady() || !sbSession){ toast('Entre no banco primeiro.'); return; }
+  if(!confirm('Enviar os dados deste navegador para o banco? Os dados que já estiverem lá com o mesmo nome não serão duplicados.')) return;
+  try{ localStorage.setItem(KEY + '.bak', JSON.stringify(db)); }catch(e){}
+  const btn = $('#btn-migrate'); if(btn) btn.disabled = true;
+  sbSetStatus('enviando dados para o banco…');
+  try{
+    const ok = await sbEnsureToken();
+    if(!ok) throw new Error('Sessão expirada. Entre novamente.');
+    await sbPush();
+    const counts = {clientes: db.clients.length, cotacoes: db.cotacoes.length, produtos: sbProductRows().length};
+    sbSetStatus('dados enviados — sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
+    toast('Dados enviados: ' + counts.clientes + ' cliente(s), ' + counts.cotacoes + ' cotação(ões), ' + counts.produtos + ' produto(s).');
+  }catch(e){
+    sbSetStatus('a sincronizar — ' + (e && e.message ? e.message : 'erro'));
+    toast('Não foi possível enviar: ' + (e && e.message ? e.message : 'erro'), true);
+  }finally{ if(btn) btn.disabled = false; }
+}
+window.addEventListener('online', () => { if(sbReady() && sbSession) sbSync(); });
+
 function updateStats(){
   // Os quatro painéis de contadores da tela inicial foram removidos (2026-12-09):
   // a contagem de produtos/fotos continua no topo da aba Catálogo.
@@ -1023,6 +1396,7 @@ function addClient(){
 function deleteClient(id){
   if(!confirm('Excluir este cliente?')) return;
   db.clients = db.clients.filter(c => c.id !== id);
+  sbAddTombstone('clientes', id);
   saveDb(); renderClients(); updateClientSuggestions();
 }
 function renderClients(){
@@ -1216,6 +1590,7 @@ function openQuote(id){
 function deleteQuote(id){
   if(!confirm('Excluir esta cotação? Atenção: links já enviados continuam funcionando e não podem ser cancelados nem expiram.')) return;
   db.cotacoes = db.cotacoes.filter(c => c.id !== id);
+  sbAddTombstone('cotacoes', id);
   saveDb(); renderCotacoes();
 }
 /* ---- produtos: novo / editar / excluir ---- */
@@ -1369,7 +1744,8 @@ function validateBackup(incoming){
       whatsapp: typeof st.whatsapp === 'string' && digits(st.whatsapp) ? digits(st.whatsapp).slice(0, 20) : DIOGO_WHATSAPP,
       mensagem: typeof st.mensagem === 'string' ? st.mensagem.slice(0, 2000) : '',
       tema: THEMES[st.tema] ? st.tema : 'azul',
-      pagamentos: normPagamentos(st.pagamentos)
+      pagamentos: normPagamentos(st.pagamentos),
+      supabase: normSupabaseSettings(st.supabase)
     }
   };
 }
@@ -1383,6 +1759,7 @@ function importData(file){
       if(!confirm('Importar este backup? Os dados atuais serão substituídos. Uma cópia de segurança da base atual será guardada automaticamente.')) return;
       try{ localStorage.setItem(KEY + '.bak', JSON.stringify(db)); }catch(e){}
       db = next;
+      try{ localStorage.setItem(FULLRESYNC_KEY, '1'); }catch(e){}
       saveDb(); renderCatalog(); renderClients(); renderCotacoes(); renderDraft(); renderPersonalizar();
       toast('Backup importado.');
     }catch(err){ toast('Não foi possível importar: ' + err.message); }
@@ -1405,6 +1782,9 @@ function renderPersonalizar(){
   ta.value = mensagemCliente();
   const sn = $('#seller-name'); if(sn) sn.value = sellerName();
   const sw = $('#seller-whatsapp'); if(sw) sw.value = formatPhone(sellerWhatsapp());
+  const sb = sbConfig();
+  const su = $('#sb-url'); if(su) su.value = sb.url;
+  const sk = $('#sb-key'); if(sk) sk.value = sb.anonKey;
   renderSellerPayments();
   updateCustomPreview();
   const tema = temaAtual();
@@ -1475,6 +1855,7 @@ function loadCustomer(){
     const data = decodeQuote(raw);
     if(!data || !Array.isArray(data.itens) || !data.itens.length) throw new Error('invalid');
     customerData = data; quantities = {};
+    $('#login-view').classList.add('hidden');
     applyCustomerTheme(data.tema || 'azul');
     $('#admin-view').classList.add('hidden');
     $('#customer-view').classList.remove('hidden');
@@ -1492,6 +1873,7 @@ function loadCustomer(){
     return true;
   }catch(e){
     customerData = null;
+    $('#login-view').classList.add('hidden');
     applyCustomerTheme('azul');
     $('#customer-view').classList.remove('hidden');
     $('#admin-view').classList.add('hidden');
@@ -1653,6 +2035,13 @@ document.addEventListener('click', e => {
     case 'open-quote': openQuote(id); break;
     case 'delete-quote': deleteQuote(id); break;
     case 'select-theme': selectTheme(id); break;
+    case 'login': doLogin(); break;
+    case 'logout': doLogout(); break;
+    case 'local-only': sbSetLocalOnly(true); showAdmin(); toast('Sem sincronização — os dados ficam só neste aparelho.'); break;
+    case 'show-login': showLogin(); break;
+    case 'test-connection': testConnection(); break;
+    case 'sync-now': toast('Sincronizando…'); sbSync(); break;
+    case 'migrate-to-cloud': migrateToCloud(); break;
     case 'qty': setQty(Number(el.dataset.idx), Number(el.dataset.delta)); break;
   }
 });
@@ -1687,8 +2076,19 @@ function init(){
   $('#catalog-search').addEventListener('input', e => { catalogQuery = e.target.value; catalogShown = BATCH; renderCatalog(); });
   $('#import-file').addEventListener('change', e => { importData(e.target.files && e.target.files[0]); e.target.value = ''; });
   updateStats(); updateClientSuggestions(); renderDraft(); renderDraftPayments(); renderClients(); renderCotacoes();
+  const loginEnter = e => { if(e.key === 'Enter') doLogin(); };
+  const le = $('#login-email'); if(le) le.addEventListener('keydown', loginEnter);
+  const lp = $('#login-password'); if(lp) lp.addEventListener('keydown', loginEnter);
+  if(!sbReady()) sbSetStatus('não configurada — preencha a URL e a chave em Personalizar → Meus dados.');
+  else if(!sbSession) sbSetStatus('não conectado — entre para sincronizar.');
+  else sbSetStatus('pronto para sincronizar.');
+  renderSyncUI();
   try{ history.replaceState({siPage: 'painel'}, ''); }catch(e){}
-  if(!loadCustomer()) navigate('painel', {push: false});
+  if(!loadCustomer()){
+    if(sbReady() && sbSession){ navigate('painel', {push: false}); sbSync(); }
+    else if(sbReady() && !sbLocalOnly()){ showLogin(); }
+    else { navigate('painel', {push: false}); }
+  }
   updateBackButton();
 }
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if(overlayOpen === 'modal') closeModal(); else closeLightbox(); } });
@@ -1696,12 +2096,15 @@ window.addEventListener('hashchange', () => {
   if(location.hash.startsWith('#cotacao=')){ loadCustomer(); }
   else {
     $('#customer-view').classList.add('hidden');
+    if(sbReady() && !sbSession && !sbLocalOnly()){ showLogin(); return; }
     $('#admin-view').classList.remove('hidden');
     navStack = ['painel'];
     navigate('painel', {push: false});
   }
 });
-window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, mensagemCliente, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; }};
+window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, mensagemCliente, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
+sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin,
+get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; }};
 init();
 </script>
 </body>
