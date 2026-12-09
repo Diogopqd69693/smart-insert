@@ -244,6 +244,7 @@ img{max-width:100%}
       <p class="small" id="link-instruction" style="margin:4px 0 0"></p>
       <p class="small muted" style="margin:10px 0 0">Com o WhatsApp do cliente cadastrado, abre direto na conversa dele. Sem número, abre a tela de escolha de contato.</p>
     </div>
+    <div class="btn-row" style="margin-top:14px"><button class="btn ghost small" data-action="clear-draft">Limpar cotação</button></div>
   </div>
 </section>
 
@@ -1275,9 +1276,9 @@ function setDraftPrice(id, value){
   if(v != null){ db.lastPrices[String(id)] = v; saveDb(); }
   saveDraft();
 }
-function clearDraft(){
+function clearDraft(silent){
   if(!draft.itens.length && !draft.cliente && !draft.validade) return;
-  if(!confirm('Limpar a cotação atual?')) return;
+  if(!silent && !confirm('Limpar a cotação atual?')) return;
   draft = {cliente: '', clienteWhatsapp: '', validade: defaultValidade(), itens: [], pagamentos: sellerPagamentos()};
   $('#draft-client').value = ''; $('#draft-validade').value = draft.validade;
   $('#link-box').classList.add('hidden');
@@ -1525,9 +1526,10 @@ function generateLink(){
   if(pg.metodos.includes('boleto') && pg.boletoDias > BOLETO_DIAS_MAX && !confirm('Boleto acima de 7 dias deve ser consultado. Gerar o link mesmo assim?')) return;
   if(draft.validade && draft.validade < todayISO() && !confirm('A validade desta cotação já passou (' + fmtDate(draft.validade) + '). Gerar o link mesmo assim?')) return;
   const data = buildQuoteDataV2();
-  const url = quoteUrl(data);
   const existing = db.cotacoes.find(c => c.cliente === data.c && c.validade === data.val && JSON.stringify(c.itens) === JSON.stringify(data.itens) && JSON.stringify(c.pagamentos || null) === JSON.stringify(pg));
-  if(existing){ existing.url = url; existing.atualizadoEm = new Date().toISOString(); }
+  /* Cotação reaberta sem nenhuma mudança: mantém o mesmo link já enviado. */
+  const url = existing ? existing.url : quoteUrl(data);
+  if(existing){ existing.atualizadoEm = new Date().toISOString(); }
   else db.cotacoes.unshift({id: uid(), cliente: data.c, validade: data.val, itens: data.itens, url, criadoEm: new Date().toISOString(), pagamentos: pg});
   saveDb(); saveDraft(); renderCotacoes();
   $('#generated-link').textContent = url;
@@ -1556,6 +1558,13 @@ function shareLinkWhatsApp(){
   const msg = mensagemCliente() + '\n\n' + url;
   const wa = digits(draft.clienteWhatsapp);
   const target = wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent(msg) : 'https://api.whatsapp.com/send?text=' + encodeURIComponent(msg);
+  /* O link já foi gerado e a cotação está salva: limpa a tela sem
+     confirmação para a próxima cotação. O aviso fica guardado para
+     aparecer também se a página recarregar ao voltar do WhatsApp. */
+  clearDraft(true);
+  const sentMsg = 'Link enviado! A cotação continua salva em Minhas cotações.';
+  try{ localStorage.setItem(KEY + '.sentToast', sentMsg); }catch(e){}
+  toast(sentMsg);
   location.href = target;
 }
 /* ---- minhas cotações ---- */
@@ -1567,6 +1576,7 @@ function renderCotacoes(){
     '<div class="btn-row"><button class="btn small" data-action="copy-quote-link" data-id="' + esc(c.id) + '">Copiar link</button>' +
     '<button class="btn success small" data-action="share-quote-whatsapp" data-id="' + esc(c.id) + '">Enviar no WhatsApp</button>' +
     '<button class="btn secondary small" data-action="open-quote" data-id="' + esc(c.id) + '">Prévia do cliente</button>' +
+    '<button class="btn secondary small" data-action="reopen-quote" data-id="' + esc(c.id) + '">Reabrir</button>' +
     '<button class="btn danger small" data-action="delete-quote" data-id="' + esc(c.id) + '">Excluir</button></div></div>'
   ).join('');
 }
@@ -1592,6 +1602,40 @@ function deleteQuote(id){
   db.cotacoes = db.cotacoes.filter(c => c.id !== id);
   sbAddTombstone('cotacoes', id);
   saveDb(); renderCotacoes();
+}
+/* Reabrir uma cotação salva de volta no rascunho. Os itens salvos estão no
+   formato compacto do link ([id, centavos] ou {n, e, f, p}); aqui eles voltam
+   ao formato do rascunho (nome, embalagem, foto, preço). A quantidade
+   digitada na colagem (qtdColagem) não viaja no link e não é restaurada. */
+function decodeSavedItens(itens){
+  return (itens || []).map((it, idx) => {
+    if(Array.isArray(it)){
+      const src = findProduct(it[0]) || CATALOGO.find(p => Number(p.id) === Number(it[0])) || null;
+      const preco = it[1] == null ? null : Number(it[1]) / 100;
+      if(src) return {id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco};
+      return {id: 'novo-' + idx, nome: 'Produto ' + it[0], embalagem: '', foto: '', preco};
+    }
+    return {id: 'novo-' + idx, nome: it.n || '', embalagem: it.e || '', foto: it.f || '', preco: it.p == null ? null : Number(it.p) / 100};
+  });
+}
+function reopenQuote(id){
+  const c = findQuote(id); if(!c) return;
+  if((draft.itens.length || draft.cliente) && !confirm('A cotação atual será substituída pela cotação reaberta. Continuar?')) return;
+  const cli = db.clients.find(x => norm(x.nome) === norm(c.cliente));
+  draft = {
+    cliente: c.cliente,
+    clienteWhatsapp: cli && cli.whatsapp ? cli.whatsapp : '',
+    validade: c.validade || defaultValidade(),
+    itens: decodeSavedItens(c.itens),
+    pagamentos: c.pagamentos ? normPagamentos(c.pagamentos) : sellerPagamentos()
+  };
+  $('#draft-client').value = draft.cliente;
+  $('#draft-validade').value = draft.validade;
+  $('#generated-link').textContent = '';
+  $('#link-box').classList.add('hidden');
+  saveDraft(); renderDraft(); renderDraftPayments();
+  navigate('painel');
+  toast('Cotação de ' + c.cliente + ' reaberta. Confira e gere o link novamente se precisar.');
 }
 /* ---- produtos: novo / editar / excluir ---- */
 let pendingImage = '';
@@ -2033,6 +2077,7 @@ document.addEventListener('click', e => {
     case 'copy-quote-link': copyQuoteLink(id); break;
     case 'share-quote-whatsapp': shareQuoteWhatsApp(id); break;
     case 'open-quote': openQuote(id); break;
+    case 'reopen-quote': reopenQuote(id); break;
     case 'delete-quote': deleteQuote(id); break;
     case 'select-theme': selectTheme(id); break;
     case 'login': doLogin(); break;
@@ -2076,6 +2121,8 @@ function init(){
   $('#catalog-search').addEventListener('input', e => { catalogQuery = e.target.value; catalogShown = BATCH; renderCatalog(); });
   $('#import-file').addEventListener('change', e => { importData(e.target.files && e.target.files[0]); e.target.value = ''; });
   updateStats(); updateClientSuggestions(); renderDraft(); renderDraftPayments(); renderClients(); renderCotacoes();
+  /* Aviso de link enviado guardado antes de abrir o WhatsApp: mostra ao voltar. */
+  try{ const st = localStorage.getItem(KEY + '.sentToast'); if(st){ localStorage.removeItem(KEY + '.sentToast'); toast(st); } }catch(e){}
   const loginEnter = e => { if(e.key === 'Enter') doLogin(); };
   const le = $('#login-email'); if(le) le.addEventListener('keydown', loginEnter);
   const lp = $('#login-password'); if(lp) lp.addEventListener('keydown', loginEnter);
