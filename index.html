@@ -895,10 +895,10 @@ function sbProductRows(){
     const id = String(p.id);
     if(catIds[id]){
       const cat = CATALOGO.find(cp => String(cp.id) === id);
-      if(!p.editado && (p.foto || '') === (cat.foto || '') && !p.fotoRemoved && !p.unidadesPorCaixa) return;
-      rows.push({owner_id: sbUserId(), local_id: 'cat-' + id, catalogo_id: id, origem: 'catalogo', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: !!p.editado, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)});
+      if(!p.editado && (p.foto || '') === (cat.foto || '') && !p.fotoRemoved && !p.unidadesPorCaixa && !p.validadeProduto) return;
+      rows.push({owner_id: sbUserId(), local_id: 'cat-' + id, catalogo_id: id, origem: 'catalogo', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: !!p.editado, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa), validade_produto: validadeToLink(p.validadeProduto)});
     } else {
-      rows.push({owner_id: sbUserId(), local_id: id, catalogo_id: null, origem: 'custom', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: true, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)});
+      rows.push({owner_id: sbUserId(), local_id: id, catalogo_id: null, origem: 'custom', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: true, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa), validade_produto: validadeToLink(p.validadeProduto)});
     }
   });
   (db.removedCatalogIds || []).forEach(id => {
@@ -920,16 +920,24 @@ async function sbPush(){
   await sbUpsert('clientes', sbClientRows(), 'owner_id,local_id');
   await sbUpsert('cotacoes', sbQuoteRows(), 'owner_id,local_id');
   await sbUpsert('configuracoes', [sbSettingsRow()], 'owner_id');
-  /* Unidades por caixa (Rodada 19): a coluna unidades_por_caixa só existe
-     depois de rodar supabase-migracao-unidades-caixa.sql. Se o Diogo ainda
-     não rodou, o upsert com o campo novo falha — tenta de novo sem o campo,
-     para não travar o resto da sincronização (clientes, cotações etc.). */
-  try{
-    await sbUpsert('produtos_custom', sbProductRows(), 'owner_id,local_id');
-  }catch(e){
-    const rowsSemUnidades = sbProductRows().map(r => { const c = {...r}; delete c.unidades_por_caixa; return c; });
-    await sbUpsert('produtos_custom', rowsSemUnidades, 'owner_id,local_id');
+  /* Unidades por caixa (Rodada 19) e validade do produto (Rodada 20): as
+     colunas unidades_por_caixa e validade_produto só existem depois de
+     rodar as migrações. Se o Diogo ainda não rodou alguma, o upsert com
+     o campo novo falha — tenta de novo sem esse campo, para não travar o
+     resto da sincronização (clientes, cotações etc.). Tenta com os dois
+     campos, depois sem um, depois sem o outro, depois sem nenhum. */
+  const pushVariants = [
+    r => r,
+    r => { const c = {...r}; delete c.validade_produto; return c; },
+    r => { const c = {...r}; delete c.unidades_por_caixa; return c; },
+    r => { const c = {...r}; delete c.unidades_por_caixa; delete c.validade_produto; return c; }
+  ];
+  let produtosOk = false;
+  for(const v of pushVariants){
+    try{ await sbUpsert('produtos_custom', sbProductRows().map(v), 'owner_id,local_id'); produtosOk = true; break; }
+    catch(e){ /* tenta a próxima variante, sem o campo novo */ }
   }
+  if(!produtosOk) throw new Error('sync produtos_custom');
   await sbUpsert('ultimos_precos', sbLastPriceRows(), 'owner_id,produto_id');
   const tb = sbTombstones();
   for(const table of ['clientes', 'cotacoes']){
@@ -976,13 +984,13 @@ function sbRebuildFromServer(rows){
     const lid = String(r.local_id);
     if(r.origem === 'custom'){
       if(r.removido){ next.removedCustomProducts.push({id: lid, nome: r.nome || '', embalagem: r.embalagem || '', foto: r.foto || ''}); }
-      else if(!byId[lid]){ const np = {id: lid, nome: r.nome || '', embalagem: r.embalagem || '', foto: r.foto || '', fotoRemoved: !!r.foto_removed, editado: true}; const u = validUnidadesCaixa(r.unidades_por_caixa); if(u) np.unidadesPorCaixa = u; next.products.push(np); }
+      else if(!byId[lid]){ const np = {id: lid, nome: r.nome || '', embalagem: r.embalagem || '', foto: r.foto || '', fotoRemoved: !!r.foto_removed, editado: true}; const u = validUnidadesCaixa(r.unidades_por_caixa); if(u) np.unidadesPorCaixa = u; const vp = validadeFromLink(r.validade_produto); if(vp) np.validadeProduto = vp; next.products.push(np); }
     } else if(r.origem === 'catalogo' && r.catalogo_id){
       const cid = String(r.catalogo_id);
       if(r.removido){ if(!next.removedCatalogIds.includes(cid)) next.removedCatalogIds.push(cid); }
       else {
         const p = byId[cid];
-        if(p){ p.nome = r.nome || p.nome; p.embalagem = r.embalagem || ''; p.foto = r.foto || ''; p.fotoRemoved = !!r.foto_removed; p.editado = true; const u = validUnidadesCaixa(r.unidades_por_caixa); if(u) p.unidadesPorCaixa = u; else delete p.unidadesPorCaixa; }
+        if(p){ p.nome = r.nome || p.nome; p.embalagem = r.embalagem || ''; p.foto = r.foto || ''; p.fotoRemoved = !!r.foto_removed; p.editado = true; const u = validUnidadesCaixa(r.unidades_por_caixa); if(u) p.unidadesPorCaixa = u; else delete p.unidadesPorCaixa; const vp = validadeFromLink(r.validade_produto); if(vp) p.validadeProduto = vp; else delete p.validadeProduto; }
       }
     }
   });
@@ -1493,12 +1501,15 @@ function renderCatalog(){
     '<div class="product-image" data-action="add-to-draft" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Adicionar ' + esc(p.nome) + ' à cotação">' + photoHtml(p) + '</div>' +
     '<div class="product-info"><strong>' + esc(p.nome) + '</strong><span class="emb">' + esc(p.embalagem || '') + '</span>' +
     (p.unidadesPorCaixa ? '<span class="small muted" style="display:block">Caixa com ' + p.unidadesPorCaixa + ' unidades</span>' : '') +
+    (p.validadeProduto ? '<span class="small muted" style="display:block">Validade: ' + formatValidade(p.validadeProduto) + '</span>' : '') +
     '<button class="btn secondary small add" data-add="' + esc(p.id) + '" data-action="add-to-draft" data-id="' + esc(p.id) + '">Adicionar à cotação</button>' +
     '<div class="card-actions">' +
     (p.foto ? '<button class="btn ghost small" data-action="open-lightbox" data-id="' + esc(p.id) + '">Ampliar foto</button>' : '') +
     '<button class="btn ghost small" data-action="open-product-modal" data-id="' + esc(p.id) + '">Adicionar imagem</button>' +
     '<button class="btn ghost small" data-action="open-product-modal" data-id="' + esc(p.id) + '">Unidades por caixa</button>' +
+    '<button class="btn ghost small" data-action="open-product-modal" data-id="' + esc(p.id) + '">Validade do produto</button>' +
     (p.unidadesPorCaixa ? '<button class="btn ghost small" style="color:var(--red)" data-action="remove-unidades-caixa" data-id="' + esc(p.id) + '">Remover unidades</button>' : '') +
+    (p.validadeProduto ? '<button class="btn ghost small" style="color:var(--red)" data-action="remove-validade-produto" data-id="' + esc(p.id) + '">Remover validade</button>' : '') +
     (p.foto ? '<button class="btn ghost small" style="color:var(--red)" data-action="remove-product-photo" data-id="' + esc(p.id) + '">Remover imagem</button>' : '<a class="btn ghost small" href="' + googleSearchUrl(p.nome) + '" target="_blank" rel="noopener">Buscar foto no Google</a>') +
     '<button class="btn danger small full" data-action="delete-product" data-id="' + esc(p.id) + '">Excluir produto</button></div></div></article>'
   ).join('') || '<div class="empty">Nenhum produto encontrado para essa busca. Confira a grafia ou tente outro termo.</div>';
@@ -1515,7 +1526,7 @@ function addToDraft(id){
   const p = findProduct(id); if(!p) return;
   if(draft.itens.some(i => String(i.id) === String(id))){ toast('Este produto já está na cotação.'); return; }
   const last = db.lastPrices[String(id)];
-  draft.itens.push({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', preco: last != null ? last : null, qtdColagem: null, unidadesPorCaixa: p.unidadesPorCaixa || null});
+  draft.itens.push({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', preco: last != null ? last : null, qtdColagem: null, unidadesPorCaixa: p.unidadesPorCaixa || null, validadeProduto: p.validadeProduto ? {...p.validadeProduto} : null});
   saveDraft(); renderDraft(); toast(p.nome + ' adicionado à cotação.');
 }
 function removeFromDraft(id){
@@ -1556,6 +1567,7 @@ function renderDraft(){
     '<div style="cursor:zoom-in" data-action="open-lightbox" data-id="' + esc(it.id) + '">' + photoHtml(it) + '</div>' +
     '<div><strong>' + esc(it.nome) + '</strong><span class="emb">' + esc(it.embalagem || '') + (it.qtdColagem ? ' · qtd. na colagem: ' + it.qtdColagem : '') + '</span>' +
     (draftUnidades(it) ? '<span class="small muted" style="display:block">Caixa com ' + draftUnidades(it) + ' unidades</span>' : '') +
+    (draftValidade(it) ? '<span class="small muted" style="display:block">Validade: ' + formatValidade(draftValidade(it)) + '</span>' : '') +
     (it.preco != null && metricPrice(it) ? '<span class="small muted" style="display:block">' + metricPrice(it) + '</span>' : '') +
     (it.preco == null ? '<span class="small" style="color:#8a6d00">Sem preço — será exibido “Vou verificar e já te passo o valor.”</span>' : '') + '</div>' +
     '<input type="text" inputmode="decimal" placeholder="Preço R$" aria-label="Preço de ' + esc(it.nome) + '" value="' + (it.preco != null ? String(it.preco).replace('.', ',') : '') + '" data-change="draft-price" data-id="' + esc(it.id) + '" data-price="' + esc(it.id) + '">' +
@@ -1621,7 +1633,7 @@ function parsePaste(text){
       continue;
     }
     const item = hit
-      ? {id: String(hit.id), nome: hit.nome, embalagem: hit.embalagem || '', foto: hit.foto || '', preco, qtdColagem: qtd, unidadesPorCaixa: hit.unidadesPorCaixa || null}
+      ? {id: String(hit.id), nome: hit.nome, embalagem: hit.embalagem || '', foto: hit.foto || '', preco, qtdColagem: qtd, unidadesPorCaixa: hit.unidadesPorCaixa || null, validadeProduto: hit.validadeProduto ? {...hit.validadeProduto} : null}
       : {id: 'novo-' + uid(), nome: name, embalagem: '', foto: '', preco, qtdColagem: qtd, novo: true};
     if(!hit) warnings.push('Produto novo, sem foto no catálogo: ' + name + '. Cadastre a imagem dele em Produtos.');
     if(preco == null) warnings.push('Sem preço claro na linha: ' + name + '. O preço ficou em branco.');
@@ -1706,19 +1718,29 @@ function buildQuoteDataV2(){
     v: 2, c: draft.cliente.trim(), val: draft.validade || '', d: todayISO(),
     itens: draft.itens.map(it => {
       const cents = it.preco == null ? null : Math.round(Number(it.preco) * 100);
-      /* Unidades por caixa: só viajam no link quando informadas — o formato
-         v2 não muda, só ganha um campo a mais no item. */
+      /* Unidades por caixa e validade do produto: só viajam no link quando
+         informadas — o formato v2 não muda, só ganha um campo a mais no
+         item quando houver o valor. */
       const u = draftUnidades(it);
+      const vp = draftValidade(it);
+      const vs = validadeToLink(vp);
+      const compactItem = () => {
+        if(u && vs) return [Number(it.id), cents, u, vs];
+        if(u) return [Number(it.id), cents, u];
+        if(vs) return [Number(it.id), cents, null, vs];
+        return [Number(it.id), cents];
+      };
       if(catIds[String(it.id)]){
         /* Compacto só quando a foto atual é a do catálogo embutido; se o
            Diogo trocou a foto (Google/galeria), leva a foto junto. */
         const cat = CATALOGO.find(cp => String(cp.id) === String(it.id));
         const saved = findProduct(it.id);
-        if(cat && saved && (saved.foto || '') === (cat.foto || '')) return u ? [Number(it.id), cents, u] : [Number(it.id), cents];
-        if(cat && !saved) return u ? [Number(it.id), cents, u] : [Number(it.id), cents];
+        if(cat && saved && (saved.foto || '') === (cat.foto || '')) return compactItem();
+        if(cat && !saved) return compactItem();
       }
       const obj = {n: it.nome, e: it.embalagem || '', f: it.foto || '', p: cents};
       if(u) obj.u = u;
+      if(vs) obj.v = vs;
       return obj;
     })
   };
@@ -1784,6 +1806,49 @@ function draftUnidades(it){
   if(live) return validUnidadesCaixa(live.unidadesPorCaixa);
   return validUnidadesCaixa(it.unidadesPorCaixa);
 }
+/* Validade do produto (Rodada 20): prazo de validade / shelf life, formado
+   por número inteiro maior que zero + unidade (dias, meses ou anos).
+   No banco e no rascunho vive como objeto {n, u}; no link v2 viaja como
+   string compacta ("12m", "90d", "2a"). Vazio = não informado. */
+const MAX_VALIDADE_NUM = 10000;
+const VALIDADE_UNIDADES = ['dias', 'meses', 'anos'];
+function parseValidadeProduto(numRaw, unit){
+  if(numRaw == null || String(numRaw).trim() === '') return null;
+  const n = Number(String(numRaw).trim());
+  if(!Number.isInteger(n) || n <= 0 || n > MAX_VALIDADE_NUM) return null;
+  if(!VALIDADE_UNIDADES.includes(unit)) return null;
+  return {n, u: unit};
+}
+function validValidadeProduto(v){
+  if(!v || typeof v !== 'object') return null;
+  return parseValidadeProduto(v.n, v.u);
+}
+function validadeToLink(v){
+  const ok = validValidadeProduto(v);
+  if(!ok) return null;
+  return ok.n + (ok.u === 'dias' ? 'd' : ok.u === 'meses' ? 'm' : 'a');
+}
+function validadeFromLink(str){
+  if(typeof str !== 'string') return null;
+  const m = str.match(/^(\d+)([dma])$/);
+  if(!m) return null;
+  const n = Number(m[1]);
+  if(!Number.isInteger(n) || n <= 0 || n > MAX_VALIDADE_NUM) return null;
+  return {n, u: m[2] === 'd' ? 'dias' : m[2] === 'm' ? 'meses' : 'anos'};
+}
+function formatValidade(v){
+  const ok = validValidadeProduto(v);
+  if(!ok) return '';
+  const nome = ok.u === 'dias' ? (ok.n === 1 ? 'dia' : 'dias') : ok.u === 'meses' ? (ok.n === 1 ? 'mês' : 'meses') : (ok.n === 1 ? 'ano' : 'anos');
+  return ok.n + ' ' + nome;
+}
+/* Valor vigente de validade do item: o do produto no catálogo manda
+   quando o produto ainda existe — mesmo padrão de draftUnidades(). */
+function draftValidade(it){
+  const live = findProduct(it.id);
+  if(live) return validValidadeProduto(live.validadeProduto);
+  return validValidadeProduto(it.validadeProduto);
+}
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /* Dados do pedido no link (Rodada 14): id do vendedor, chave pública e
    referência do projeto. Qualquer valor inválido ou ausente = sem registro
@@ -1801,18 +1866,20 @@ function decodeQuote(raw){
   if(data.v === 2){
     const itens = data.itens.map((it, idx) => {
       if(Array.isArray(it)){
-        if(it.length !== 2 && it.length !== 3) throw new Error('invalid');
+        if(it.length !== 2 && it.length !== 3 && it.length !== 4) throw new Error('invalid');
         const rawId = it[0];
         const idOk = (typeof rawId === 'number' && Number.isFinite(rawId)) || validId(String(rawId));
         if(!idOk) throw new Error('invalid');
         const src = CATALOGO.find(p => Number(p.id) === Number(rawId)) || findProduct(rawId) || null;
         if(!src) return null;
-        const u = it.length === 3 ? validUnidadesCaixa(it[2]) : null;
+        const u = it.length >= 3 ? validUnidadesCaixa(it[2]) : null;
         if(it.length === 3 && u == null) throw new Error('invalid');
-        return {id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: validLinkPrice(it[1]), unidadesPorCaixa: u};
+        const vp = it.length === 4 ? validadeFromLink(it[3]) : null;
+        if(it.length === 4 && vp == null) throw new Error('invalid');
+        return {id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: validLinkPrice(it[1]), unidadesPorCaixa: u, validadeProduto: vp};
       }
       if(!it || typeof it !== 'object') throw new Error('invalid');
-      return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p), unidadesPorCaixa: validUnidadesCaixa(it.u)};
+      return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p), unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v)};
     }).filter(Boolean);
     if(!itens.length) throw new Error('invalid');
     return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || sellerName(), whatsapp: digits(data.w || '') || sellerWhatsapp(), itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg), pedido: decodePedido(data)};
@@ -1934,10 +2001,11 @@ function decodeSavedItens(itens){
       const src = findProduct(it[0]) || CATALOGO.find(p => Number(p.id) === Number(it[0])) || null;
       const preco = it[1] == null ? null : Number(it[1]) / 100;
       const u = validUnidadesCaixa(it[2]);
-      if(src) return {id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco, unidadesPorCaixa: u};
-      return {id: 'novo-' + idx, nome: 'Produto ' + it[0], embalagem: '', foto: '', preco, unidadesPorCaixa: u};
+      const vp = it.length >= 4 ? validadeFromLink(it[3]) : null;
+      if(src) return {id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco, unidadesPorCaixa: u, validadeProduto: vp};
+      return {id: 'novo-' + idx, nome: 'Produto ' + it[0], embalagem: '', foto: '', preco, unidadesPorCaixa: u, validadeProduto: vp};
     }
-    return {id: 'novo-' + idx, nome: it.n || '', embalagem: it.e || '', foto: it.f || '', preco: it.p == null ? null : Number(it.p) / 100, unidadesPorCaixa: validUnidadesCaixa(it.u)};
+    return {id: 'novo-' + idx, nome: it.n || '', embalagem: it.e || '', foto: it.f || '', preco: it.p == null ? null : Number(it.p) / 100, unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v)};
   });
 }
 function reopenQuote(id){
@@ -1980,6 +2048,7 @@ function openProductModal(id){
     '<div class="field"><label for="m-product-name">Nome do produto</label><input id="m-product-name" value="' + esc(p.nome) + '" placeholder="Nome completo, sem cortar"></div>' +
     '<div class="field"><label for="m-product-emb">Embalagem</label><input id="m-product-emb" value="' + esc(p.embalagem || '') + '" placeholder="Ex.: 1,01KG"></div>' +
     '<div class="field"><label for="m-product-caixa">Unidades por caixa (opcional)</label><input id="m-product-caixa" type="text" inputmode="numeric" value="' + (p.unidadesPorCaixa ? String(p.unidadesPorCaixa) : '') + '" placeholder="Ex.: 12"></div>' +
+    '<div class="field"><label for="m-product-validade-num">Validade do produto (opcional)</label><div class="btn-row"><input id="m-product-validade-num" type="text" inputmode="numeric" value="' + (p.validadeProduto ? String(p.validadeProduto.n) : '') + '" placeholder="Ex.: 12" style="flex:1" aria-label="Número da validade"><select id="m-product-validade-un" aria-label="Unidade da validade">' + ['dias', 'meses', 'anos'].map(u => '<option value="' + u + '"' + ((p.validadeProduto ? p.validadeProduto.u : 'meses') === u ? ' selected' : '') + '>' + u + '</option>').join('') + '</select></div></div>' +
     '<div class="field"><label for="m-product-image">URL da imagem</label><input id="m-product-image" value="' + esc(p.foto || '') + '" placeholder="https://..." data-input="modal-image"></div>' +
     '<div class="field"><span class="lbl">Buscar a foto no Google Imagens</span><div class="btn-row"><button type="button" class="btn secondary small" data-action="open-google-images-modal">Buscar no Google Imagens</button><button type="button" class="btn secondary small" data-action="use-modal-photo" data-id="' + esc(p.id) + '">Usar esta imagem</button></div><span class="small muted">Abra a busca, toque e segure na foto (ou clique com o botão direito no computador) e escolha “Copiar endereço da imagem”. Cole o endereço no campo “URL da imagem” acima, confira a prévia e toque em “Usar esta imagem”. Use somente a foto do produto exato, com a mesma marca e a mesma embalagem. Nunca use a foto de outro produto ou uma ilustração gerada.</span></div>' +
     '<div class="field"><label for="m-product-file">Ou selecione uma imagem do dispositivo</label><input id="m-product-file" type="file" accept="image/*"><span class="small muted">A imagem fica guardada neste navegador.</span></div>' +
@@ -2002,14 +2071,19 @@ function saveProduct(id){
   const caixaRaw = $('#m-product-caixa').value.trim();
   const caixa = validUnidadesCaixa(caixaRaw);
   if(caixaRaw !== '' && caixa == null){ toast('Unidades por caixa inválidas. Informe um número inteiro maior que zero, ou deixe em branco.'); return; }
+  const valNumRaw = $('#m-product-validade-num').value.trim();
+  const valProd = parseValidadeProduto(valNumRaw, $('#m-product-validade-un').value);
+  if(valNumRaw !== '' && valProd == null){ toast('Validade do produto inválida. Informe um número inteiro maior que zero e escolha dias, meses ou anos, ou deixe em branco.'); return; }
   if(id){
     const p = findProduct(id); if(!p) return;
     p.nome = nome; p.embalagem = embalagem; p.foto = foto;
     p.fotoRemoved = !foto; p.editado = true;
     if(caixa) p.unidadesPorCaixa = caixa; else delete p.unidadesPorCaixa;
+    if(valProd) p.validadeProduto = valProd; else delete p.validadeProduto;
   } else {
     const np = {id: 'x' + uid(), nome, embalagem, foto};
     if(caixa) np.unidadesPorCaixa = caixa;
+    if(valProd) np.validadeProduto = valProd;
     db.products.push(np);
   }
   pendingImage = ''; saveDb(); closeModal(); renderCatalog(); renderDraft(); renderMissing();
@@ -2029,6 +2103,13 @@ function removeUnidadesCaixa(id){
   saveDb(); renderCatalog(); renderDraft();
   toast('Unidades por caixa removidas de ' + p.nome + '.');
 }
+function removeValidadeProduto(id){
+  const p = findProduct(id); if(!p || !p.validadeProduto) return;
+  if(!confirm('Remover a validade "' + formatValidade(p.validadeProduto) + '" de "' + p.nome + '"?')) return;
+  delete p.validadeProduto; p.editado = true;
+  saveDb(); renderCatalog(); renderDraft();
+  toast('Validade do produto removida de ' + p.nome + '.');
+}
 function deleteProduct(id){
   const p = findProduct(id); if(!p) return;
   if(!confirm('Excluir "' + p.nome + '" do catálogo? Ele some das próximas cotações, mas links já enviados continuam funcionando. Dá para restaurar depois.')) return;
@@ -2037,6 +2118,7 @@ function deleteProduct(id){
   } else if(!(db.removedCustomProducts || []).some(x => String(x.id) === String(id))){
     const rem = {id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''};
     if(p.unidadesPorCaixa) rem.unidadesPorCaixa = p.unidadesPorCaixa;
+    if(p.validadeProduto) rem.validadeProduto = {...p.validadeProduto};
     db.removedCustomProducts.push(rem);
   }
   db.products = db.products.filter(x => String(x.id) !== String(id));
@@ -2048,7 +2130,7 @@ function restoreProduct(id){
   const custom = (db.removedCustomProducts || []).find(x => String(x.id) === String(id));
   if(custom){
     db.removedCustomProducts = db.removedCustomProducts.filter(x => String(x.id) !== String(id));
-    if(!findProduct(id)){ const rp = {id: String(custom.id), nome: custom.nome, embalagem: custom.embalagem || '', foto: custom.foto || ''}; if(custom.unidadesPorCaixa) rp.unidadesPorCaixa = custom.unidadesPorCaixa; db.products.push(rp); }
+    if(!findProduct(id)){ const rp = {id: String(custom.id), nome: custom.nome, embalagem: custom.embalagem || '', foto: custom.foto || ''}; if(custom.unidadesPorCaixa) rp.unidadesPorCaixa = custom.unidadesPorCaixa; const rvp = validValidadeProduto(custom.validadeProduto); if(rvp) rp.validadeProduto = rvp; db.products.push(rp); }
     saveDb(); renderCatalog(); renderMissing();
     toast('Produto restaurado no catálogo.');
     return;
@@ -2104,6 +2186,7 @@ function validateBackup(incoming){
     seen[id] = true;
     const prod = {id, nome: p.nome.slice(0, 300), embalagem: typeof p.embalagem === 'string' ? p.embalagem.slice(0, 200) : '', foto: typeof (p.foto || p.imageUrl) === 'string' ? String(p.foto || p.imageUrl).slice(0, 2000) : '', fotoRemoved: !!p.fotoRemoved, editado: !!p.editado};
     const u = validUnidadesCaixa(p.unidadesPorCaixa); if(u) prod.unidadesPorCaixa = u;
+    const vp = validValidadeProduto(p.validadeProduto); if(vp) prod.validadeProduto = vp;
     return prod;
   });
   const clients = (Array.isArray(incoming.clients) ? incoming.clients : []).map(c => {
@@ -2114,8 +2197,9 @@ function validateBackup(incoming){
     if(!isPlainObj(c) || typeof c.cliente !== 'string' || !Array.isArray(c.itens)) throw new Error('O arquivo tem uma cotação incompleta (sem itens).');
     c.itens.forEach(it => {
       if(Array.isArray(it)){
-        if(it.length !== 2 && it.length !== 3) throw new Error('O arquivo tem um item de cotação inválido.');
+        if(it.length !== 2 && it.length !== 3 && it.length !== 4) throw new Error('O arquivo tem um item de cotação inválido.');
         if(it.length === 3 && validUnidadesCaixa(it[2]) == null) throw new Error('O arquivo tem um item de cotação inválido.');
+        if(it.length === 4 && validadeFromLink(it[3]) == null) throw new Error('O arquivo tem um item de cotação inválido.');
       } else if(!isPlainObj(it) || typeof it.n !== 'string') throw new Error('O arquivo tem um item de cotação inválido.');
     });
     return {id: validBackupId(c.id) || uid(), cliente: c.cliente.slice(0, 200), validade: typeof c.validade === 'string' ? c.validade.slice(0, 10) : '', itens: c.itens, url: typeof c.url === 'string' ? c.url.slice(0, 4000) : '', criadoEm: typeof c.criadoEm === 'string' ? c.criadoEm : new Date().toISOString(), pagamentos: isPlainObj(c.pagamentos) ? normPagamentos(c.pagamentos) : null};
@@ -2132,6 +2216,7 @@ function validateBackup(incoming){
     if(!isPlainObj(x) || typeof x.nome !== 'string') throw new Error('O arquivo tem um produto removido inválido.');
     const rem = {id: validBackupId(x.id) || uid(), nome: x.nome.slice(0, 300), embalagem: typeof x.embalagem === 'string' ? x.embalagem.slice(0, 200) : '', foto: typeof x.foto === 'string' ? x.foto.slice(0, 2000) : ''};
     const u = validUnidadesCaixa(x.unidadesPorCaixa); if(u) rem.unidadesPorCaixa = u;
+    const vp = validValidadeProduto(x.validadeProduto); if(vp) rem.validadeProduto = vp;
     return rem;
   });
   const st = isPlainObj(incoming.settings) ? incoming.settings : {};
@@ -2293,6 +2378,7 @@ function renderCustomerItems(){
     return '<article class="customer-item"><div class="product-image" data-action="open-lightbox" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Ampliar foto de ' + esc(p.nome) + '">' + photoHtml(p, true) + '</div>' +
     '<div style="min-width:0;flex:1"><h3>' + esc(p.nome) + '</h3><div class="muted small">' + esc(p.embalagem || '') + '</div>' +
     (p.unidadesPorCaixa ? '<div class="metric">Caixa com ' + p.unidadesPorCaixa + ' unidades</div>' : '') +
+    (p.validadeProduto ? '<div class="metric">Validade: ' + formatValidade(p.validadeProduto) + '</div>' : '') +
     (up != null ? '<div class="price">' + money(up) + '</div>' : '<div class="price pending">Vou verificar e já te passo o valor.</div>') +
     (mp ? '<div class="metric">' + mp + '</div>' : '') +
     '<div class="qty-row"><button aria-label="Diminuir quantidade" data-action="qty" data-idx="' + i + '" data-delta="-1">−</button>' +
@@ -2456,6 +2542,7 @@ document.addEventListener('click', e => {
     case 'open-lightbox': openLightbox(id); break;
     case 'remove-product-photo': removeProductPhoto(id); break;
     case 'remove-unidades-caixa': removeUnidadesCaixa(id); break;
+    case 'remove-validade-produto': removeValidadeProduto(id); break;
     case 'delete-product': deleteProduct(id); break;
     case 'restore-product': restoreProduct(id); break;
     case 'use-missing-photo': useMissingPhoto(id, el); break;
@@ -2548,7 +2635,7 @@ window.addEventListener('hashchange', () => {
     navigate('painel', {push: false});
   }
 });
-window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, mensagemCliente, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
+window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin,
 get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; }};
 init();
