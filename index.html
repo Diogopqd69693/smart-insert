@@ -54,11 +54,6 @@ img{max-width:100%}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-bottom:16px}
 .panel h2{font-size:17px;margin:0 0 4px}
 .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
-.stat span{font-size:12px;color:var(--muted)}
-.stat strong{display:block;font-size:28px;margin-top:4px;color:var(--brand)}
-.stat small{color:var(--muted);font-size:12px}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;border-radius:10px;padding:11px 16px;font-weight:700;background:var(--brand);color:#fff;text-decoration:none}
 .btn:hover{background:var(--brand-dark)}
 .btn.accent{background:var(--accent)}
@@ -150,7 +145,7 @@ img{max-width:100%}
 .summary-total strong{font-size:27px;color:var(--green)}
 .customer-send{width:100%;margin-top:14px;padding:15px;font-size:15px}
 .customer-footer{text-align:center;color:var(--muted);font-size:11px;margin-top:22px}
-@media(max-width:900px){.stats{grid-template-columns:repeat(2,1fr)}}
+
 @media(max-width:640px){
   .topbar .seller{display:none}
   .form-grid{grid-template-columns:1fr}
@@ -186,12 +181,6 @@ img{max-width:100%}
 
 <section id="page-painel" class="page">
   <div class="page-head"><div class="eyebrow">CENTRAL DE CONTROLE</div><h1>Painel de gestão</h1><p class="muted" style="margin:0">Monte cotações com o catálogo completo da Festpan, gere o link individual e receba o pedido no WhatsApp.</p></div>
-  <div class="stats">
-    <div class="stat"><span>Produtos no catálogo</span><strong id="stat-products">669</strong><small id="stat-photos">657 com foto</small></div>
-    <div class="stat"><span>Clientes cadastrados</span><strong id="stat-clients">0</strong><small>sem duplicidade</small></div>
-    <div class="stat"><span>Cotações criadas</span><strong id="stat-quotes">0</strong><small>com link individual</small></div>
-    <div class="stat"><span>Itens na cotação atual</span><strong id="stat-draft">0</strong><small>toque na foto para adicionar</small></div>
-  </div>
   <div class="panel">
     <div class="panel-head"><div><h2>Cotação atual</h2><p class="muted small" style="margin:0">Adicione produtos tocando na foto no Catálogo, ou cole a lista abaixo. O preço é digitado por você em cada cotação — o catálogo não tem preço fixo.</p></div>
     <button class="btn ghost small" onclick="clearDraft()">Limpar cotação</button></div>
@@ -480,12 +469,9 @@ try{ const saved = JSON.parse(localStorage.getItem(KEY + '.draft') || 'null'); i
 const saveDb = () => { localStorage.setItem(KEY, JSON.stringify(db)); updateStats(); };
 const saveDraft = () => { localStorage.setItem(KEY + '.draft', JSON.stringify(draft)); updateStats(); };
 function updateStats(){
+  // Os quatro painéis de contadores da tela inicial foram removidos (2026-12-09):
+  // a contagem de produtos/fotos continua no topo da aba Catálogo.
   const withPhoto = db.products.filter(p => p.foto).length;
-  $('#stat-products').textContent = db.products.length;
-  $('#stat-photos').textContent = withPhoto + ' com foto';
-  $('#stat-clients').textContent = db.clients.length;
-  $('#stat-quotes').textContent = db.cotacoes.length;
-  $('#stat-draft').textContent = draft.itens.length;
   const cc = $('#catalog-count'); if(cc) cc.textContent = db.products.length + ' produtos, ' + withPhoto + ' com foto';
 }
 function findProduct(id){ return db.products.find(p => String(p.id) === String(id)); }
