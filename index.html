@@ -71,6 +71,9 @@ img{max-width:100%}
 .field input,.field textarea,.field select,.search{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px 12px;outline:none;width:100%}
 .field input:focus,.field textarea:focus,.field select:focus,.search:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(11,61,92,.15)}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.check-list{display:flex;flex-wrap:wrap;gap:8px 18px;margin:6px 0 4px}
+.check-list label{display:flex;align-items:center;gap:7px;font-size:14px;cursor:pointer}
+.check-list input{width:18px;height:18px;accent-color:var(--brand)}
 .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .toolbar .search{flex:1;min-width:200px;max-width:420px}
 .notice{padding:13px 15px;border-radius:12px;border:1px solid #cfe0ea;background:#eef5f9;color:#33586e;font-size:13px;margin-bottom:16px}
@@ -193,6 +196,20 @@ img{max-width:100%}
       <span class="small muted">Uma linha por produto. O peso no nome nunca vira preço. O preço vale só quando vem depois de “-” no fim da linha, numa coluna de preço, ou sozinho na linha seguinte. Sem preço claro, o campo fica em branco e aparece um aviso.</span></div>
     <div class="btn-row"><button class="btn secondary" id="btn-colar" data-action="apply-paste">Adicionar lista colada</button><span id="paste-warnings" class="small" role="status"></span></div>
     <div id="draft-items" style="margin-top:14px"></div>
+    <div class="field" style="margin-top:14px"><span class="lbl">Formas de pagamento desta cotação</span>
+      <div class="check-list" id="draft-payments">
+        <label><input type="checkbox" data-change="draft-payment" value="pix"> Pix</label>
+        <label><input type="checkbox" data-change="draft-payment" value="dinheiro"> Dinheiro</label>
+        <label><input type="checkbox" data-change="draft-payment" value="boleto"> Boleto</label>
+        <label><input type="checkbox" data-change="draft-payment" value="cartao"> Cartão à vista</label>
+        <label><input type="checkbox" data-change="draft-payment" value="entrega"> Pagamento na entrega</label>
+      </div>
+      <div class="form-grid" style="margin-top:8px">
+        <div class="field"><label for="draft-boleto-dias">Prazo do boleto (dias)</label><input id="draft-boleto-dias" type="number" min="1" max="90" step="1" value="7" data-change="draft-boleto"></div>
+        <div class="field"><label for="draft-desconto-pix">Desconto do Pix (%)</label><input id="draft-desconto-pix" type="number" min="0" max="100" step="0.5" value="0" data-change="draft-desconto"></div>
+      </div>
+      <span class="small muted">Só as formas marcadas vão no link. Boleto acima de 7 dias deve ser consultado.</span>
+    </div>
     <div class="btn-row" style="margin-top:14px">
       <button class="btn accent" id="btn-gerar-link" data-action="generate-link">Gerar link do pedido</button>
       <button class="btn secondary" data-action="navigate" data-page="catalogo">Adicionar pelo catálogo</button>
@@ -298,6 +315,20 @@ img{max-width:100%}
       <div class="field"><label for="seller-name">Nome da empresa</label><input id="seller-name" placeholder="Ex.: Festpan — Diogo"></div>
       <div class="field"><label for="seller-whatsapp">WhatsApp de recebimento</label><input id="seller-whatsapp" inputmode="tel" placeholder="(21) 96495-1774"></div>
     </div>
+    <div class="field"><span class="lbl">Formas de pagamento aceitas (padrão das novas cotações)</span>
+      <div class="check-list" id="seller-payments">
+        <label><input type="checkbox" data-change="seller-payment" value="pix"> Pix</label>
+        <label><input type="checkbox" data-change="seller-payment" value="dinheiro"> Dinheiro</label>
+        <label><input type="checkbox" data-change="seller-payment" value="boleto"> Boleto</label>
+        <label><input type="checkbox" data-change="seller-payment" value="cartao"> Cartão à vista</label>
+        <label><input type="checkbox" data-change="seller-payment" value="entrega"> Pagamento na entrega</label>
+      </div>
+      <div class="form-grid" style="margin-top:8px">
+        <div class="field"><label for="seller-boleto-dias">Prazo do boleto (dias)</label><input id="seller-boleto-dias" type="number" min="1" max="90" step="1" value="7"></div>
+        <div class="field"><label for="seller-desconto-pix">Desconto do Pix (%)</label><input id="seller-desconto-pix" type="number" min="0" max="100" step="0.5" value="0"></div>
+      </div>
+      <span class="small muted">Novas cotações já nascem com estas formas marcadas; dá para mudar na hora de enviar o link.</span>
+    </div>
     <div class="btn-row"><button class="btn" data-action="save-seller">Salvar meus dados</button></div>
   </div>
   <div class="panel"><h2>Tema da página do cliente</h2>
@@ -324,6 +355,13 @@ img{max-width:100%}
     </div>
     <div id="cust-error" class="empty hidden">Este link de cotação está incompleto. Peça ao Diogo um novo link.</div>
     <div id="cust-products" class="customer-products"></div>
+    <div id="cust-payments" class="hidden" style="margin-bottom:14px">
+      <div class="panel"><h2>Forma de pagamento</h2>
+        <div id="cust-payment-list" class="check-list" role="radiogroup" aria-label="Forma de pagamento"></div>
+        <p id="cust-payment-info" class="small muted" style="margin:8px 0 0"></p>
+        <p id="cust-min-warning" class="small hidden" style="margin:8px 0 0;color:var(--red)"></p>
+      </div>
+    </div>
     <div class="summary" id="cust-summary">
       <div class="summary-line"><span>Produtos selecionados</span><strong id="cust-count">0</strong></div>
       <div class="summary-total"><span>TOTAL DO PEDIDO</span><strong id="cust-total">R$ 0,00</strong></div>
@@ -378,8 +416,46 @@ function saveSeller(){
   db.settings = db.settings || {};
   db.settings.businessName = nome;
   db.settings.whatsapp = wa;
+  const sm = [];
+  document.querySelectorAll('#seller-payments input[type="checkbox"]').forEach(cb => { if(cb.checked) sm.push(cb.value); });
+  let sbd = Math.round(Number(($('#seller-boleto-dias') || {}).value) || 0); sbd = Math.max(1, Math.min(90, sbd));
+  let sdc = Number(($('#seller-desconto-pix') || {}).value); if(!Number.isFinite(sdc)) sdc = 0; sdc = Math.max(0, Math.min(100, sdc));
+  db.settings.pagamentos = normPagamentos({metodos: sm, boletoDias: sbd, descontoPix: sdc});
   saveDb(); renderPersonalizar(); renderSellerInfo();
   toast('Dados do vendedor salvos. Os próximos links vão com esse nome e WhatsApp.');
+}
+function renderSellerPayments(){
+  const pg = sellerPagamentos();
+  document.querySelectorAll('#seller-payments input[type="checkbox"]').forEach(cb => { cb.checked = pg.metodos.includes(cb.value); });
+  const bd = $('#seller-boleto-dias'); if(bd){ bd.value = pg.boletoDias; bd.disabled = !pg.metodos.includes('boleto'); }
+  const dp = $('#seller-desconto-pix'); if(dp){ dp.value = pg.descontoPix; dp.disabled = !pg.metodos.includes('pix'); }
+}
+function onSellerPaymentChange(){
+  const bd = $('#seller-boleto-dias'); if(bd) bd.disabled = !document.querySelector('#seller-payments input[value="boleto"]').checked;
+  const dp = $('#seller-desconto-pix'); if(dp) dp.disabled = !document.querySelector('#seller-payments input[value="pix"]').checked;
+}
+function renderDraftPayments(){
+  const pg = draftPagamentos();
+  document.querySelectorAll('#draft-payments input[type="checkbox"]').forEach(cb => { cb.checked = pg.metodos.includes(cb.value); });
+  const bd = $('#draft-boleto-dias'); if(bd){ bd.value = pg.boletoDias; bd.disabled = !pg.metodos.includes('boleto'); }
+  const dp = $('#draft-desconto-pix'); if(dp){ dp.value = pg.descontoPix; dp.disabled = !pg.metodos.includes('pix'); }
+}
+function onDraftPaymentChange(el){
+  const pg = draftPagamentos();
+  const m = new Set(pg.metodos);
+  if(el.checked) m.add(el.value); else m.delete(el.value);
+  pg.metodos = PAGAMENTOS.map(p => p.id).filter(id => m.has(id));
+  draft.pagamentos = pg; saveDraft(); renderDraftPayments();
+}
+function onDraftBoletoChange(el){
+  const pg = draftPagamentos();
+  let v = Math.round(Number(el.value) || 0); v = Math.max(1, Math.min(90, v));
+  pg.boletoDias = v; draft.pagamentos = pg; saveDraft(); renderDraftPayments();
+}
+function onDraftDescontoChange(el){
+  const pg = draftPagamentos();
+  let v = Number(el.value); if(!Number.isFinite(v)) v = 0; v = Math.max(0, Math.min(100, v));
+  pg.descontoPix = v; draft.pagamentos = pg; saveDraft(); renderDraftPayments();
 }
 function renderSellerInfo(){
   const n = $('#seller-info-name'); if(n) n.textContent = sellerName();
@@ -415,6 +491,41 @@ const VALIDITY_DAYS = 7;
 const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const addDaysISO = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const defaultValidade = () => addDaysISO(todayISO(), VALIDITY_DAYS);
+/* Formas de pagamento por cotação (Rodada 12): o preço base digitado pelo
+   Diogo vale para cartão e boleto; Pix e Dinheiro aplicam o desconto do Pix.
+   Mínimos do dossiê: R$ 250 à vista (pix, dinheiro, entrega) e R$ 350 a
+   prazo (boleto, cartão); boleto acima de 7 dias deve ser consultado. */
+const PAGAMENTOS = [
+  {id: 'pix', nome: 'Pix'},
+  {id: 'dinheiro', nome: 'Dinheiro'},
+  {id: 'boleto', nome: 'Boleto'},
+  {id: 'cartao', nome: 'Cartão à vista'},
+  {id: 'entrega', nome: 'Pagamento na entrega'}
+];
+const PAGAMENTO_NOME = id => (PAGAMENTOS.find(p => p.id === id) || {}).nome || id;
+const PAGAMENTO_AVISTA = ['pix', 'dinheiro', 'entrega'];
+const MIN_AVISTA = 250, MIN_PRAZO = 350, BOLETO_DIAS_MAX = 7;
+function defaultPagamentos(){ return {metodos: PAGAMENTOS.map(p => p.id), boletoDias: 7, descontoPix: 0}; }
+function normPagamentos(p){
+  if(!p || typeof p !== 'object') return defaultPagamentos();
+  let m = Array.isArray(p.metodos) ? p.metodos.filter(x => PAGAMENTOS.some(pp => pp.id === x)) : defaultPagamentos().metodos;
+  m = PAGAMENTOS.map(pp => pp.id).filter(id => m.includes(id));
+  let b = Number(p.boletoDias); if(!Number.isFinite(b)) b = 7; b = Math.max(1, Math.min(90, Math.round(b)));
+  let dc = Number(p.descontoPix); if(!Number.isFinite(dc)) dc = 0; dc = Math.max(0, Math.min(100, dc));
+  return {metodos: m, boletoDias: b, descontoPix: dc};
+}
+function sellerPagamentos(){ const pg = normPagamentos(db.settings && db.settings.pagamentos); if(!pg.metodos.length) pg.metodos = defaultPagamentos().metodos; return pg; }
+function draftPagamentos(){ return normPagamentos(draft.pagamentos); }
+function decodePagamentos(pg){
+  if(!pg || typeof pg !== 'object' || typeof pg.m !== 'string') return null;
+  const m = pg.m.split(',').map(s => s.trim()).filter(id => PAGAMENTOS.some(p => p.id === id));
+  if(!m.length) return null;
+  let b = 7; if(pg.b !== undefined){ b = Number(pg.b); if(!Number.isInteger(b) || b < 1 || b > 90) return null; }
+  let d = 0; if(pg.d !== undefined){ d = Number(pg.d); if(!Number.isFinite(d) || d < 0 || d > 100) return null; }
+  return {metodos: PAGAMENTOS.map(p => p.id).filter(id => m.includes(id)), boletoDias: b, descontoPix: d};
+}
+function pagamentoDesconto(pg, id){ return (pg && (id === 'pix' || id === 'dinheiro') && pg.descontoPix) ? pg.descontoPix : 0; }
+function precoComDesconto(preco, desconto){ if(preco == null) return null; return Math.round(Number(preco) * (1 - desconto / 100) * 100) / 100; }
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 const digits = s => String(s || '').replace(/\D/g, '');
 let toastTimer = null, toastErrorUntil = 0;
@@ -490,7 +601,7 @@ function unb64url(str){
 function defaultDb(){
   return {
     products: CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})),
-    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: 'Festpan — Diogo', whatsapp: DIOGO_WHATSAPP, mensagem: '', tema: 'azul'}
+    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: 'Festpan — Diogo', whatsapp: DIOGO_WHATSAPP, mensagem: '', tema: 'azul', pagamentos: defaultPagamentos()}
   };
 }
 function loadDb(){
@@ -508,6 +619,7 @@ function loadDb(){
     db.settings = db.settings || {};
     if(typeof db.settings.mensagem !== 'string') db.settings.mensagem = '';
     if(!THEMES[db.settings.tema]) db.settings.tema = 'azul';
+    db.settings.pagamentos = normPagamentos(db.settings.pagamentos);
     /* Mescla o catálogo embutido novo com o salvo: produtos novos entram,
        foto embutida preenche produto salvo sem foto, e foto que o Diogo
        escolheu (Google/upload) nunca é sobrescrita. Sem isso, quem já
@@ -530,6 +642,7 @@ function loadDb(){
 let db = loadDb();
 let draft = {cliente: '', clienteWhatsapp: '', validade: '', itens: []};
 try{ const saved = JSON.parse(localStorage.getItem(KEY + '.draft') || 'null'); if(saved && Array.isArray(saved.itens)) draft = saved; }catch(e){}
+draft.pagamentos = draft.pagamentos ? normPagamentos(draft.pagamentos) : sellerPagamentos();
 function persist(key, value){
   try{ localStorage.setItem(key, value); return true; }
   catch(e){
@@ -792,10 +905,10 @@ function setDraftPrice(id, value){
 function clearDraft(){
   if(!draft.itens.length && !draft.cliente && !draft.validade) return;
   if(!confirm('Limpar a cotação atual?')) return;
-  draft = {cliente: '', clienteWhatsapp: '', validade: defaultValidade(), itens: []};
+  draft = {cliente: '', clienteWhatsapp: '', validade: defaultValidade(), itens: [], pagamentos: sellerPagamentos()};
   $('#draft-client').value = ''; $('#draft-validade').value = draft.validade;
   $('#link-box').classList.add('hidden');
-  saveDraft(); renderDraft();
+  saveDraft(); renderDraft(); renderDraftPayments();
 }
 function renderDraft(){
   const box = $('#draft-items');
@@ -970,6 +1083,13 @@ function buildQuoteDataV2(){
      para a página do cliente (aberta em outro aparelho) usar os dados certos. */
   if(sellerWhatsapp() !== DIOGO_WHATSAPP) data.w = sellerWhatsapp();
   if(sellerName() !== 'Festpan — Diogo') data.s = sellerName();
+  /* Formas de pagamento: m com os ids separados por vírgula; b só quando o
+     prazo do boleto não é 7 dias e d só quando há desconto do Pix, para não
+     alongar o link à toa. */
+  const pg = draftPagamentos();
+  data.pg = {m: pg.metodos.join(',')};
+  if(pg.boletoDias !== 7) data.pg.b = pg.boletoDias;
+  if(pg.descontoPix) data.pg.d = pg.descontoPix;
   return data;
 }
 /* Validação do link (A-1): sem backend não há como assinar o link de forma
@@ -1006,7 +1126,7 @@ function decodeQuote(raw){
       return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p)};
     }).filter(Boolean);
     if(!itens.length) throw new Error('invalid');
-    return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || sellerName(), whatsapp: digits(data.w || '') || sellerWhatsapp(), itens, tema: THEMES[data.t] ? data.t : 'azul'};
+    return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || sellerName(), whatsapp: digits(data.w || '') || sellerWhatsapp(), itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg)};
   }
   /* Link v1: valida os itens do mesmo jeito; id fora do formato vira 'novo-'. */
   const itens = data.itens.map((it, idx) => {
@@ -1015,7 +1135,7 @@ function decodeQuote(raw){
     return {id, nome: cleanText(it.nome, 300), embalagem: cleanText(it.embalagem, 200), foto: typeof it.foto === 'string' ? it.foto.slice(0, 2000) : '', preco: it.preco == null ? null : validLinkPrice(Math.round(Number(it.preco) * 100))};
   });
   if(!itens.length) throw new Error('invalid');
-  return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', criadaEm: '', vendedor: cleanText(data.vendedor, 100) || sellerName(), whatsapp: digits(data.whatsapp || '') || sellerWhatsapp(), itens, tema: 'azul'};
+  return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', criadaEm: '', vendedor: cleanText(data.vendedor, 100) || sellerName(), whatsapp: digits(data.whatsapp || '') || sellerWhatsapp(), itens, tema: 'azul', pagamentos: null};
 }
 function quoteUrl(data){
   return location.href.split('#')[0] + '#cotacao=' + b64url(data);
@@ -1026,12 +1146,15 @@ function generateLink(){
   updateClientSuggestions();
   if(!draft.cliente){ toast('Informe o nome do cliente.'); $('#draft-client').focus(); return; }
   if(!draft.itens.length){ toast('Adicione pelo menos um produto à cotação.'); return; }
+  const pg = draftPagamentos();
+  if(!pg.metodos.length){ toast('Escolha ao menos uma forma de pagamento.'); return; }
+  if(pg.metodos.includes('boleto') && pg.boletoDias > BOLETO_DIAS_MAX && !confirm('Boleto acima de 7 dias deve ser consultado. Gerar o link mesmo assim?')) return;
   if(draft.validade && draft.validade < todayISO() && !confirm('A validade desta cotação já passou (' + fmtDate(draft.validade) + '). Gerar o link mesmo assim?')) return;
   const data = buildQuoteDataV2();
   const url = quoteUrl(data);
-  const existing = db.cotacoes.find(c => c.cliente === data.c && c.validade === data.val && JSON.stringify(c.itens) === JSON.stringify(data.itens));
+  const existing = db.cotacoes.find(c => c.cliente === data.c && c.validade === data.val && JSON.stringify(c.itens) === JSON.stringify(data.itens) && JSON.stringify(c.pagamentos || null) === JSON.stringify(pg));
   if(existing){ existing.url = url; existing.atualizadoEm = new Date().toISOString(); }
-  else db.cotacoes.unshift({id: uid(), cliente: data.c, validade: data.val, itens: data.itens, url, criadoEm: new Date().toISOString()});
+  else db.cotacoes.unshift({id: uid(), cliente: data.c, validade: data.val, itens: data.itens, url, criadoEm: new Date().toISOString(), pagamentos: pg});
   saveDb(); saveDraft(); renderCotacoes();
   $('#generated-link').textContent = url;
   $('#link-instruction').textContent = mensagemCliente();
@@ -1066,7 +1189,7 @@ function renderCotacoes(){
   const el = $('#cotacoes-list');
   if(!db.cotacoes.length){ el.innerHTML = '<div class="empty">Nenhuma cotação criada ainda. Monte uma no Painel e clique em “Gerar link do pedido”.</div>'; return; }
   el.innerHTML = db.cotacoes.map(c =>
-    '<div class="list-row"><div><h3>' + esc(c.cliente) + '</h3><div class="meta">' + c.itens.length + ' produtos' + (c.validade ? ' · válida até ' + fmtDate(c.validade) : '') + ' · ' + new Date(c.criadoEm).toLocaleDateString('pt-BR') + '</div></div>' +
+    '<div class="list-row"><div><h3>' + esc(c.cliente) + '</h3><div class="meta">' + c.itens.length + ' produtos' + (c.validade ? ' · válida até ' + fmtDate(c.validade) : '') + (c.pagamentos && c.pagamentos.metodos && c.pagamentos.metodos.length ? ' · ' + c.pagamentos.metodos.map(PAGAMENTO_NOME).join(', ') : '') + ' · ' + new Date(c.criadoEm).toLocaleDateString('pt-BR') + '</div></div>' +
     '<div class="btn-row"><button class="btn small" data-action="copy-quote-link" data-id="' + esc(c.id) + '">Copiar link</button>' +
     '<button class="btn success small" data-action="share-quote-whatsapp" data-id="' + esc(c.id) + '">Enviar no WhatsApp</button>' +
     '<button class="btn secondary small" data-action="open-quote" data-id="' + esc(c.id) + '">Prévia do cliente</button>' +
@@ -1224,7 +1347,7 @@ function validateBackup(incoming){
         if(it.length !== 2) throw new Error('O arquivo tem um item de cotação inválido.');
       } else if(!isPlainObj(it) || typeof it.n !== 'string') throw new Error('O arquivo tem um item de cotação inválido.');
     });
-    return {id: validBackupId(c.id) || uid(), cliente: c.cliente.slice(0, 200), validade: typeof c.validade === 'string' ? c.validade.slice(0, 10) : '', itens: c.itens, url: typeof c.url === 'string' ? c.url.slice(0, 4000) : '', criadoEm: typeof c.criadoEm === 'string' ? c.criadoEm : new Date().toISOString()};
+    return {id: validBackupId(c.id) || uid(), cliente: c.cliente.slice(0, 200), validade: typeof c.validade === 'string' ? c.validade.slice(0, 10) : '', itens: c.itens, url: typeof c.url === 'string' ? c.url.slice(0, 4000) : '', criadoEm: typeof c.criadoEm === 'string' ? c.criadoEm : new Date().toISOString(), pagamentos: isPlainObj(c.pagamentos) ? normPagamentos(c.pagamentos) : null};
   });
   const lastPrices = {};
   if(isPlainObj(incoming.lastPrices)){
@@ -1245,7 +1368,8 @@ function validateBackup(incoming){
       businessName: typeof st.businessName === 'string' && st.businessName.trim() ? st.businessName.slice(0, 100) : 'Festpan — Diogo',
       whatsapp: typeof st.whatsapp === 'string' && digits(st.whatsapp) ? digits(st.whatsapp).slice(0, 20) : DIOGO_WHATSAPP,
       mensagem: typeof st.mensagem === 'string' ? st.mensagem.slice(0, 2000) : '',
-      tema: THEMES[st.tema] ? st.tema : 'azul'
+      tema: THEMES[st.tema] ? st.tema : 'azul',
+      pagamentos: normPagamentos(st.pagamentos)
     }
   };
 }
@@ -1281,6 +1405,7 @@ function renderPersonalizar(){
   ta.value = mensagemCliente();
   const sn = $('#seller-name'); if(sn) sn.value = sellerName();
   const sw = $('#seller-whatsapp'); if(sw) sw.value = formatPhone(sellerWhatsapp());
+  renderSellerPayments();
   updateCustomPreview();
   const tema = temaAtual();
   const grid = $('#theme-grid');
@@ -1325,16 +1450,20 @@ function buildOrderMessage(data, qtys){
   const lines = ['Pedido Festpan'];
   if(data.cliente) lines.push('Cotação para ' + cleanText(data.cliente));
   if(data.validade) lines.push('Validade: ' + fmtDate(data.validade));
+  if(data.pagamento) lines.push('Pagamento: ' + PAGAMENTO_NOME(data.pagamento));
+  if(data.pagamento === 'boleto') lines.push('Vencimento do boleto: ' + fmtDate(addDaysISO(data.criadaEm || todayISO(), (data.pagamentos && data.pagamentos.boletoDias) || 7)));
   lines.push('');
+  const unit = it => (data.pagamento && data.pagamentos) ? precoComDesconto(it.preco, pagamentoDesconto(data.pagamentos, data.pagamento)) : it.preco;
   const chosen = data.itens.map((it, i) => ({...it, qty: qtys[i] || 0})).filter(it => it.qty > 0);
   const parts = chosen.map(it => {
+    const up = unit(it);
     const p = [cleanText(it.nome, 300), 'Quantidade: ' + it.qty];
-    if(it.preco != null){ p.push('Preço unitário: ' + money(it.preco)); p.push('Total: ' + money(it.qty * it.preco)); }
+    if(up != null){ p.push('Preço unitário: ' + money(up)); p.push('Total: ' + money(it.qty * up)); }
     else p.push('Preço unitário: Vou verificar e já te passo o valor.');
     return p.join('\n');
   });
   let msg = lines.join('\n') + '\n' + parts.join('\n\n');
-  const total = chosen.reduce((s, it) => s + (it.preco != null ? it.qty * it.preco : 0), 0);
+  const total = chosen.reduce((s, it) => { const up = unit(it); return s + (up != null ? it.qty * up : 0); }, 0);
   msg += '\n\nTotal geral: ' + money(total);
   msg += '\nPor favor, confirme o recebimento do pedido.';
   return msg;
@@ -1359,6 +1488,7 @@ function loadCustomer(){
     $('#cust-subtitle').textContent = (data.vendedor || sellerName()) + ' · WhatsApp ' + formatPhone(data.whatsapp || sellerWhatsapp());
     const cf = $('#cust-footer'); if(cf) cf.textContent = 'Cotação Festpan · ' + (data.vendedor || sellerName());
     renderCustomerItems();
+    renderCustomerPayments();
     return true;
   }catch(e){
     customerData = null;
@@ -1367,22 +1497,27 @@ function loadCustomer(){
     $('#admin-view').classList.add('hidden');
     $('#cust-error').classList.remove('hidden');
     $('#cust-products').innerHTML = '';
+    $('#cust-payments').classList.add('hidden');
     $('#cust-summary').classList.add('hidden');
     return false;
   }
 }
 function renderCustomerItems(){
   const el = $('#cust-products');
-  el.innerHTML = customerData.itens.map((p, i) =>
-    '<article class="customer-item"><div class="product-image" data-action="open-lightbox" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Ampliar foto de ' + esc(p.nome) + '">' + photoHtml(p, true) + '</div>' +
+  el.innerHTML = customerData.itens.map((p, i) => {
+    const up = customerUnitPrice(p);
+    const q = quantities[i] || 0;
+    const sub = up != null ? q * up : 0;
+    const mp = metricPrice({...p, preco: up});
+    return '<article class="customer-item"><div class="product-image" data-action="open-lightbox" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Ampliar foto de ' + esc(p.nome) + '">' + photoHtml(p, true) + '</div>' +
     '<div style="min-width:0;flex:1"><h3>' + esc(p.nome) + '</h3><div class="muted small">' + esc(p.embalagem || '') + '</div>' +
-    (p.preco != null ? '<div class="price">' + money(p.preco) + '</div>' : '<div class="price pending">Vou verificar e já te passo o valor.</div>') +
-    (metricPrice(p) ? '<div class="metric">' + metricPrice(p) + '</div>' : '') +
+    (up != null ? '<div class="price">' + money(up) + '</div>' : '<div class="price pending">Vou verificar e já te passo o valor.</div>') +
+    (mp ? '<div class="metric">' + mp + '</div>' : '') +
     '<div class="qty-row"><button aria-label="Diminuir quantidade" data-action="qty" data-idx="' + i + '" data-delta="-1">−</button>' +
-    '<input id="qty-' + i + '" type="number" min="0" step="1" value="0" aria-label="Quantidade de ' + esc(p.nome) + '" data-change="manual-qty" data-idx="' + i + '">' +
+    '<input id="qty-' + i + '" type="number" min="0" step="1" value="' + q + '" aria-label="Quantidade de ' + esc(p.nome) + '" data-change="manual-qty" data-idx="' + i + '">' +
     '<button aria-label="Aumentar quantidade" data-action="qty" data-idx="' + i + '" data-delta="1">+</button>' +
-    '<span class="subtotal" id="sub-' + i + '">' + money(0) + '</span></div></div></article>'
-  ).join('');
+    '<span class="subtotal" id="sub-' + i + '">' + money(sub) + '</span></div></div></article>';
+  }).join('');
   updateCustomerTotal();
 }
 function setQty(i, delta){
@@ -1400,13 +1535,68 @@ function updateCustomerTotal(){
   let total = 0, count = 0;
   customerData.itens.forEach((p, i) => {
     const q = quantities[i] || 0;
-    const sub = p.preco != null ? q * Number(p.preco) : 0;
+    const up = customerUnitPrice(p);
+    const sub = up != null ? q * Number(up) : 0;
     total += sub; count += q;
     const el = document.getElementById('sub-' + i);
     if(el) el.textContent = money(sub);
   });
   $('#cust-total').textContent = money(total);
   $('#cust-count').textContent = count;
+  updateMinWarning();
+}
+/* ---- pagamento na visão do cliente (Rodada 12) ---- */
+let customerPayment = null;
+function customerUnitPrice(p){
+  if(!customerData || !customerData.pagamentos || !customerPayment) return p.preco;
+  return precoComDesconto(p.preco, pagamentoDesconto(customerData.pagamentos, customerPayment));
+}
+function boletoVencimento(){
+  if(!customerData || !customerData.pagamentos) return '';
+  return addDaysISO(customerData.criadaEm || todayISO(), customerData.pagamentos.boletoDias);
+}
+function renderCustomerPayments(){
+  const box = $('#cust-payments');
+  const pg = customerData && customerData.pagamentos;
+  if(!pg){ box.classList.add('hidden'); customerPayment = null; return; }
+  box.classList.remove('hidden');
+  if(!customerPayment || !pg.metodos.includes(customerPayment)) customerPayment = pg.metodos[0];
+  customerData.pagamento = customerPayment;
+  renderCustomerItems();
+  $('#cust-payment-list').innerHTML = pg.metodos.map(id =>
+    '<label><input type="radio" name="cust-pay" value="' + id + '" data-change="customer-payment"' + (id === customerPayment ? ' checked' : '') + '> ' + esc(PAGAMENTO_NOME(id)) + '</label>'
+  ).join('');
+  updateCustomerPaymentInfo();
+}
+function updateCustomerPaymentInfo(){
+  const pg = customerData && customerData.pagamentos;
+  const info = $('#cust-payment-info'); if(!info) return;
+  if(!pg || !customerPayment){ info.textContent = ''; return; }
+  const parts = [];
+  const d = pagamentoDesconto(pg, customerPayment);
+  if(d) parts.push('Desconto de ' + String(d).replace('.', ',') + '% aplicado no total (' + PAGAMENTO_NOME(customerPayment) + ').');
+  if(customerPayment === 'boleto') parts.push('Boleto com vencimento em ' + fmtDate(boletoVencimento()) + '.');
+  if(customerPayment === 'entrega') parts.push('Pagamento no ato da entrega.');
+  info.textContent = parts.join(' ');
+  updateMinWarning();
+}
+function updateMinWarning(){
+  const w = $('#cust-min-warning'); if(!w) return;
+  const pg = customerData && customerData.pagamentos;
+  let total = 0;
+  if(customerData) customerData.itens.forEach((p, i) => { const q = quantities[i] || 0; const up = customerUnitPrice(p); if(up != null) total += q * up; });
+  if(!pg || !customerPayment || total <= 0){ w.classList.add('hidden'); w.textContent = ''; return; }
+  const min = PAGAMENTO_AVISTA.includes(customerPayment) ? MIN_AVISTA : MIN_PRAZO;
+  if(total < min){ w.textContent = 'Atenção: o pedido está abaixo do valor mínimo para esta forma de pagamento (' + money(min) + ').'; w.classList.remove('hidden'); }
+  else { w.classList.add('hidden'); w.textContent = ''; }
+}
+function selectCustomerPayment(id){
+  const pg = customerData && customerData.pagamentos;
+  if(!pg || !pg.metodos.includes(id)) return;
+  customerPayment = id;
+  customerData.pagamento = id;
+  renderCustomerItems();
+  updateCustomerPaymentInfo();
 }
 function sendWhatsApp(){
   if(!customerData) return;
@@ -1472,6 +1662,11 @@ document.addEventListener('change', e => {
   if(el.dataset.change === 'draft-price') setDraftPrice(el.dataset.id, el.value);
   else if(el.dataset.change === 'manual-qty') manualQty(Number(el.dataset.idx));
   else if(el.dataset.change === 'missing-file') useMissingFile(el, el.dataset.id);
+  else if(el.dataset.change === 'draft-payment') onDraftPaymentChange(el);
+  else if(el.dataset.change === 'draft-boleto') onDraftBoletoChange(el);
+  else if(el.dataset.change === 'draft-desconto') onDraftDescontoChange(el);
+  else if(el.dataset.change === 'seller-payment') onSellerPaymentChange();
+  else if(el.dataset.change === 'customer-payment') selectCustomerPayment(el.value);
 });
 document.addEventListener('input', e => {
   const el = e.target.closest('[data-input]');
@@ -1491,7 +1686,7 @@ function init(){
   $('#draft-validade').addEventListener('change', () => { draft.validade = $('#draft-validade').value; saveDraft(); });
   $('#catalog-search').addEventListener('input', e => { catalogQuery = e.target.value; catalogShown = BATCH; renderCatalog(); });
   $('#import-file').addEventListener('change', e => { importData(e.target.files && e.target.files[0]); e.target.value = ''; });
-  updateStats(); updateClientSuggestions(); renderDraft(); renderClients(); renderCotacoes();
+  updateStats(); updateClientSuggestions(); renderDraft(); renderDraftPayments(); renderClients(); renderCotacoes();
   try{ history.replaceState({siPage: 'painel'}, ''); }catch(e){}
   if(!loadCustomer()) navigate('painel', {push: false});
   updateBackButton();
