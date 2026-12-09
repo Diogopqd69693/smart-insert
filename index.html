@@ -18,11 +18,15 @@
 <title>Smart Insert — Encartes e cotações Festpan</title>
 <style>
 :root{
-  --ink:#1a2a3a; --ink-soft:#43566b; --muted:#6b7d8f; --line:#dce3e8; --line-soft:#e8edf0;
-  --bg:#f4f6f8; --card:#ffffff; --brand:#0b3d5c; --brand-dark:#082c42; --accent:#d96c1e;
-  --accent-soft:#fdf0e4; --green:#1e7a4c; --green-dark:#14603b; --green-soft:#e6f4ec;
-  --red:#b3261e; --red-soft:#fdecea; --amber-soft:#fff6e0; --radius:14px;
-  --shadow:0 1px 3px rgba(16,42,67,.08),0 6px 18px rgba(16,42,67,.06);
+  --ink:#16283a; --ink-soft:#3d5266; --muted:#5a6b7c; --line:#d8e0e7; --line-soft:#e9eef2;
+  --bg:#f3f6f8; --card:#ffffff; --brand:#0b3d5c; --brand-dark:#082c42; --brand-soft:#e8f0f6;
+  --accent:#d96c1e; --accent-ink:#a34d0c; --accent-soft:#fdf0e4;
+  --green:#1e7a4c; --green-dark:#14603b; --green-soft:#e6f4ec;
+  --red:#b3261e; --red-soft:#fdecea; --amber-soft:#fff6e0;
+  --radius:14px; --radius-sm:10px; --radius-lg:20px;
+  --shadow:0 1px 2px rgba(16,42,67,.07),0 4px 16px rgba(16,42,67,.06);
+  --shadow-lg:0 10px 30px rgba(16,42,67,.16);
+  --ring:rgba(11,61,92,.18);
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -32,119 +36,131 @@ button{cursor:pointer}
 img{max-width:100%}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .hidden{display:none!important}
-.login-wrap{max-width:460px;margin:56px auto 0;padding:0 16px}
-.login-wrap .panel{padding:24px}
-.login-wrap h1{font-size:22px;margin:4px 0 6px}
-.topbar{background:var(--brand);color:#fff;position:sticky;top:0;z-index:20}
+.login-wrap{max-width:460px;margin:64px auto 0;padding:0 16px}
+.login-wrap .panel{padding:28px}
+.login-wrap h1{font-size:24px;margin:4px 0 6px}
+.topbar{background:linear-gradient(135deg,var(--brand) 0%,var(--brand-dark) 100%);color:#fff;position:sticky;top:0;z-index:20;box-shadow:0 2px 12px rgba(8,30,46,.25)}
 .topbar-inner{max-width:1180px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px;justify-content:space-between}
-.back-btn{flex:none;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:99px;padding:8px 14px;font-weight:700;font-size:13px}
+.back-btn{flex:none;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:99px;padding:10px 15px;min-height:44px;font-weight:700;font-size:13px}
 .back-btn:active{background:rgba(255,255,255,.28)}
 .brand{display:flex;align-items:center;gap:11px;min-width:0}
-.brand-mark{width:40px;height:40px;flex:none;border-radius:11px;background:var(--accent);display:grid;place-items:center}
-.brand-mark svg{width:22px;height:22px}
+.brand-mark{width:42px;height:42px;flex:none;border-radius:12px;background:var(--accent);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28),0 2px 8px rgba(0,0,0,.2);display:grid;place-items:center}
+.brand-mark svg{width:23px;height:23px}
 .brand strong{display:block;font-size:16px;letter-spacing:.06em;line-height:1.2}
 .brand small{display:block;font-size:11px;color:#bcd3e2;letter-spacing:.08em}
-.topbar .seller{font-size:12px;color:#d7e5ee;text-align:right;line-height:1.4}
-.wrap{max-width:1180px;margin:0 auto;padding:18px 16px 60px}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 10px;-webkit-overflow-scrolling:touch}
-.tab{flex:none;border:1px solid var(--line);background:#fff;color:var(--ink-soft);border-radius:99px;padding:9px 15px;font-weight:600;font-size:13px}
-.tab.active{background:var(--brand);border-color:var(--brand);color:#fff}
-.page-head{margin:6px 0 16px}
-.page-head h1{font-size:clamp(22px,3.4vw,30px);margin:2px 0 4px;line-height:1.2}
-.eyebrow{font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--accent)}
+.topbar .seller{font-size:13px;color:#fff;text-align:right;line-height:1.45}
+.topbar .seller strong{font-size:14px}
+.topbar .seller .seller-sub{color:#c8dcea;font-size:12px}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 12px;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+.tab{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink-soft);border-radius:99px;padding:12px 17px;min-height:44px;font-weight:600;font-size:14px;scroll-snap-align:center;box-shadow:var(--shadow);transition:background .15s,color .15s,transform .1s}
+.tab:active{transform:scale(.97)}
+.tab.active{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 4px 14px rgba(11,61,92,.3)}
+.page-head{margin:8px 0 18px}
+.page-head h1{font-size:clamp(24px,4vw,32px);margin:3px 0 5px;line-height:1.15;letter-spacing:-.01em}
+.eyebrow{font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--accent-ink)}
 .muted{color:var(--muted)}
 .small{font-size:12px}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-bottom:16px}
-.panel h2{font-size:17px;margin:0 0 4px}
-.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;border-radius:10px;padding:11px 16px;font-weight:700;background:var(--brand);color:#fff;text-decoration:none}
-.btn:hover{background:var(--brand-dark)}
-.btn.accent{background:var(--accent)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow);padding:20px;margin-bottom:16px}
+.panel h2{font-size:18px;margin:0 0 4px;letter-spacing:-.01em}
+.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;border-radius:12px;padding:12px 18px;min-height:44px;font-weight:700;background:var(--brand);color:#fff;text-decoration:none;box-shadow:0 2px 8px rgba(11,61,92,.22);transition:transform .1s,box-shadow .15s,background .15s,filter .15s}
+.btn:hover{background:var(--brand-dark);box-shadow:0 4px 14px rgba(11,61,92,.28)}
+.btn:active{transform:translateY(1px)}
+.btn.accent{background:var(--accent);box-shadow:0 2px 8px rgba(217,108,30,.3)}
 .btn.accent:hover{filter:brightness(.94)}
-.btn.success{background:var(--green)}
+.btn.success{background:var(--green);box-shadow:0 2px 8px rgba(30,122,76,.3)}
 .btn.success:hover{background:var(--green-dark)}
-.btn.secondary{background:#fff;border-color:var(--line);color:var(--brand)}
-.btn.ghost{background:transparent;border-color:var(--line);color:var(--ink-soft)}
-.btn.danger{background:var(--red-soft);border-color:#f0c4c0;color:var(--red)}
-.btn.small{padding:8px 11px;font-size:13px}
+.btn.secondary{background:var(--card);border-color:var(--line);color:var(--brand);box-shadow:none}
+.btn.secondary:hover{background:var(--brand-soft)}
+.btn.ghost{background:transparent;border-color:var(--line);color:var(--ink-soft);box-shadow:none}
+.btn.ghost:hover{background:var(--bg)}
+.btn.danger{background:var(--red-soft);border-color:#f0c4c0;color:var(--red);box-shadow:none}
+.btn.danger:hover{background:#fbe3e1}
+.btn.small{padding:10px 14px;min-height:44px;font-size:13px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
-.btn-row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .field{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
 .field>label,.field>span.lbl{font-size:12px;font-weight:700;color:var(--ink-soft)}
-.field input,.field textarea,.field select,.search{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px 12px;outline:none;width:100%}
-.field input:focus,.field textarea:focus,.field select:focus,.search:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(11,61,92,.15)}
+.field input,.field textarea,.field select,.search{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px 13px;min-height:48px;outline:none;width:100%}
+.field input:focus,.field textarea:focus,.field select:focus,.search:focus{border-color:var(--brand);box-shadow:0 0 0 4px var(--ring)}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
-.check-list{display:flex;flex-wrap:wrap;gap:8px 18px;margin:6px 0 4px}
-.check-list label{display:flex;align-items:center;gap:7px;font-size:14px;cursor:pointer}
-.check-list input{width:18px;height:18px;accent-color:var(--brand)}
+.check-list{display:flex;flex-wrap:wrap;gap:10px 20px;margin:6px 0 4px}
+.check-list label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;min-height:44px}
+.check-list input{width:22px;height:22px;accent-color:var(--brand);flex:none}
 .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .toolbar .search{flex:1;min-width:200px;max-width:420px}
-.notice{padding:13px 15px;border-radius:12px;border:1px solid #cfe0ea;background:#eef5f9;color:#33586e;font-size:13px;margin-bottom:16px}
+.notice{padding:14px 16px;border-radius:12px;border:1px solid #cfe0ea;background:#eef5f9;color:#33586e;font-size:13px;margin-bottom:16px}
 .notice.warn{border-color:#ecd9a0;background:var(--amber-soft);color:#6d5410}
-.grid-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:12px}
-.product-card{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;text-align:left;padding:0}
-.product-card:hover{border-color:var(--brand)}
-.product-image{aspect-ratio:1/1;width:100%;background:#fff;display:grid;place-items:center;overflow:hidden}
+.grid-products{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+.product-card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;text-align:left;padding:0;box-shadow:var(--shadow);transition:transform .15s,box-shadow .15s,border-color .15s}
+.product-card:hover{border-color:var(--brand);transform:translateY(-2px);box-shadow:var(--shadow-lg)}
+.product-image{aspect-ratio:1/1;width:100%;background:#eef2f5;display:grid;place-items:center;overflow:hidden}
 .product-image img{width:100%;height:100%;object-fit:cover;object-position:center;display:block}
 .no-photo{width:100%;height:100%;display:grid;place-items:center;background:#e6ebef;color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.12em}
-.product-info{padding:11px 12px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
+.product-info{padding:12px 13px 13px;display:flex;flex-direction:column;gap:7px;flex:1}
 .product-info strong{font-size:13px;line-height:1.35;min-height:36px;display:block}
 .product-info .emb{font-size:12px;color:var(--muted)}
 .product-info .add{margin-top:auto}
-.draft-item{display:grid;grid-template-columns:52px minmax(0,1fr) 130px 34px;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;margin:8px 0;background:#fbfcfd}
-.draft-item img{width:52px;height:52px;object-fit:cover;object-position:center;background:#fff;border-radius:8px}
-.draft-item .no-photo{height:52px;border-radius:8px;font-size:10px}
+.card-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.card-actions .full{grid-column:1/-1}
+.draft-item{display:grid;grid-template-columns:56px minmax(0,1fr) 124px 44px;gap:10px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;margin:8px 0;background:#fbfcfd}
+.draft-item img{width:56px;height:56px;object-fit:cover;object-position:center;background:#fff;border-radius:10px}
+.draft-item .no-photo{height:56px;border-radius:10px;font-size:10px}
 .draft-item strong{font-size:13px;display:block;line-height:1.35}
 .draft-item .emb{font-size:12px;color:var(--muted)}
-.draft-item input{width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff}
-.draft-item .rm{border:1px solid var(--line);background:#fff;border-radius:8px;width:34px;height:34px;font-size:16px;color:var(--red)}
-.link-box{background:#f2f7fa;border:1px solid #cfe0ea;border-radius:12px;padding:14px;margin-top:14px}
-.link-box code{word-break:break-all;font-size:12px;display:block;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0}
-.list-row{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:14px;border:1px solid var(--line);border-radius:12px;margin:10px 0;background:#fff;flex-wrap:wrap}
+.draft-item input{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 10px;min-height:44px;background:#fff}
+.draft-item .rm{border:1px solid var(--line);background:#fff;border-radius:10px;width:44px;height:44px;font-size:18px;color:var(--red)}
+.link-box{background:var(--brand-soft);border:1px solid #cfe0ea;border-radius:14px;padding:16px;margin-top:14px}
+.link-box code{word-break:break-all;font-size:12px;display:block;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px;margin:8px 0}
+.list-row{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:16px;border:1px solid var(--line);border-radius:16px;margin:10px 0;background:var(--card);flex-wrap:wrap;box-shadow:var(--shadow)}
 .list-row h3{margin:0 0 4px;font-size:15px}
 .list-row .meta{font-size:12px;color:var(--muted)}
-.tab .badge{display:inline-block;min-width:18px;padding:1px 6px;margin-left:4px;border-radius:99px;background:var(--red);color:#fff;font-size:11px;font-weight:700;text-align:center}
+.tab .badge{display:inline-block;min-width:20px;padding:2px 7px;margin-left:4px;border-radius:99px;background:var(--red);color:#fff;font-size:11px;font-weight:700;text-align:center}
 .tab.active .badge{background:#fff;color:var(--brand)}
-.pedido-status{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}
+.pedido-status{display:inline-block;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700}
 .pedido-status.novo{background:#fff6e0;color:#8a6d00}
 .pedido-status.confirmado{background:#e6f4ea;color:#14603b}
 .pedido-status.cancelado{background:#fdecea;color:#b3261e}
 .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
-.stat-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:var(--shadow)}
+.stat-card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--brand);border-radius:16px;padding:16px;box-shadow:var(--shadow)}
 .stat-card .stat-label{font-size:12px;color:var(--muted);font-weight:600}
-.stat-card .stat-value{font-size:24px;font-weight:800;margin-top:4px}
-.rel-month{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line-soft)}
+.stat-card .stat-value{font-size:28px;font-weight:800;margin-top:4px;letter-spacing:-.01em}
+.rel-month{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line-soft)}
 .rel-month:last-child{border-bottom:0}
 .rel-month .rel-month-label{font-size:13px;font-weight:700}
-.rel-bar{height:10px;background:var(--line-soft);border-radius:99px;overflow:hidden}
-.rel-bar i{display:block;height:100%;background:var(--brand);border-radius:99px}
-.rel-top{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line-soft)}
+.rel-bar{height:12px;background:var(--line-soft);border-radius:99px;overflow:hidden}
+.rel-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--brand-dark));border-radius:99px}
+.rel-top{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line-soft)}
 .rel-top:last-child{border-bottom:0}
-.empty{padding:32px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px}
+.empty{padding:36px 18px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:16px;font-size:14px;line-height:1.6}
 .modal-backdrop{position:fixed;inset:0;background:rgba(8,30,46,.55);display:grid;place-items:center;padding:16px;z-index:50}
-.modal{width:min(620px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:16px;padding:22px;box-shadow:0 25px 90px rgba(0,0,0,.35)}
+.modal{width:min(620px,100%);max-height:90vh;overflow:auto;background:var(--card);border-radius:var(--radius-lg);padding:24px;box-shadow:0 25px 90px rgba(0,0,0,.35)}
 .modal h2{margin:0 0 16px}
-.modal-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:16px}
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:10px;background:var(--green-dark);color:#fff;z-index:80;box-shadow:var(--shadow);max-width:92vw;text-align:center}
+.modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:13px 20px;border-radius:12px;background:#122b3d;color:#fff;z-index:80;box-shadow:var(--shadow-lg);max-width:92vw;text-align:center;font-weight:600}
+.toast.err{background:#8f1d16}
 /* Cliente */
 .customer-wrap{max-width:880px;margin:0 auto;padding:22px 16px 70px}
 #customer-view{background:var(--bg);color:var(--ink);min-height:100vh}
 #customer-view .qty-row button{background:var(--card);color:var(--ink)}
 #customer-view .qty-row input{background:var(--card);color:var(--ink)}
 .theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
-.theme-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;background:#fff;border:2px solid var(--line);border-radius:12px;text-align:left}
-.theme-card.selected{border-color:var(--brand);box-shadow:0 0 0 3px rgba(11,61,92,.15)}
+.theme-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;background:var(--card);border:2px solid var(--line);border-radius:16px;text-align:left;min-height:44px}
+.theme-card.selected{border-color:var(--brand);box-shadow:0 0 0 3px var(--ring)}
 .theme-swatches{display:flex;gap:6px}
 .theme-swatches span{width:22px;height:22px;border-radius:50%;display:block}
 .theme-sample{padding:16px;border-radius:16px;background:var(--bg);color:var(--ink)}
-.customer-head{text-align:center;padding:22px 0 14px}
+.customer-head{text-align:center;padding:26px 0 16px}
 .customer-head .brand-mark{margin:0 auto 12px}
-.customer-head h1{font-size:clamp(24px,5vw,34px);margin:0 0 4px}
+.customer-head h1{font-size:clamp(24px,5vw,34px);margin:0 0 5px;letter-spacing:-.01em}
+#cust-validade{display:inline-block;padding:7px 14px;border:1px solid var(--line);border-radius:99px;background:var(--card);font-size:13px;font-weight:600;color:var(--ink-soft);margin:6px 0 4px}
+#cust-validade:empty{display:none}
 .customer-products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.customer-item{display:flex;gap:12px;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;min-width:0}
-.customer-item .product-image{width:104px;height:104px;flex:none;border-radius:10px;cursor:zoom-in}
-.customer-item .product-image img{border-radius:10px}
-.customer-thumb{width:100%;aspect-ratio:1200/630;object-fit:cover;object-position:center;border-radius:16px;display:block;margin-bottom:14px;box-shadow:var(--shadow)}
+.customer-item{display:flex;gap:12px;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:16px;min-width:0;box-shadow:var(--shadow)}
+.customer-item .product-image{width:104px;height:104px;flex:none;border-radius:12px;cursor:zoom-in}
+.customer-item .product-image img{border-radius:12px}
+.customer-thumb{width:100%;aspect-ratio:1200/630;object-fit:cover;object-position:center;border-radius:18px;display:block;margin-bottom:14px;box-shadow:var(--shadow)}
 .zoom-btn{margin-top:6px}
 .lightbox-backdrop{position:fixed;inset:0;background:rgba(5,20,32,.92);display:grid;place-items:center;padding:16px;z-index:90}
 .lightbox{width:min(680px,100%);max-height:92vh;overflow:auto;text-align:center;color:#fff}
@@ -155,30 +171,39 @@ img{max-width:100%}
 .lightbox .lb-hint{font-size:12px;color:#bcd3e2;margin-top:8px}
 .lightbox-close{position:fixed;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:#fff;font-size:22px;line-height:1}
 .customer-item h3{font-size:14px;margin:2px 0 6px;line-height:1.35}
-.price{color:var(--green);font-weight:800;font-size:19px}
+.price{color:var(--green);font-weight:800;font-size:20px}
 .metric{font-size:12px;color:var(--muted);margin:2px 0 0}
 .price.pending{color:var(--muted);font-size:13px;font-weight:600}
-.qty-row{display:flex;align-items:center;gap:7px;margin-top:10px;flex-wrap:wrap}
-.qty-row button{width:32px;height:32px;border-radius:8px;background:#eef2f5;border:1px solid var(--line);font-weight:800;font-size:16px}
-.qty-row input{width:56px;text-align:center;border:1px solid var(--line);border-radius:8px;padding:6px}
+.qty-row{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.qty-row button{width:44px;height:44px;border-radius:10px;background:#eef2f5;border:1px solid var(--line);font-weight:800;font-size:18px}
+.qty-row input{width:64px;text-align:center;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px}
 .subtotal{margin-left:auto;font-size:12px;font-weight:700;color:var(--ink-soft)}
-.summary{margin-top:16px;padding:20px;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+.summary{margin-top:16px;padding:22px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);position:sticky;bottom:12px;z-index:15}
 .summary-line{display:flex;justify-content:space-between;gap:12px;margin:8px 0;color:var(--ink-soft)}
 .summary-total{border-top:1px solid var(--line);margin-top:14px;padding-top:14px;display:flex;justify-content:space-between;align-items:center;font-weight:800}
-.summary-total strong{font-size:27px;color:var(--green)}
-.customer-send{width:100%;margin-top:14px;padding:15px;font-size:15px}
-.customer-footer{text-align:center;color:var(--muted);font-size:11px;margin-top:22px}
+.summary-total strong{font-size:32px;color:var(--green);letter-spacing:-.01em}
+.customer-send{width:100%;margin-top:16px;padding:16px;font-size:17px;min-height:56px;border-radius:14px}
+.customer-footer{text-align:center;color:var(--muted);font-size:11px;margin-top:28px}
 
 @media(max-width:640px){
-  .topbar .seller{display:none}
+  .topbar .seller .seller-sub{display:none}
+  .topbar .seller{white-space:nowrap}
+  .topbar .brand small{display:none}
+  .back-btn{padding:10px 12px}
+  .topbar .seller strong{font-size:13px}
+  .topbar-inner{padding:10px 14px}
   .form-grid{grid-template-columns:1fr}
   .customer-products{grid-template-columns:1fr}
   .customer-item .product-image{width:88px;height:88px}
   .lightbox img{max-height:60vh}
-  .draft-item{grid-template-columns:44px minmax(0,1fr) 104px 32px}
-  .draft-item img{width:44px;height:44px}
-  .panel{padding:14px}
+  .draft-item{grid-template-columns:48px minmax(0,1fr) 100px 44px}
+  .draft-item img{width:48px;height:48px}
+  .draft-item .no-photo{height:48px}
+  .panel{padding:16px}
   .grid-products{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  .wrap{padding:14px 14px 60px}
+  .summary{padding:18px}
+  .summary-total strong{font-size:28px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -203,7 +228,7 @@ img{max-width:100%}
   <button id="back-btn" class="back-btn hidden" data-action="go-back" aria-label="Voltar para a página anterior">← Voltar</button>
   <div class="brand"><div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-5 9 5v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21V12h6v9"/></svg></div>
   <div><strong>SMART INSERT</strong><small>ENCARTES E COTAÇÕES</small></div></div>
-  <div class="seller" id="seller-line">Diogo — Representante comercial Festpan<br>WhatsApp (21) 96495-1774</div>
+  <div class="seller" id="seller-line"><strong>Olá, Diogo</strong><br><span class="seller-sub">Representante comercial Festpan · WhatsApp (21) 96495-1774</span></div>
   <button id="logout-btn" class="back-btn hidden" data-action="logout">Sair</button>
 </div></header>
 <div class="wrap">
@@ -220,9 +245,9 @@ img{max-width:100%}
 </nav>
 
 <section id="page-painel" class="page">
-  <div class="page-head"><div class="eyebrow">CENTRAL DE CONTROLE</div><h1>Painel de gestão</h1><p class="muted" style="margin:0">Monte cotações com o catálogo completo da Festpan, gere o link individual e receba o pedido no WhatsApp.</p></div>
+  <div class="page-head"><div class="eyebrow">COMECE POR AQUI</div><h1>Monte a cotação</h1><p class="muted" style="margin:0">Escolha o cliente, adicione os produtos e gere o link. O cliente só digita as quantidades e devolve o pedido no WhatsApp.</p></div>
   <div class="panel">
-    <div class="panel-head"><div><h2>Cotação atual</h2><p class="muted small" style="margin:0">Adicione produtos tocando na foto no Catálogo, ou cole a lista abaixo. O preço é digitado por você em cada cotação — o catálogo não tem preço fixo.</p></div>
+    <div class="panel-head"><div><h2>Cotação atual</h2><p class="muted small" style="margin:0">Toque na foto de um produto no Catálogo ou cole a lista abaixo. O preço é digitado por você em cada cotação — o catálogo não tem preço fixo.</p></div>
     <button class="btn ghost small" data-action="clear-draft">Limpar cotação</button></div>
     <div class="form-grid">
       <div class="field"><label for="draft-client">Cliente</label><input id="draft-client" list="client-suggestions" placeholder="Nome do cliente" autocomplete="off"><datalist id="client-suggestions"></datalist></div>
@@ -252,7 +277,7 @@ img{max-width:100%}
       <button class="btn secondary" data-action="navigate" data-page="catalogo">Adicionar pelo catálogo</button>
     </div>
     <div id="link-box" class="link-box hidden">
-      <strong>Link individual da cotação</strong>
+      <strong>Link individual da cotação — pronto para enviar</strong>
       <code id="generated-link"></code>
       <div class="btn-row">
         <button class="btn small" id="btn-copy-link" data-action="copy-link">Copiar link</button>
@@ -274,7 +299,7 @@ img{max-width:100%}
       <input id="catalog-search" class="search" type="search" placeholder="Buscar produto pelo nome..." aria-label="Buscar produto pelo nome">
       <button class="btn" data-action="open-product-modal">Novo produto</button>
     </div>
-    <p class="small muted" style="margin-top:0">Toque na foto ou no cartão do produto para adicionar à cotação atual. O nome é exibido completo, como vem do catálogo. Para tirar um produto descontinuado, toque em “Excluir produto” no cartão dele; para acrescentar um produto novo, toque em “Novo produto” acima.</p>
+    <p class="small muted" style="margin-top:0">Toque na foto de um produto para adicionar à cotação. Para ver a embalagem de perto, toque em “Ampliar foto”. O nome é exibido completo, como vem do catálogo. Para tirar um produto descontinuado, toque em “Excluir produto” no cartão dele; para acrescentar um produto novo, toque em “Novo produto” acima.</p>
     <div id="catalog-grid" class="grid-products"></div>
     <div style="text-align:center;margin-top:16px"><button class="btn secondary" id="load-more" data-action="load-more">Carregar mais</button></div>
     <div id="removed-list"></div>
@@ -282,7 +307,7 @@ img{max-width:100%}
 </section>
 
 <section id="page-fotos" class="page hidden">
-  <div class="page-head"><div class="eyebrow">FOTOS FALTANDO</div><h1>Fotos faltando</h1><p class="muted" style="margin:0" id="missing-count"></p></div>
+  <div class="page-head"><div class="eyebrow">FOTOS FALTANDO</div><h1>Fotos faltando</h1><p class="muted" style="margin:0" id="missing-count"></p><p class="muted" style="margin:4px 0 0">Complete a foto dos produtos abaixo para o cliente ver exatamente o que vai pedir.</p></div>
   <div class="panel">
     <h2>Como completar a foto pelo Google Imagens</h2>
     <ol class="muted" style="margin:6px 0 12px;padding-left:20px">
@@ -297,7 +322,7 @@ img{max-width:100%}
 </section>
 
 <section id="page-clientes" class="page hidden">
-  <div class="page-head"><div class="eyebrow">CARTEIRA</div><h1>Clientes</h1><p class="muted" style="margin:0">Cadastre nome e WhatsApp uma só vez. Não há duplicidade por nome ou por número.</p></div>
+  <div class="page-head"><div class="eyebrow">CARTEIRA</div><h1>Clientes</h1><p class="muted" style="margin:0">Cadastre uma vez e use sempre: ao montar a cotação, o WhatsApp já vem preenchido. Não há duplicidade por nome ou por número.</p></div>
   <div class="panel">
     <h2>Novo cliente</h2>
     <div class="form-grid">
@@ -310,12 +335,12 @@ img{max-width:100%}
 </section>
 
 <section id="page-cotacoes" class="page hidden">
-  <div class="page-head"><div class="eyebrow">HISTÓRICO</div><h1>Minhas cotações</h1><p class="muted" style="margin:0">Cada cotação tem seu próprio link individual. Cotações antigas não são alteradas quando você cria uma nova.</p></div>
+  <div class="page-head"><div class="eyebrow">HISTÓRICO</div><h1>Minhas cotações</h1><p class="muted" style="margin:0">Cada cotação tem seu próprio link individual. Precisa corrigir ou montar outra parecida? Toque em “Reabrir”.</p></div>
   <div class="panel"><div id="cotacoes-list"></div></div>
 </section>
 
 <section id="page-pedidos" class="page hidden">
-  <div class="page-head"><div class="eyebrow">PEDIDOS RECEBIDOS</div><h1>Pedidos</h1><p class="muted" style="margin:0">Pedidos enviados pelos clientes no link. O WhatsApp continua sendo o canal do pedido — aqui fica o registro.</p></div>
+  <div class="page-head"><div class="eyebrow">PEDIDOS RECEBIDOS</div><h1>Pedidos</h1><p class="muted" style="margin:0">Quando um cliente envia o pedido pelo link, ele aparece aqui. Confirme, cancele ou chame no WhatsApp.</p></div>
   <div class="panel">
     <div class="btn-row" id="pedidos-filtros" role="group" aria-label="Filtrar pedidos por status">
       <button class="btn small" data-action="pedido-filtro" data-id="todos">Todos</button>
@@ -329,12 +354,12 @@ img{max-width:100%}
 </section>
 
 <section id="page-relatorio" class="page hidden">
-  <div class="page-head"><div class="eyebrow">RELATÓRIO</div><h1>Relatório</h1><p class="muted" style="margin:0">Resumo das cotações e dos pedidos, calculado com os dados deste navegador. Funciona offline e sem login.</p></div>
+  <div class="page-head"><div class="eyebrow">RELATÓRIO</div><h1>Relatório</h1><p class="muted" style="margin:0">O resumo do seu mês: cotações enviadas, pedidos recebidos e quem mais pede. Calculado com os dados deste navegador, funciona offline.</p></div>
   <div id="relatorio-body"></div>
 </section>
 
 <section id="page-backup" class="page hidden">
-  <div class="page-head"><div class="eyebrow">DADOS</div><h1>Backup e configurações</h1><p class="muted" style="margin:0">Os dados ficam guardados neste navegador. Exporte o backup para não perder produtos, clientes e cotações.</p></div>
+  <div class="page-head"><div class="eyebrow">DADOS</div><h1>Backup e configurações</h1><p class="muted" style="margin:0">Seus dados ficam guardados neste navegador. Exporte o backup de vez em quando para não perder produtos, clientes e cotações.</p></div>
   <div class="panel"><h2>Dados do vendedor</h2>
     <p style="margin:6px 0"><strong id="seller-info-name">Festpan — Diogo</strong></p>
     <p class="muted" style="margin:6px 0" id="seller-info-wa">WhatsApp de recebimento dos pedidos: (21) 96495-1774</p>
@@ -363,7 +388,7 @@ img{max-width:100%}
 </section>
 
 <section id="page-personalizar" class="page hidden">
-  <div class="page-head"><div class="eyebrow">PERSONALIZAR</div><h1>Mensagem e tema do link</h1><p class="muted" style="margin:0">Escolha o que o cliente recebe junto com o link e as cores da página dele.</p></div>
+  <div class="page-head"><div class="eyebrow">PERSONALIZAR</div><h1>Mensagem e tema do link</h1><p class="muted" style="margin:0">Deixe o link com a sua cara: escolha o que o cliente recebe junto com o link e as cores da página dele.</p></div>
   <div class="panel"><h2>Mensagem que vai com o link</h2>
     <p class="muted small" style="margin:6px 0 12px">Essa mensagem é enviada junto com o link no WhatsApp. Na prévia abaixo, o link entra no lugar de “[link da cotação]”.</p>
     <div class="field"><label for="custom-message">Mensagem para o cliente</label>
@@ -422,7 +447,7 @@ img{max-width:100%}
       <h1 id="cust-title">Faça seu pedido</h1>
       <p id="cust-subtitle" class="muted">Diogo — Representante comercial Festpan · WhatsApp (21) 96495-1774</p>
       <p id="cust-validade" class="muted"></p>
-      <p class="muted">Informe só as quantidades desejadas. Os produtos e preços são os da sua cotação.</p>
+      <p class="muted">É simples: digite a quantidade de cada produto que você quer e toque em Enviar pedido no WhatsApp.</p>
       <p class="small" style="margin:6px 0 0">Toque na foto de um produto para ampliar e ver melhor.</p>
     </div>
     <div id="cust-error" class="empty hidden">Este link de cotação está incompleto. Peça ao Diogo um novo link.</div>
@@ -534,19 +559,28 @@ function onDraftDescontoChange(el){
   let v = Number(el.value); if(!Number.isFinite(v)) v = 0; v = Math.max(0, Math.min(100, v));
   pg.descontoPix = v; draft.pagamentos = pg; saveDraft(); renderDraftPayments();
 }
+/* Saudação do cabeçalho com o nome do vendedor ("Festpan — Diogo" -> "Diogo"). */
+function greetName(){
+  const n = sellerName();
+  const parts = n.split(/[—–·]/);
+  const last = (parts.length > 1 ? parts[parts.length - 1] : parts[0]).trim();
+  if(parts.length > 1){ const first = last.split(/\s+/)[0] || ''; if(first) return first; }
+  if(parts.length === 1 && last && !/\s/.test(last)) return last;
+  return n.trim() || 'Diogo';
+}
 function renderSellerInfo(){
   const n = $('#seller-info-name'); if(n) n.textContent = sellerName();
   const w = $('#seller-info-wa'); if(w) w.textContent = 'WhatsApp de recebimento dos pedidos: ' + formatPhone(sellerWhatsapp());
-  const hl = $('#seller-line'); if(hl) hl.innerHTML = esc(sellerName()) + '<br>WhatsApp ' + esc(formatPhone(sellerWhatsapp()));
+  const hl = $('#seller-line'); if(hl) hl.innerHTML = '<strong>Olá, ' + esc(greetName()) + '</strong><br><span class="seller-sub">Representante comercial Festpan · WhatsApp ' + esc(formatPhone(sellerWhatsapp())) + '</span>';
 }
 const INSTRUCAO = 'Olá! Segue sua cotação Festpan. Para pedir é simples: 1) Clique no link abaixo; 2) Toque na foto de um produto para ampliar e ver melhor; 3) Digite a quantidade de cada produto que você quer; 4) Confira o total e toque em Enviar pedido no WhatsApp. Qualquer dúvida, me chama aqui.';
 const THEMES = {
-  azul: {nome: 'Azul Festpan', brand: '#0b3d5c', brandDark: '#082c42', accent: '#d96c1e', green: '#1e7a4c', greenDark: '#14603b', bg: '#f4f6f8', card: '#ffffff', ink: '#1a2a3a', muted: '#6b7d8f', line: '#dce3e8'},
-  vermelho: {nome: 'Vermelho Festpan', brand: '#b3261e', brandDark: '#8f1d16', accent: '#d96c1e', green: '#1e7a4c', greenDark: '#14603b', bg: '#fdf3f2', card: '#ffffff', ink: '#2b1a1a', muted: '#6b7d8f', line: '#e8d5d3'},
-  verde: {nome: 'Verde', brand: '#14603b', brandDark: '#0d4a2c', accent: '#d96c1e', green: '#1e7a4c', greenDark: '#14603b', bg: '#f2f7f3', card: '#ffffff', ink: '#1a2a3a', muted: '#6b7d8f', line: '#d5e3da'},
-  escuro: {nome: 'Escuro', brand: '#2f7ea8', brandDark: '#256b8f', accent: '#e08a3c', green: '#4caf7d', greenDark: '#3a8f66', bg: '#10181f', card: '#1b2833', ink: '#f2f6f8', muted: '#a9bcc9', line: '#33465a'}
+  azul: {nome: 'Azul Festpan', brand: '#0b3d5c', brandDark: '#082c42', accent: '#d96c1e', accentInk: '#a34d0c', green: '#1e7a4c', greenDark: '#14603b', bg: '#f4f6f8', card: '#ffffff', ink: '#1a2a3a', muted: '#5a6b7c', line: '#dce3e8', lineSoft: '#e9eef2'},
+  vermelho: {nome: 'Vermelho Festpan', brand: '#b3261e', brandDark: '#8f1d16', accent: '#d96c1e', accentInk: '#a34d0c', green: '#1e7a4c', greenDark: '#14603b', bg: '#fdf3f2', card: '#ffffff', ink: '#2b1a1a', muted: '#5a6b7c', line: '#e8d5d3', lineSoft: '#f0e3e1'},
+  verde: {nome: 'Verde', brand: '#14603b', brandDark: '#0d4a2c', accent: '#d96c1e', accentInk: '#a34d0c', green: '#1e7a4c', greenDark: '#14603b', bg: '#f2f7f3', card: '#ffffff', ink: '#1a2a3a', muted: '#5a6b7c', line: '#d5e3da', lineSoft: '#e3ebe5'},
+  escuro: {nome: 'Escuro', brand: '#2f7ea8', brandDark: '#256b8f', accent: '#e08a3c', accentInk: '#f2a65e', green: '#4caf7d', greenDark: '#3a8f66', bg: '#10181f', card: '#1b2833', ink: '#f2f6f8', muted: '#a9bcc9', line: '#33465a', lineSoft: '#2a3d4e'}
 };
-const THEME_VARS = {brand: '--brand', brandDark: '--brand-dark', accent: '--accent', green: '--green', greenDark: '--green-dark', bg: '--bg', card: '--card', ink: '--ink', muted: '--muted', line: '--line'};
+const THEME_VARS = {brand: '--brand', brandDark: '--brand-dark', accent: '--accent', accentInk: '--accent-ink', green: '--green', greenDark: '--green-dark', bg: '--bg', card: '--card', ink: '--ink', muted: '--muted', line: '--line', lineSoft: '--line-soft'};
 function themeVarsStyle(t){ return Object.keys(THEME_VARS).map(k => THEME_VARS[k] + ':' + t[k]).join(';'); }
 function mensagemCliente(){ return (db.settings && db.settings.mensagem) || INSTRUCAO; }
 function temaAtual(){ return (db.settings && THEMES[db.settings.tema]) ? db.settings.tema : 'azul'; }
@@ -634,7 +668,7 @@ let toastTimer = null, toastErrorUntil = 0;
 function toast(msg, isErr){
   const t = $('#toast');
   if(!isErr && Date.now() < toastErrorUntil) return; /* erro recente não é apagado por aviso de sucesso */
-  t.textContent = msg; t.classList.remove('hidden');
+  t.textContent = msg; t.classList.toggle('err', !!isErr); t.classList.remove('hidden');
   clearTimeout(toastTimer);
   const ms = isErr ? 5000 : 3000;
   if(isErr) toastErrorUntil = Date.now() + ms;
@@ -1030,7 +1064,7 @@ function renderPedidos(){
   document.querySelectorAll('#pedidos-filtros [data-action="pedido-filtro"]').forEach(btn => btn.classList.toggle('accent', btn.dataset.id === pedidosFilter));
   const rows = pedidosFilter === 'todos' ? pedidosCache : pedidosCache.filter(p => p.status === pedidosFilter);
   if(!rows.length){
-    list.innerHTML = '<div class="empty">' + (pedidosCache.length ? 'Nenhum pedido com este status.' : 'Nenhum pedido recebido ainda. Quando um cliente enviar um pedido pelo link, ele aparece aqui.') + '</div>';
+    list.innerHTML = '<div class="empty">' + (pedidosCache.length ? 'Nenhum pedido com este status.' : 'Você ainda não tem pedidos. Quando um cliente enviar um pedido pelo link, ele aparece aqui.') + '</div>';
   } else {
     list.innerHTML = rows.map(p => {
       const itens = Array.isArray(p.itens) ? p.itens : [];
@@ -1128,7 +1162,7 @@ function renderRelatorio(){
   const el = $('#relatorio-body'); if(!el) return;
   const r = computeRelatorio();
   if(!r.hasData){
-    el.innerHTML = '<div class="panel"><div class="empty">Sem dados ainda. Gere uma cotação no Painel ou receba um pedido pelo link para ver o relatório aqui.</div></div>';
+    el.innerHTML = '<div class="panel"><div class="empty">Sem dados ainda. Gere uma cotação no Painel ou receba um pedido pelo link — o relatório aparece aqui.</div></div>';
     return;
   }
   const mesAtual = new Date().toLocaleDateString('pt-BR', {month: 'long', year: 'numeric'});
@@ -1254,6 +1288,7 @@ function openLightbox(id){
   const lbm = $('#lightbox-metric'); if(lbm) lbm.textContent = metricPrice(p);
   $('#lightbox-add').classList.toggle('hidden', !!customerData);
   $('#lightbox').classList.remove('hidden');
+  const lbClose = document.querySelector('.lightbox-close'); if(lbClose) lbClose.focus();
   document.body.style.overflow = 'hidden';
   if(!overlayOpen) pushOverlayState('lightbox');
 }
@@ -1278,7 +1313,7 @@ function renderMissing(){
   var cc = $('#missing-count');
   if(cc) cc.textContent = missing.length + (missing.length === 1 ? ' produto sem foto' : ' produtos sem foto') + ' de ' + db.products.length + ' no catálogo';
   var list = $('#missing-list'); if(!list) return;
-  if(!missing.length){ list.innerHTML = '<div class="empty">Nenhum produto sem foto. O catálogo está completo.</div>'; return; }
+  if(!missing.length){ list.innerHTML = '<div class="empty">Tudo com foto! O catálogo está completo.</div>'; return; }
   list.innerHTML = missing.map(function(p){
     return '<div class="list-row" data-missing-id="' + esc(p.id) + '">' +
     '<div style="flex:1;min-width:220px"><h3>' + esc(p.nome) + '</h3><div class="meta">' + esc(p.embalagem || '') + '</div>' +
@@ -1361,6 +1396,8 @@ function showPage(page){
   document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
   const el = document.getElementById('page-' + page); if(el) el.classList.remove('hidden');
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.page === page));
+  const activeTab = document.querySelector('.tab.active');
+  if(activeTab) activeTab.scrollIntoView({behavior: 'smooth', inline: 'center', block: 'nearest'});
   currentPage = page;
   if(page === 'catalogo') renderCatalog();
   if(page === 'fotos') renderMissing();
@@ -1442,11 +1479,12 @@ function renderCatalog(){
     '<div class="product-image" data-action="add-to-draft" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Adicionar ' + esc(p.nome) + ' à cotação">' + photoHtml(p) + '</div>' +
     '<div class="product-info"><strong>' + esc(p.nome) + '</strong><span class="emb">' + esc(p.embalagem || '') + '</span>' +
     '<button class="btn secondary small add" data-add="' + esc(p.id) + '" data-action="add-to-draft" data-id="' + esc(p.id) + '">Adicionar à cotação</button>' +
-    (p.foto ? '<button class="btn ghost small zoom-btn" data-action="open-lightbox" data-id="' + esc(p.id) + '">Ampliar foto</button>' : '') +
-    '<button class="btn ghost small" style="margin-top:6px" data-action="open-product-modal" data-id="' + esc(p.id) + '">Adicionar imagem</button>' +
-    (p.foto ? '<button class="btn ghost small" style="margin-top:6px;color:var(--red)" data-action="remove-product-photo" data-id="' + esc(p.id) + '">Remover imagem</button>' : '<a class="btn ghost small" href="' + googleSearchUrl(p.nome) + '" target="_blank" rel="noopener" style="margin-top:6px">Buscar foto no Google</a>') +
-    '<button class="btn danger small" style="margin-top:6px" data-action="delete-product" data-id="' + esc(p.id) + '">Excluir produto</button></div></article>'
-  ).join('') || '<div class="empty">Nenhum produto encontrado para essa busca.</div>';
+    '<div class="card-actions">' +
+    (p.foto ? '<button class="btn ghost small" data-action="open-lightbox" data-id="' + esc(p.id) + '">Ampliar foto</button>' : '') +
+    '<button class="btn ghost small" data-action="open-product-modal" data-id="' + esc(p.id) + '">Adicionar imagem</button>' +
+    (p.foto ? '<button class="btn ghost small" style="color:var(--red)" data-action="remove-product-photo" data-id="' + esc(p.id) + '">Remover imagem</button>' : '<a class="btn ghost small" href="' + googleSearchUrl(p.nome) + '" target="_blank" rel="noopener">Buscar foto no Google</a>') +
+    '<button class="btn danger small full" data-action="delete-product" data-id="' + esc(p.id) + '">Excluir produto</button></div></div></article>'
+  ).join('') || '<div class="empty">Nenhum produto encontrado para essa busca. Confira a grafia ou tente outro termo.</div>';
   const lm = $('#load-more');
   lm.classList.toggle('hidden', items.length <= catalogShown);
   lm.textContent = items.length > catalogShown ? 'Carregar mais (' + (items.length - catalogShown) + ' restantes)' : 'Carregar mais';
@@ -1484,7 +1522,7 @@ function clearDraft(silent){
 }
 function renderDraft(){
   const box = $('#draft-items');
-  if(!draft.itens.length){ box.innerHTML = '<div class="empty">Nenhum produto na cotação ainda. Toque na foto de um produto no Catálogo ou cole a lista acima.</div>'; return; }
+  if(!draft.itens.length){ box.innerHTML = '<div class="empty">Sua cotação está vazia. Toque na foto de um produto no Catálogo ou cole a lista acima para começar.</div>'; return; }
   box.innerHTML = draft.itens.map(it =>
     '<div class="draft-item" data-draft-id="' + esc(it.id) + '">' +
     '<div style="cursor:zoom-in" data-action="open-lightbox" data-id="' + esc(it.id) + '">' + photoHtml(it) + '</div>' +
@@ -1600,7 +1638,7 @@ function deleteClient(id){
 }
 function renderClients(){
   const el = $('#clientes-list');
-  if(!db.clients.length){ el.innerHTML = '<div class="empty">Nenhum cliente cadastrado ainda.</div>'; return; }
+  if(!db.clients.length){ el.innerHTML = '<div class="empty">Você ainda não tem clientes cadastrados. Cadastre o primeiro acima — só o nome e o WhatsApp bastam.</div>'; return; }
   el.innerHTML = db.clients.map(c =>
     '<div class="list-row"><div><h3>' + esc(c.nome) + '</h3><div class="meta">' + (c.whatsapp ? 'WhatsApp: ' + esc(c.whatsapp) : 'Sem WhatsApp cadastrado') + '</div></div>' +
     '<div class="btn-row"><button class="btn secondary small" data-action="use-client" data-id="' + esc(c.id) + '">Usar na cotação</button><button class="btn danger small" data-action="delete-client" data-id="' + esc(c.id) + '">Excluir</button></div></div>'
@@ -1787,7 +1825,7 @@ function shareLinkWhatsApp(){
 /* ---- minhas cotações ---- */
 function renderCotacoes(){
   const el = $('#cotacoes-list');
-  if(!db.cotacoes.length){ el.innerHTML = '<div class="empty">Nenhuma cotação criada ainda. Monte uma no Painel e clique em “Gerar link do pedido”.</div>'; return; }
+  if(!db.cotacoes.length){ el.innerHTML = '<div class="empty">Você ainda não tem cotações. Monte a primeira no Painel e toque em “Gerar link do pedido”.</div>'; return; }
   el.innerHTML = db.cotacoes.map(c =>
     '<div class="list-row"><div><h3>' + esc(c.cliente) + '</h3><div class="meta">' + c.itens.length + ' produtos' + (c.validade ? ' · válida até ' + fmtDate(c.validade) : '') + (c.pagamentos && c.pagamentos.metodos && c.pagamentos.metodos.length ? ' · ' + c.pagamentos.metodos.map(PAGAMENTO_NOME).join(', ') : '') + ' · ' + new Date(c.criadoEm).toLocaleDateString('pt-BR') + '</div></div>' +
     '<div class="btn-row"><button class="btn small" data-action="copy-quote-link" data-id="' + esc(c.id) + '">Copiar link</button>' +
@@ -1875,6 +1913,7 @@ function openProductModal(id){
     compressImageFile(f, dataUrl => { pendingImage = dataUrl; $('#m-image-preview').innerHTML = '<img src="' + pendingImage + '" alt="prévia">'; });
   });
   if(!overlayOpen) pushOverlayState('modal');
+  const firstField = $('#m-product-name'); if(firstField) firstField.focus();
 }
 function saveProduct(id){
   const nome = $('#m-product-name').value.trim();
@@ -2120,6 +2159,7 @@ function loadCustomer(){
     applyCustomerTheme(data.tema || 'azul');
     $('#admin-view').classList.add('hidden');
     $('#customer-view').classList.remove('hidden');
+    const chOk = document.querySelector('.customer-head'); if(chOk) chOk.classList.remove('hidden');
     $('#cust-error').classList.add('hidden');
     $('#cust-summary').classList.remove('hidden');
     $('#cust-title').textContent = data.cliente ? 'Pedido — ' + data.cliente : 'Faça seu pedido';
@@ -2137,7 +2177,7 @@ function loadCustomer(){
     $('#login-view').classList.add('hidden');
     applyCustomerTheme('azul');
     $('#customer-view').classList.remove('hidden');
-    $('#admin-view').classList.add('hidden');
+    const chErr = document.querySelector('.customer-head'); if(chErr) chErr.classList.add('hidden');
     $('#cust-error').classList.remove('hidden');
     $('#cust-products').innerHTML = '';
     $('#cust-payments').classList.add('hidden');
@@ -2387,6 +2427,12 @@ function init(){
   updateBackButton();
 }
 document.addEventListener('keydown', e => { if(e.key === 'Escape'){ if(overlayOpen === 'modal') closeModal(); else closeLightbox(); } });
+/* Cartões com role="button" (foto do produto) respondem a Enter e Espaço. */
+document.addEventListener('keydown', e => {
+  if((e.key === 'Enter' || e.key === ' ') && e.target && e.target.matches && e.target.matches('[role="button"][data-action]')){
+    e.preventDefault(); e.target.click();
+  }
+});
 window.addEventListener('hashchange', () => {
   if(location.hash.startsWith('#cotacao=')){ loadCustomer(); }
   else {
