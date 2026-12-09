@@ -408,6 +408,13 @@ const validId = id => typeof id === 'string' && ID_RE.test(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = v => new Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'}).format(Number(v) || 0);
 const fmtDate = iso => { if(!iso) return ''; const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? iso : d.toLocaleDateString('pt-BR'); };
+/* Data de criação da cotação e validade sugerida: a cotação nasce com a data
+   de hoje e validade de 7 dias (prazo que o Diogo já usa nas cotações);
+   a validade é só uma sugestão preenchida — dá para mudar ou apagar. */
+const VALIDITY_DAYS = 7;
+const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const addDaysISO = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const defaultValidade = () => addDaysISO(todayISO(), VALIDITY_DAYS);
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 const digits = s => String(s || '').replace(/\D/g, '');
 let toastTimer = null, toastErrorUntil = 0;
@@ -785,8 +792,8 @@ function setDraftPrice(id, value){
 function clearDraft(){
   if(!draft.itens.length && !draft.cliente && !draft.validade) return;
   if(!confirm('Limpar a cotação atual?')) return;
-  draft = {cliente: '', clienteWhatsapp: '', validade: '', itens: []};
-  $('#draft-client').value = ''; $('#draft-validade').value = '';
+  draft = {cliente: '', clienteWhatsapp: '', validade: defaultValidade(), itens: []};
+  $('#draft-client').value = ''; $('#draft-validade').value = draft.validade;
   $('#link-box').classList.add('hidden');
   saveDraft(); renderDraft();
 }
@@ -943,7 +950,7 @@ function buildQuoteDataV2(){
   const catIds = {};
   CATALOGO.forEach(p => { catIds[String(p.id)] = true; });
   const data = {
-    v: 2, c: draft.cliente.trim(), val: draft.validade || '',
+    v: 2, c: draft.cliente.trim(), val: draft.validade || '', d: todayISO(),
     itens: draft.itens.map(it => {
       const cents = it.preco == null ? null : Math.round(Number(it.preco) * 100);
       if(catIds[String(it.id)]){
@@ -999,7 +1006,7 @@ function decodeQuote(raw){
       return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p)};
     }).filter(Boolean);
     if(!itens.length) throw new Error('invalid');
-    return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', vendedor: cleanText(data.s, 100) || sellerName(), whatsapp: digits(data.w || '') || sellerWhatsapp(), itens, tema: THEMES[data.t] ? data.t : 'azul'};
+    return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || sellerName(), whatsapp: digits(data.w || '') || sellerWhatsapp(), itens, tema: THEMES[data.t] ? data.t : 'azul'};
   }
   /* Link v1: valida os itens do mesmo jeito; id fora do formato vira 'novo-'. */
   const itens = data.itens.map((it, idx) => {
@@ -1008,7 +1015,7 @@ function decodeQuote(raw){
     return {id, nome: cleanText(it.nome, 300), embalagem: cleanText(it.embalagem, 200), foto: typeof it.foto === 'string' ? it.foto.slice(0, 2000) : '', preco: it.preco == null ? null : validLinkPrice(Math.round(Number(it.preco) * 100))};
   });
   if(!itens.length) throw new Error('invalid');
-  return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', vendedor: cleanText(data.vendedor, 100) || sellerName(), whatsapp: digits(data.whatsapp || '') || sellerWhatsapp(), itens, tema: 'azul'};
+  return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', criadaEm: '', vendedor: cleanText(data.vendedor, 100) || sellerName(), whatsapp: digits(data.whatsapp || '') || sellerWhatsapp(), itens, tema: 'azul'};
 }
 function quoteUrl(data){
   return location.href.split('#')[0] + '#cotacao=' + b64url(data);
@@ -1019,6 +1026,7 @@ function generateLink(){
   updateClientSuggestions();
   if(!draft.cliente){ toast('Informe o nome do cliente.'); $('#draft-client').focus(); return; }
   if(!draft.itens.length){ toast('Adicione pelo menos um produto à cotação.'); return; }
+  if(draft.validade && draft.validade < todayISO() && !confirm('A validade desta cotação já passou (' + fmtDate(draft.validade) + '). Gerar o link mesmo assim?')) return;
   const data = buildQuoteDataV2();
   const url = quoteUrl(data);
   const existing = db.cotacoes.find(c => c.cliente === data.c && c.validade === data.val && JSON.stringify(c.itens) === JSON.stringify(data.itens));
@@ -1344,7 +1352,10 @@ function loadCustomer(){
     $('#cust-error').classList.add('hidden');
     $('#cust-summary').classList.remove('hidden');
     $('#cust-title').textContent = data.cliente ? 'Pedido — ' + data.cliente : 'Faça seu pedido';
-    $('#cust-validade').textContent = data.validade ? 'Cotação válida até ' + fmtDate(data.validade) : '';
+    const criadaTxt = data.criadaEm ? 'Cotação de ' + fmtDate(data.criadaEm) : '';
+    const vencida = data.validade && data.validade < todayISO();
+    $('#cust-validade').textContent = criadaTxt + (data.validade ? (criadaTxt ? ' · ' : '') + (vencida ? 'vencida em ' : 'válida até ') + fmtDate(data.validade) : '');
+    $('#cust-validade').style.color = vencida ? 'var(--red)' : '';
     $('#cust-subtitle').textContent = (data.vendedor || sellerName()) + ' · WhatsApp ' + formatPhone(data.whatsapp || sellerWhatsapp());
     const cf = $('#cust-footer'); if(cf) cf.textContent = 'Cotação Festpan · ' + (data.vendedor || sellerName());
     renderCustomerItems();
@@ -1473,6 +1484,8 @@ document.addEventListener('input', e => {
 document.addEventListener('click', e => { if(e.target && e.target.id === 'lightbox-img') e.target.classList.toggle('zoomed'); });
 function init(){
   $('#draft-client').value = draft.cliente || '';
+  /* Primeira abertura (sem rascunho salvo): a validade já nasce com 7 dias. */
+  if(!localStorage.getItem(KEY + '.draft') && !draft.validade) draft.validade = defaultValidade();
   $('#draft-validade').value = draft.validade || '';
   $('#draft-client').addEventListener('input', () => { draft.cliente = $('#draft-client').value; updateClientSuggestions(); saveDraft(); });
   $('#draft-validade').addEventListener('change', () => { draft.validade = $('#draft-validade').value; saveDraft(); });
