@@ -253,6 +253,7 @@ img{max-width:100%}
       <div class="field"><label for="draft-client">Cliente</label><input id="draft-client" list="client-suggestions" placeholder="Nome do cliente" autocomplete="off"><datalist id="client-suggestions"></datalist></div>
       <div class="field"><label for="draft-validade">Validade da cotação</label><input id="draft-validade" type="date"></div>
     </div>
+    <p class="small" id="draft-date" style="margin:0 0 12px"></p>
     <div class="field"><label for="paste-field">Colar rápido — produto, quantidade e preço</label>
       <textarea id="paste-field" rows="4" placeholder="Exemplo:&#10;CHOCOLATE PO (50%) 1,01KG - R$ 52,47&#10;COCO FLOCOS 5KG NAC UMID ADOC COCOSUL - R$ 160,12"></textarea>
       <span class="small muted">Uma linha por produto. O peso no nome nunca vira preço. O preço vale só quando vem depois de “-” no fim da linha, numa coluna de preço, ou sozinho na linha seguinte. Sem preço claro, o campo fica em branco e aparece um aviso.</span></div>
@@ -778,6 +779,9 @@ function loadDb(){
 }
 let db = loadDb();
 let draft = {cliente: '', clienteWhatsapp: '', validade: '', itens: []};
+/* Aviso de validade atualizada ao reabrir (Rodada 18): só vive na tela,
+   não é guardado no rascunho. */
+let draftValidadeNote = '';
 try{ const saved = JSON.parse(localStorage.getItem(KEY + '.draft') || 'null'); if(saved && Array.isArray(saved.itens)) draft = saved; }catch(e){}
 draft.pagamentos = draft.pagamentos ? normPagamentos(draft.pagamentos) : sellerPagamentos();
 function persist(key, value){
@@ -1516,11 +1520,22 @@ function clearDraft(silent){
   if(!draft.itens.length && !draft.cliente && !draft.validade) return;
   if(!silent && !confirm('Limpar a cotação atual?')) return;
   draft = {cliente: '', clienteWhatsapp: '', validade: defaultValidade(), itens: [], pagamentos: sellerPagamentos()};
+  draftValidadeNote = '';
   $('#draft-client').value = ''; $('#draft-validade').value = draft.validade;
   $('#link-box').classList.add('hidden');
   saveDraft(); renderDraft(); renderDraftPayments();
 }
+/* Data da cotação (Rodada 18): é sempre a data de hoje, no fuso do
+   navegador — é a data que vai sair no link quando o Diogo gerar. O
+   Diogo vê a data certa na tela antes de gerar, mesmo reabrindo uma
+   cotação antiga. */
+function renderDraftDate(){
+  const el = $('#draft-date');
+  if(!el) return;
+  el.innerHTML = 'Data da cotação: <strong>' + fmtDate(todayISO()) + '</strong> (hoje) — é a data que vai sair no link.' + (draftValidadeNote ? ' ' + esc(draftValidadeNote) : '');
+}
 function renderDraft(){
+  renderDraftDate();
   const box = $('#draft-items');
   if(!draft.itens.length){ box.innerHTML = '<div class="empty">Sua cotação está vazia. Toque na foto de um produto no Catálogo ou cole a lista acima para começar.</div>'; return; }
   box.innerHTML = draft.itens.map(it =>
@@ -1782,10 +1797,17 @@ function generateLink(){
   if(draft.validade && draft.validade < todayISO() && !confirm('A validade desta cotação já passou (' + fmtDate(draft.validade) + '). Gerar o link mesmo assim?')) return;
   const data = buildQuoteDataV2();
   const existing = db.cotacoes.find(c => c.cliente === data.c && c.validade === data.val && JSON.stringify(c.itens) === JSON.stringify(data.itens) && JSON.stringify(c.pagamentos || null) === JSON.stringify(pg));
-  /* Cotação reaberta sem nenhuma mudança: mantém o mesmo link já enviado. */
-  const url = existing ? existing.url : quoteUrl(data);
-  if(existing){ existing.atualizadoEm = new Date().toISOString(); }
-  else db.cotacoes.unshift({id: uid(), cliente: data.c, validade: data.val, itens: data.itens, url, criadoEm: new Date().toISOString(), pagamentos: pg});
+  /* O link é sempre gerado com a data de hoje (d em buildQuoteDataV2): o
+     link antigo, com a data do dia em que foi gerado, não é reaproveitado.
+     A cotação salva não duplica — ela passa a guardar o link novo e a
+     data de hoje, para Minhas cotações mostrar a data certa. O link
+     antigo já enviado continua abrindo normalmente. */
+  const url = quoteUrl(data);
+  const hoje = new Date().toISOString();
+  if(existing){ existing.url = url; existing.criadoEm = hoje; existing.atualizadoEm = hoje; }
+  else db.cotacoes.unshift({id: uid(), cliente: data.c, validade: data.val, itens: data.itens, url, criadoEm: hoje, pagamentos: pg});
+  draftValidadeNote = '';
+  renderDraftDate();
   saveDb(); saveDraft(); renderCotacoes();
   $('#generated-link').textContent = url;
   $('#link-instruction').textContent = mensagemCliente();
@@ -1877,10 +1899,20 @@ function reopenQuote(id){
   const c = findQuote(id); if(!c) return;
   if((draft.itens.length || draft.cliente) && !confirm('A cotação atual será substituída pela cotação reaberta. Continuar?')) return;
   const cli = db.clients.find(x => norm(x.nome) === norm(c.cliente));
+  /* Validade vencida ao reabrir: volta para hoje + 7 dias e avisa na tela;
+     validade ainda no futuro é mantida como estava. */
+  let validadeReaberta = c.validade || '';
+  draftValidadeNote = '';
+  if(validadeReaberta && validadeReaberta < todayISO()){
+    validadeReaberta = defaultValidade();
+    draftValidadeNote = 'A validade anterior já tinha passado e foi atualizada para ' + fmtDate(validadeReaberta) + '.';
+  } else if(!validadeReaberta){
+    validadeReaberta = defaultValidade();
+  }
   draft = {
     cliente: c.cliente,
     clienteWhatsapp: cli && cli.whatsapp ? cli.whatsapp : '',
-    validade: c.validade || defaultValidade(),
+    validade: validadeReaberta,
     itens: decodeSavedItens(c.itens),
     pagamentos: c.pagamentos ? normPagamentos(c.pagamentos) : sellerPagamentos()
   };
@@ -2405,7 +2437,7 @@ function init(){
   if(!localStorage.getItem(KEY + '.draft') && !draft.validade) draft.validade = defaultValidade();
   $('#draft-validade').value = draft.validade || '';
   $('#draft-client').addEventListener('input', () => { draft.cliente = $('#draft-client').value; updateClientSuggestions(); saveDraft(); });
-  $('#draft-validade').addEventListener('change', () => { draft.validade = $('#draft-validade').value; saveDraft(); });
+  $('#draft-validade').addEventListener('change', () => { draft.validade = $('#draft-validade').value; draftValidadeNote = ''; renderDraftDate(); saveDraft(); });
   $('#catalog-search').addEventListener('input', e => { catalogQuery = e.target.value; catalogShown = BATCH; renderCatalog(); });
   $('#import-file').addEventListener('change', e => { importData(e.target.files && e.target.files[0]); e.target.value = ''; });
   updateStats(); updateClientSuggestions(); renderDraft(); renderDraftPayments(); renderClients(); renderCotacoes(); renderPedidos(); renderRelatorio();
