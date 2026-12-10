@@ -360,7 +360,10 @@ img{max-width:100%}
       <div class="field"><label for="promocao-editor-validade">Válida até</label><input id="promocao-editor-validade" type="date"></div>
     </div>
     <div class="toolbar" style="margin:12px 0"><input id="promocao-editor-search" class="search" type="search" placeholder="Buscar produto pelo nome..." aria-label="Buscar produto para a promoção" data-input="promocao-search"></div>
-    <p class="small muted" style="margin:0 0 8px">Marque os produtos em promoção e digite o preço promocional de cada um.</p>
+    <div class="field"><label for="promo-paste-field">Colar lista com preços (igual ao do painel)</label><textarea id="promo-paste-field" rows="4" placeholder="Ex.: CHOCOLATE PO (50%) 1,01KG - R$ 49,90"></textarea><span class="small muted">Um produto por linha, com o preço promocional. O preço vira o preço da promoção; a quantidade da lista não entra na promoção — quem escolhe a quantidade é o cliente.</span></div>
+    <div class="btn-row"><button class="btn secondary" data-action="apply-promo-paste">Adicionar lista à promoção</button></div>
+    <div id="promo-paste-warnings" class="small muted" style="margin-top:8px"></div>
+    <p class="small muted" style="margin:12px 0 8px">Ou marque os produtos em promoção um a um e digite o preço promocional de cada um.</p>
     <div id="promocao-editor-list"></div>
     <div style="text-align:center;margin-top:12px"><button class="btn secondary hidden" id="promocao-editor-more" data-action="promocao-load-more">Carregar mais</button></div>
     <div class="btn-row" style="margin-top:14px"><button class="btn" data-action="save-promocao">Salvar promoção</button><button class="btn secondary" data-action="cancel-promocao">Cancelar</button></div>
@@ -1319,6 +1322,11 @@ async function sbPush(){
 }
 function sbRebuildFromServer(rows){
   const next = defaultDb(isDiogo());
+  /* Listas (Rodada 33): sem linha de configurações no servidor, o pull
+     preserva as listas deste aparelho em vez de apagá-las — o mesmo
+     cuidado da coluna `listas` ausente, só que para a linha toda ausente. */
+  next.catalogos = validCatalogos(db.catalogos);
+  next.promocoes = validPromocoes(db.promocoes);
   next.clients = (rows.clientes || []).map(r => ({id: String(r.local_id), nome: r.nome || '', whatsapp: r.whatsapp || ''}));
   next.cotacoes = (rows.cotacoes || []).map(r => ({id: String(r.local_id), cliente: r.cliente || '', validade: r.validade || '', itens: Array.isArray(r.itens) ? r.itens : [], url: r.url || '', criadoEm: r.criado_em || r.created_at || new Date().toISOString(), pagamentos: r.pagamentos ? normPagamentos(r.pagamentos) : null}));
   const cfg = (rows.configuracoes || [])[0];
@@ -2198,6 +2206,39 @@ function applyPaste(){
   if(added) $('#paste-field').value = '';
   toast(added + ' produto(s) adicionado(s) à cotação.');
 }
+/* Colagem em massa na promoção (Rodada 33): o mesmo formato do painel —
+   produto e preço por linha, ou produto; quantidade; preço. O preço vira o
+   preço promocional; a quantidade da lista não entra na promoção (quem
+   escolhe a quantidade é o cliente). Colar de novo com outro preço atualiza
+   o preço promocional do produto. Produto fora do catálogo não entra. */
+function applyPromoPaste(){
+  const field = $('#promo-paste-field');
+  const text = field ? field.value : '';
+  if(!text.trim()){ toast('Cole a lista de produtos com os preços promocionais no campo.'); return; }
+  if(!editorPrecos) editorPrecos = {};
+  const {items, warnings} = parsePaste(text);
+  const out = $('#promo-paste-warnings');
+  if(!items.length){ if(out) out.textContent = 'Nenhum produto reconhecido na lista.' + (warnings.length ? ' ' + warnings.join(' ') : ''); return; }
+  let added = 0, updated = 0;
+  for(const it of items){
+    const id = String(it.id);
+    if(id.startsWith('novo-')) continue; /* aviso já veio do parsePaste */
+    if(editorSel.has(id)){
+      if(it.preco != null && editorPrecos[id] !== it.preco){ editorPrecos[id] = it.preco; updated++; }
+      else warnings.push('Já estava na promoção: ' + it.nome + '.');
+      continue;
+    }
+    editorSel.add(id);
+    if(it.preco != null) editorPrecos[id] = it.preco;
+    added++;
+  }
+  renderPromocaoEditor();
+  const parts = [];
+  if(added) parts.push(added + ' produto(s) adicionado(s)');
+  if(updated) parts.push(updated + ' preço(s) atualizado(s)');
+  if(out) out.textContent = (parts.length ? parts.join(', ') + '.' : 'Nada adicionado.') + (warnings.length ? ' ' + warnings.join(' ') : '');
+  if(added || updated){ field.value = ''; toast((added + updated) + ' produto(s) na promoção.'); }
+}
 /* ---- clientes ---- */
 function addClient(){
   const name = $('#client-name').value.trim();
@@ -2885,6 +2926,8 @@ function openPromocaoEditor(id){
   $('#promocao-editor-nome').value = lista.nome;
   $('#promocao-editor-validade').value = lista.validade || '';
   $('#promocao-editor-search').value = '';
+  const pf = $('#promo-paste-field'); if(pf) pf.value = '';
+  const pw = $('#promo-paste-warnings'); if(pw) pw.textContent = '';
   $('#promocao-editor').classList.remove('hidden');
   renderPromocaoEditor();
   document.getElementById('promocao-editor').scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -3639,6 +3682,7 @@ document.addEventListener('click', e => {
     case 'delete-promocao': deletePromocao(id); break;
     case 'copy-promocao-link': copyCatalogoLink(id, 'promocao'); break;
     case 'share-promocao-whatsapp': shareCatalogoWhatsApp(id, 'promocao'); break;
+    case 'apply-promo-paste': applyPromoPaste(); break;
     case 'save-promocao': savePromocaoEditor(); break;
     case 'cancel-promocao': closePromocaoEditor(); break;
     case 'promocao-load-more': editorShown += 60; renderPromocaoEditor(); break;
