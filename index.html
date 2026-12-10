@@ -3171,9 +3171,13 @@ function init(){
     /* Retorno do e-mail (confirmação de cadastro ou recuperação de senha)
        tem prioridade sobre a decisão login/painel: o hash traz a sessão. */
     if(handleAuthHash()){ /* o fluxo do hash assume a navegação */ }
-    else if(sbReady() && sbSession){ navigate('painel', {push: false}); sbSync(); }
-    else if(sbReady() && !sbLocalOnly()){ showLogin(); }
-    else { navigate('painel', {push: false}); }
+    /* Portão de login (Rodada 31): sem sessão e sem modo local, mostra o
+       login SEMPRE — não depende de sbReady(). Antes, com o banco não
+       configurado (versão antiga servida pelo GitHub Pages, sem a chave),
+       o visitante caía direto no painel com os dados do Diogo. */
+    else if(sbSession){ navigate('painel', {push: false}); sbSync(); }
+    else if(sbLocalOnly()){ navigate('painel', {push: false}); }
+    else { showLogin(); }
   }
   updateBackButton();
 }
@@ -3189,7 +3193,9 @@ window.addEventListener('hashchange', () => {
   if(location.hash.startsWith('#cotacao=')){ loadCustomer(); }
   else {
     $('#customer-view').classList.add('hidden');
-    if(sbReady() && !sbSession && !sbLocalOnly()){ showLogin(); return; }
+    /* Portão de login (Rodada 31): igual ao do init — sem sessão e sem
+       modo local, mostra o login, independente de sbReady(). */
+    if(!sbSession && !sbLocalOnly()){ showLogin(); return; }
     $('#admin-view').classList.remove('hidden');
     navStack = ['painel'];
     navigate('painel', {push: false});
