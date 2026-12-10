@@ -155,13 +155,10 @@ img{max-width:100%}
 .customer-head{text-align:center;padding:26px 0 16px}
 .customer-logo{height:56px;max-width:240px;object-fit:contain;margin:0 auto 12px;display:block}
 .customer-head h1{font-size:clamp(24px,5vw,34px);margin:0 0 5px;letter-spacing:-.01em}
-#cust-validade{display:inline-block;padding:7px 14px;border:1px solid var(--line);border-radius:99px;background:var(--card);font-size:13px;font-weight:600;color:var(--ink-soft);margin:6px 0 4px}
-#cust-validade:empty{display:none}
 .customer-products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .customer-item{display:flex;gap:12px;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:16px;min-width:0;box-shadow:var(--shadow)}
 .customer-item .product-image{width:104px;height:104px;flex:none;border-radius:12px;cursor:zoom-in}
 .customer-item .product-image img{border-radius:12px}
-.customer-thumb{width:100%;aspect-ratio:1200/630;object-fit:cover;object-position:center;border-radius:18px;display:block;margin-bottom:14px;box-shadow:var(--shadow)}
 .zoom-btn{margin-top:6px}
 .lightbox-backdrop{position:fixed;inset:0;background:rgba(5,20,32,.92);display:grid;place-items:center;padding:16px;z-index:90}
 .lightbox{width:min(680px,100%);max-height:92vh;overflow:auto;text-align:center;color:#fff}
@@ -254,7 +251,6 @@ img{max-width:100%}
     <button class="btn ghost small" data-action="clear-draft">Limpar cotação</button></div>
     <div class="form-grid">
       <div class="field"><label for="draft-client">Cliente</label><input id="draft-client" list="client-suggestions" placeholder="Nome do cliente" autocomplete="off"><datalist id="client-suggestions"></datalist></div>
-      <div class="field"><label for="draft-validade">Validade da cotação</label><input id="draft-validade" type="date"></div>
     </div>
     <p class="small" id="draft-date" style="margin:0 0 12px"></p>
     <div class="field"><label for="paste-field">Colar rápido — produto, quantidade e preço</label>
@@ -457,12 +453,10 @@ img{max-width:100%}
 <div id="customer-view" class="hidden">
   <div class="customer-wrap">
     <div class="customer-head">
-      <img class="customer-thumb" id="cust-thumb" src="thumbnail.jpg" alt="Pedido — Smart Insert">
       <img id="cust-logo" class="customer-logo hidden" alt="Logo">
       <div class="eyebrow">PEDIDO / COTAÇÃO</div>
       <h1 id="cust-title">Faça seu pedido</h1>
       <p id="cust-subtitle" class="muted">Diogo · WhatsApp (21) 96495-1774</p>
-      <p id="cust-validade" class="muted"></p>
       <p class="muted">É simples: digite a quantidade de cada produto que você quer e toque em Enviar pedido no WhatsApp.</p>
       <p class="small" style="margin:6px 0 0">Toque na foto de um produto para ampliar e ver melhor.</p>
     </div>
@@ -771,13 +765,10 @@ const validId = id => typeof id === 'string' && ID_RE.test(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = v => new Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'}).format(Number(v) || 0);
 const fmtDate = iso => { if(!iso) return ''; const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? iso : d.toLocaleDateString('pt-BR'); };
-/* Data de criação da cotação e validade sugerida: a cotação nasce com a data
-   de hoje e validade de 7 dias (prazo que o Diogo já usa nas cotações);
-   a validade é só uma sugestão preenchida — dá para mudar ou apagar. */
-const VALIDITY_DAYS = 7;
+/* Data de criação da cotação: a cotação nasce com a data de hoje e só vale
+   para o dia, por conta da volatilidade dos preços — sem validade. */
 const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const addDaysISO = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const defaultValidade = () => addDaysISO(todayISO(), VALIDITY_DAYS);
 /* Formas de pagamento por cotação (Rodada 12): o preço base digitado pelo
    Diogo vale para cartão e boleto; Pix e Dinheiro aplicam o desconto do Pix.
    Mínimos do dossiê: R$ 250 à vista (pix, dinheiro, entrega) e R$ 350 a
@@ -948,10 +939,7 @@ function loadDb(){
   }catch(e){ return defaultDb(); }
 }
 let db = loadDb();
-let draft = {cliente: '', clienteWhatsapp: '', validade: '', itens: []};
-/* Aviso de validade atualizada ao reabrir (Rodada 18): só vive na tela,
-   não é guardado no rascunho. */
-let draftValidadeNote = '';
+let draft = {cliente: '', clienteWhatsapp: '', itens: []};
 try{ const saved = JSON.parse(localStorage.getItem(KEY + '.draft') || 'null'); if(saved && Array.isArray(saved.itens)) draft = saved; }catch(e){}
 if(Array.isArray(draft.itens)){
   let draftChanged = false;
@@ -1745,11 +1733,10 @@ function setDraftValidade(id, value){
   saveDraft();
 }
 function clearDraft(silent){
-  if(!draft.itens.length && !draft.cliente && !draft.validade) return;
+  if(!draft.itens.length && !draft.cliente) return;
   if(!silent && !confirm('Limpar a cotação atual?')) return;
-  draft = {cliente: '', clienteWhatsapp: '', validade: defaultValidade(), itens: [], pagamentos: sellerPagamentos()};
-  draftValidadeNote = '';
-  $('#draft-client').value = ''; $('#draft-validade').value = draft.validade;
+  draft = {cliente: '', clienteWhatsapp: '', itens: [], pagamentos: sellerPagamentos()};
+  $('#draft-client').value = '';
   $('#link-box').classList.add('hidden');
   saveDraft(); renderDraft(); renderDraftPayments();
 }
@@ -1760,7 +1747,7 @@ function clearDraft(silent){
 function renderDraftDate(){
   const el = $('#draft-date');
   if(!el) return;
-  el.innerHTML = 'Data da cotação: <strong>' + fmtDate(todayISO()) + '</strong> (hoje) — é a data que vai sair no link.' + (draftValidadeNote ? ' ' + esc(draftValidadeNote) : '');
+  el.innerHTML = 'Data da cotação: <strong>' + fmtDate(todayISO()) + '</strong> (hoje) — é a data que vai sair no link.';
 }
 function renderDraft(){
   renderDraftDate();
@@ -1906,7 +1893,7 @@ function updateClientSuggestions(){
 /* ---- gerar link ---- */
 function buildQuoteData(){
   return {
-    v: 1, cliente: draft.cliente.trim(), validade: draft.validade || '',
+    v: 1, cliente: draft.cliente.trim(),
     vendedor: sellerName(), whatsapp: sellerWhatsapp(),
     itens: draft.itens.map(it => ({id: String(it.id), nome: it.nome, embalagem: it.embalagem || '', foto: it.foto || '', preco: it.preco == null ? null : Number(it.preco)}))
   };
@@ -1919,7 +1906,7 @@ function buildQuoteDataV2(){
   const catIds = {};
   CATALOGO.forEach(p => { catIds[String(p.id)] = true; });
   const data = {
-    v: 2, c: draft.cliente.trim(), val: draft.validade || '', d: todayISO(),
+    v: 2, c: draft.cliente.trim(), d: todayISO(),
     itens: draft.itens.map(it => {
       const cents = it.preco == null ? null : Math.round(Number(it.preco) * 100);
       /* Unidades por caixa e validade do lote: só viajam no link quando
@@ -2221,16 +2208,14 @@ async function quoteUrlComPrevia(data){
 }
 async function generateLink(){
   draft.cliente = $('#draft-client').value.trim();
-  draft.validade = $('#draft-validade').value || '';
   updateClientSuggestions();
   if(!draft.cliente){ toast('Informe o nome do cliente.'); $('#draft-client').focus(); return; }
   if(!draft.itens.length){ toast('Adicione pelo menos um produto à cotação.'); return; }
   const pg = draftPagamentos();
   if(!pg.metodos.length){ toast('Escolha ao menos uma forma de pagamento.'); return; }
   if(pg.metodos.includes('boleto') && pg.boletoDias > BOLETO_DIAS_MAX && !confirm('Boleto acima de 7 dias deve ser consultado. Gerar o link mesmo assim?')) return;
-  if(draft.validade && draft.validade < todayISO() && !confirm('A validade desta cotação já passou (' + fmtDate(draft.validade) + '). Gerar o link mesmo assim?')) return;
   const data = buildQuoteDataV2();
-  const existing = db.cotacoes.find(c => c.cliente === data.c && c.validade === data.val && JSON.stringify(c.itens) === JSON.stringify(data.itens) && JSON.stringify(c.pagamentos || null) === JSON.stringify(pg));
+  const existing = db.cotacoes.find(c => c.cliente === data.c && JSON.stringify(c.itens) === JSON.stringify(data.itens) && JSON.stringify(c.pagamentos || null) === JSON.stringify(pg));
   /* O link é sempre gerado com a data de hoje (d em buildQuoteDataV2): o
      link antigo, com a data do dia em que foi gerado, não é reaproveitado.
      A cotação salva não duplica — ela passa a guardar o link novo e a
@@ -2239,8 +2224,7 @@ async function generateLink(){
   const url = await quoteUrlComPrevia(data);
   const hoje = new Date().toISOString();
   if(existing){ existing.url = url; existing.criadoEm = hoje; existing.atualizadoEm = hoje; }
-  else db.cotacoes.unshift({id: uid(), cliente: data.c, validade: data.val, itens: data.itens, url, criadoEm: hoje, pagamentos: pg});
-  draftValidadeNote = '';
+  else db.cotacoes.unshift({id: uid(), cliente: data.c, itens: data.itens, url, criadoEm: hoje, pagamentos: pg});
   renderDraftDate();
   saveDb(); saveDraft(); renderCotacoes();
   $('#generated-link').textContent = url;
@@ -2283,7 +2267,7 @@ function renderCotacoes(){
   const el = $('#cotacoes-list');
   if(!db.cotacoes.length){ el.innerHTML = '<div class="empty">Você ainda não tem cotações. Monte a primeira no Painel e toque em “Gerar link do pedido”.</div>'; return; }
   el.innerHTML = db.cotacoes.map(c =>
-    '<div class="list-row"><div><h3>' + esc(c.cliente) + '</h3><div class="meta">' + c.itens.length + ' produtos' + (c.validade ? ' · válida até ' + fmtDate(c.validade) : '') + (c.pagamentos && c.pagamentos.metodos && c.pagamentos.metodos.length ? ' · ' + c.pagamentos.metodos.map(PAGAMENTO_NOME).join(', ') : '') + ' · ' + new Date(c.criadoEm).toLocaleDateString('pt-BR') + '</div></div>' +
+    '<div class="list-row"><div><h3>' + esc(c.cliente) + '</h3><div class="meta">' + c.itens.length + ' produtos' + (c.pagamentos && c.pagamentos.metodos && c.pagamentos.metodos.length ? ' · ' + c.pagamentos.metodos.map(PAGAMENTO_NOME).join(', ') : '') + ' · ' + new Date(c.criadoEm).toLocaleDateString('pt-BR') + '</div></div>' +
     '<div class="btn-row"><button class="btn small" data-action="copy-quote-link" data-id="' + esc(c.id) + '">Copiar link</button>' +
     '<button class="btn success small" data-action="share-quote-whatsapp" data-id="' + esc(c.id) + '">Enviar no WhatsApp</button>' +
     '<button class="btn secondary small" data-action="open-quote" data-id="' + esc(c.id) + '">Prévia do cliente</button>' +
@@ -2335,25 +2319,13 @@ function reopenQuote(id){
   const c = findQuote(id); if(!c) return;
   if((draft.itens.length || draft.cliente) && !confirm('A cotação atual será substituída pela cotação reaberta. Continuar?')) return;
   const cli = db.clients.find(x => norm(x.nome) === norm(c.cliente));
-  /* Validade vencida ao reabrir: volta para hoje + 7 dias e avisa na tela;
-     validade ainda no futuro é mantida como estava. */
-  let validadeReaberta = c.validade || '';
-  draftValidadeNote = '';
-  if(validadeReaberta && validadeReaberta < todayISO()){
-    validadeReaberta = defaultValidade();
-    draftValidadeNote = 'A validade anterior já tinha passado e foi atualizada para ' + fmtDate(validadeReaberta) + '.';
-  } else if(!validadeReaberta){
-    validadeReaberta = defaultValidade();
-  }
   draft = {
     cliente: c.cliente,
     clienteWhatsapp: cli && cli.whatsapp ? cli.whatsapp : '',
-    validade: validadeReaberta,
     itens: decodeSavedItens(c.itens),
     pagamentos: c.pagamentos ? normPagamentos(c.pagamentos) : sellerPagamentos()
   };
   $('#draft-client').value = draft.cliente;
-  $('#draft-validade').value = draft.validade;
   $('#generated-link').textContent = '';
   $('#link-box').classList.add('hidden');
   saveDraft(); renderDraft(); renderDraftPayments();
@@ -2625,7 +2597,6 @@ let customerData = null, quantities = {};
 function buildOrderMessage(data, qtys){
   const lines = ['Pedido — ' + cleanText(data.vendedor || sellerName(), 100)];
   if(data.cliente) lines.push('Cotação para ' + cleanText(data.cliente));
-  if(data.validade) lines.push('Validade: ' + fmtDate(data.validade));
   if(data.pagamento) lines.push('Pagamento: ' + PAGAMENTO_NOME(data.pagamento));
   if(data.pagamento === 'boleto') lines.push('Vencimento do boleto: ' + fmtDate(addDaysISO(data.criadaEm || todayISO(), (data.pagamentos && data.pagamentos.boletoDias) || 7)));
   lines.push('');
@@ -2659,10 +2630,6 @@ function loadCustomer(){
     $('#cust-error').classList.add('hidden');
     $('#cust-summary').classList.remove('hidden');
     $('#cust-title').textContent = data.cliente ? 'Pedido — ' + data.cliente : 'Faça seu pedido';
-    const criadaTxt = data.criadaEm ? 'Cotação de ' + fmtDate(data.criadaEm) : '';
-    const vencida = data.validade && data.validade < todayISO();
-    $('#cust-validade').textContent = criadaTxt + (data.validade ? (criadaTxt ? ' · ' : '') + (vencida ? 'vencida em ' : 'válida até ') + fmtDate(data.validade) : '');
-    $('#cust-validade').style.color = vencida ? 'var(--red)' : '';
     $('#cust-subtitle').textContent = (data.vendedor || sellerName()) + ' · WhatsApp ' + formatPhone(data.whatsapp || sellerWhatsapp());
     const cf = $('#cust-footer'); if(cf) cf.textContent = 'Cotação · ' + (data.vendedor || sellerName());
     const cl = $('#cust-logo');
@@ -2671,7 +2638,6 @@ function loadCustomer(){
       if(lg){ cl.src = lg; cl.classList.remove('hidden'); }
       else { cl.removeAttribute('src'); cl.classList.add('hidden'); }
     }
-    const ct = $('#cust-thumb'); if(ct) ct.alt = 'Pedido — Smart Insert, ' + (data.vendedor || sellerName());
     renderCustomerItems();
     renderCustomerPayments();
     return true;
@@ -2920,11 +2886,7 @@ document.addEventListener('input', e => {
 document.addEventListener('click', e => { if(e.target && e.target.id === 'lightbox-img') e.target.classList.toggle('zoomed'); });
 function init(){
   $('#draft-client').value = draft.cliente || '';
-  /* Primeira abertura (sem rascunho salvo): a validade já nasce com 7 dias. */
-  if(!localStorage.getItem(KEY + '.draft') && !draft.validade) draft.validade = defaultValidade();
-  $('#draft-validade').value = draft.validade || '';
   $('#draft-client').addEventListener('input', () => { draft.cliente = $('#draft-client').value; updateClientSuggestions(); saveDraft(); });
-  $('#draft-validade').addEventListener('change', () => { draft.validade = $('#draft-validade').value; draftValidadeNote = ''; renderDraftDate(); saveDraft(); });
   $('#catalog-search').addEventListener('input', e => { catalogQuery = e.target.value; catalogShown = BATCH; renderCatalog(); });
   $('#import-file').addEventListener('change', e => { importData(e.target.files && e.target.files[0]); e.target.value = ''; });
   updateStats(); updateClientSuggestions(); renderDraft(); renderDraftPayments(); renderClients(); renderCotacoes(); renderPedidos(); renderRelatorio();
