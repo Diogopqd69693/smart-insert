@@ -523,14 +523,14 @@ const DIOGO_WHATSAPP = '5521964951774';
 /* Nome e WhatsApp do vendedor: para outro usuário logado, sem nome ou
    WhatsApp salvos, o retorno é vazio — nunca o nome e o número do Diogo.
    Sem sessão (página do cliente, uso local), o padrão continua o Diogo. */
-function sellerName(){ return (db.settings && db.settings.businessName) || (sbHasUser() && !isDiogo() ? '' : 'Festpan — Diogo'); }
+function sellerName(){ return (db.settings && db.settings.businessName) || (isDiogo() ? 'Festpan — Diogo' : ''); }
 function sellerWhatsapp(){
   let w = digits((db.settings && db.settings.whatsapp) || '');
   /* wa.me exige o número internacional: DDD + número digitado sem o 55
      ganha o código do Brasil. */
   if((w.length === 10 || w.length === 11)) w = '55' + w;
   if(w) return w;
-  return (sbHasUser() && !isDiogo()) ? '' : DIOGO_WHATSAPP;
+  return isDiogo() ? DIOGO_WHATSAPP : '';
 }
 function formatPhone(w){
   const d = digits(w);
@@ -926,7 +926,7 @@ function unb64url(str){
    o Diogo com o catálogo Festpan; com false, o vendedor novo começa com
    o catálogo vazio e sem nome/WhatsApp — ele monta o seu catálogo. */
 function defaultDb(isDiogoUser){
-  if(isDiogoUser === undefined) isDiogoUser = true;
+  if(isDiogoUser === undefined) isDiogoUser = false; /* banco novo nasce vazio: só o Diogo carrega o catálogo Festpan */
   return {
     products: isDiogoUser ? CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})) : [],
     clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
@@ -938,13 +938,13 @@ function loadDb(){
     if(!raw) return defaultDb();
     const db = JSON.parse(raw);
     if(!Array.isArray(db.products)) db.products = [];
-    /* De quem é este banco local: o nome da empresa salvo decide. Sem nome
-       ou com o nome do Diogo, é o catálogo Festpan; com outro nome, os
-       produtos são só os do vendedor (ids próprios, que começam com 'x')
-       e o catálogo Festpan não entra nem volta sozinho. loadDb roda antes
-       do carregamento da sessão, por isso usa o nome salvo, não sbSession. */
+    /* De quem é este banco local: só o nome da empresa salvo decide. Só
+       com o nome do Diogo é o catálogo Festpan; com outro nome — ou sem
+       nome — os produtos são só os do vendedor e o catálogo Festpan não
+       entra nem volta sozinho. loadDb roda antes do carregamento da
+       sessão, por isso usa o nome salvo, não sbSession. */
     const savedBusiness = (db.settings && db.settings.businessName) || '';
-    const isDiogoDb = !savedBusiness || savedBusiness === 'Festpan — Diogo';
+    const isDiogoDb = savedBusiness === 'Festpan — Diogo';
     if(!isDiogoDb){
       const catIds = {};
       CATALOGO.forEach(cp => { catIds[String(cp.id)] = true; });
@@ -2206,10 +2206,11 @@ function buildQuoteDataV2(){
   };
   const tema = temaAtual();
   if(tema !== 'azul') data.t = tema;
-  /* O WhatsApp e o nome do vendedor viajam no link quando diferem do padrão,
-     para a página do cliente (aberta em outro aparelho) usar os dados certos. */
-  if(sellerWhatsapp() !== DIOGO_WHATSAPP) data.w = sellerWhatsapp();
-  if(sellerName() !== 'Festpan — Diogo') data.s = sellerName();
+  /* O WhatsApp e o nome do vendedor viajam sempre no link, para a página do
+     cliente (aberta em outro aparelho) usar os dados certos sem depender
+     dos padrões do aparelho de quem abre. */
+  data.w = sellerWhatsapp();
+  data.s = sellerName();
   /* O logo viaja no link quando definido: URL viaja como URL; upload viaja
      como data URL comprimida, só se ficar pequena (limite de 10 KB) — se
      passar, a página do cliente mostra só o nome da empresa, sem quebrar. */
@@ -2346,7 +2347,8 @@ function decodeQuote(raw){
       return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p), unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v)};
     }).filter(Boolean);
     if(!itens.length) throw new Error('invalid');
-    return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || sellerName(), whatsapp: digits(data.w || '') || sellerWhatsapp(), itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg), logo: validLogo(data.l) || sellerLogo(), pedido: decodePedido(data)};
+    /* Links antigos não trazem vendedor: todos são do Diogo. Links novos sempre trazem (generateLink exige os dados). */
+  return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg), logo: validLogo(data.l) || sellerLogo(), pedido: decodePedido(data)};
   }
   /* Link v1: valida os itens do mesmo jeito; id fora do formato vira 'novo-'. */
   const itens = data.itens.map((it, idx) => {
@@ -2355,7 +2357,7 @@ function decodeQuote(raw){
     return {id, nome: cleanText(it.nome, 300), embalagem: cleanText(it.embalagem, 200), foto: typeof it.foto === 'string' ? it.foto.slice(0, 2000) : '', preco: it.preco == null ? null : validLinkPrice(Math.round(Number(it.preco) * 100))};
   });
   if(!itens.length) throw new Error('invalid');
-  return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', criadaEm: '', vendedor: cleanText(data.vendedor, 100) || sellerName(), whatsapp: digits(data.whatsapp || '') || sellerWhatsapp(), itens, tema: 'azul', pagamentos: null, pedido: null};
+  return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', criadaEm: '', vendedor: cleanText(data.vendedor, 100) || 'Festpan — Diogo', whatsapp: digits(data.whatsapp || '') || DIOGO_WHATSAPP, itens, tema: 'azul', pagamentos: null, pedido: null};
 }
 /* Prévia do link por vendedor via Cloudflare Worker (Rodada 26): com o
    interruptor ligado e o vendedor logado, o aplicativo baixa o index.html
@@ -2472,6 +2474,7 @@ async function generateLink(){
   if(!draft.itens.length){ toast('Adicione pelo menos um produto à cotação.'); return; }
   const pg = draftPagamentos();
   if(!pg.metodos.length){ toast('Escolha ao menos uma forma de pagamento.'); return; }
+  if(!sellerName() || !sellerWhatsapp()){ toast('Complete o nome da empresa e o WhatsApp em Personalizar → Meus dados antes de gerar o link.'); return; }
   if(pg.metodos.includes('boleto') && pg.boletoDias > BOLETO_DIAS_MAX && !confirm('Boleto acima de 7 dias deve ser consultado. Gerar o link mesmo assim?')) return;
   const data = buildQuoteDataV2();
   const existing = db.cotacoes.find(c => c.cliente === data.c && JSON.stringify(c.itens) === JSON.stringify(data.itens) && JSON.stringify(c.pagamentos || null) === JSON.stringify(pg));
