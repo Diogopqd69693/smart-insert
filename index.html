@@ -468,6 +468,28 @@ img{max-width:100%}
     <p class="small" style="margin:14px 0 4px"><strong>Prévia de como será enviada:</strong></p>
     <div class="link-box" style="margin-top:0"><p class="small" id="custom-preview" style="margin:0;white-space:pre-line"></p></div>
   </div>
+  <div class="panel"><h2>Mensagem do catálogo</h2>
+    <p class="muted small" style="margin:6px 0 12px">Essa mensagem vai junto com o link do catálogo (lista Geral, Padaria, Laticínios...). Escreva como quiser — em lista, com emoji. O nome da lista entra onde você escrever {nome}.</p>
+    <div class="field"><label for="custom-message-catalogo">Mensagem do catálogo</label>
+    <textarea id="custom-message-catalogo" rows="6" data-input="custom-preview-catalogo"></textarea></div>
+    <div class="btn-row">
+      <button class="btn" data-action="save-custom-message-catalogo">Salvar mensagem</button>
+      <button class="btn secondary" data-action="restore-default-message-catalogo">Restaurar padrão</button>
+    </div>
+    <p class="small" style="margin:14px 0 4px"><strong>Prévia de como será enviada:</strong></p>
+    <div class="link-box" style="margin-top:0"><p class="small" id="custom-preview-catalogo" style="margin:0;white-space:pre-line"></p></div>
+  </div>
+  <div class="panel"><h2>Mensagem da promoção</h2>
+    <p class="muted small" style="margin:6px 0 12px">Essa mensagem vai junto com o link da promoção. Escreva como quiser — em lista, com emoji. O nome da promoção entra onde você escrever {nome} e a validade onde escrever {validade}.</p>
+    <div class="field"><label for="custom-message-promocao">Mensagem da promoção</label>
+    <textarea id="custom-message-promocao" rows="6" data-input="custom-preview-promocao"></textarea></div>
+    <div class="btn-row">
+      <button class="btn" data-action="save-custom-message-promocao">Salvar mensagem</button>
+      <button class="btn secondary" data-action="restore-default-message-promocao">Restaurar padrão</button>
+    </div>
+    <p class="small" style="margin:14px 0 4px"><strong>Prévia de como será enviada:</strong></p>
+    <div class="link-box" style="margin-top:0"><p class="small" id="custom-preview-promocao" style="margin:0;white-space:pre-line"></p></div>
+  </div>
   <div class="panel"><h2>Meus dados</h2>
     <p class="muted small" style="margin:6px 0 12px">Nome, WhatsApp e logo que aparecem na página do cliente. Os pedidos chegam no WhatsApp de recebimento. O padrão é o Diogo.</p>
     <div class="form-grid">
@@ -840,6 +862,16 @@ function defaultInstrucao(){
   return INSTRUCAO;
 }
 function mensagemCliente(){ return (db.settings && db.settings.mensagem) || defaultInstrucao(); }
+/* Mensagens do catálogo e da promoção (Rodada 36): editáveis em
+   Personalizar, como a da cotação. {nome} vira o nome da lista e
+   {validade} a validade da promoção, na hora de enviar. */
+const INSTRUCAO_CATALOGO = 'Olá! Segue o catálogo {nome}. Para pedir é simples: 1) Clique no link abaixo; 2) Digite a quantidade de cada produto que você quer (ou marque "quero saber o preço"); 3) Toque em Enviar pedido no WhatsApp. Qualquer dúvida, me chama aqui.';
+const INSTRUCAO_PROMOCAO = 'Olá! Segue a promoção {nome}, válida até {validade}. Para pedir é simples: 1) Clique no link abaixo; 2) Digite a quantidade de cada produto que você quer; 3) Confira o total e toque em Enviar pedido no WhatsApp. Qualquer dúvida, me chama aqui.';
+function mensagemCatalogo(){ return (db.settings && db.settings.mensagemCatalogo) || INSTRUCAO_CATALOGO; }
+function mensagemPromocao(){ return (db.settings && db.settings.mensagemPromocao) || INSTRUCAO_PROMOCAO; }
+function fillInstrucao(tpl, lista){
+  return String(tpl || '').split('{nome}').join(lista.nome || '').split('{validade}').join(lista.validade ? fmtDate(lista.validade) : '');
+}
 function temaAtual(){ return (db.settings && THEMES[db.settings.tema]) ? db.settings.tema : 'azul'; }
 const THUMB_URL = 'https://diogopqd69693.github.io/smart-insert/thumbnail.jpg';
 const KEY = 'smartInsert.v2';
@@ -1002,7 +1034,7 @@ function defaultDb(isDiogoUser){
   if(isDiogoUser === undefined) isDiogoUser = false; /* banco novo nasce vazio: só o Diogo carrega o catálogo Festpan */
   return {
     products: isDiogoUser ? CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})) : [],
-    clients: [], cotacoes: [], catalogos: [], promocoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
+    clients: [], cotacoes: [], catalogos: [], promocoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', mensagemCatalogo: '', mensagemPromocao: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
   };
 }
 /* Listas de catálogo e promoções (Rodada 32): a lista guarda só a
@@ -1057,6 +1089,8 @@ function loadDb(){
     db.products.forEach(pr => { delete pr.validadeProduto; });
     db.settings = db.settings || {};
     if(typeof db.settings.mensagem !== 'string') db.settings.mensagem = '';
+    if(typeof db.settings.mensagemCatalogo !== 'string') db.settings.mensagemCatalogo = '';
+    if(typeof db.settings.mensagemPromocao !== 'string') db.settings.mensagemPromocao = '';
     if(!THEMES[db.settings.tema]) db.settings.tema = 'azul';
     db.settings.pagamentos = normPagamentos(db.settings.pagamentos);
     db.settings.supabase = normSupabaseSettings(db.settings.supabase);
@@ -1240,7 +1274,7 @@ function sbClientRows(){ return db.clients.map(c => ({owner_id: sbUserId(), loca
 function sbQuoteRows(){ return db.cotacoes.map(c => ({owner_id: sbUserId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
 function sbSettingsRow(){
   const st = db.settings || {};
-  const row = {owner_id: sbUserId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}};
+  const row = {owner_id: sbUserId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', mensagem_catalogo: st.mensagemCatalogo || '', mensagem_promocao: st.mensagemPromocao || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}};
   /* O logo sincroniza quando cabe: URL sempre; upload comprimido só até
      50 KB — maior que isso, fica só neste aparelho e o resto do sync não
      trava (o fallback abaixo tenta sem o logo se a coluna não existir). */
@@ -1288,11 +1322,12 @@ async function sbPush(){
      sincronização. */
   let cfgOk = false;
   /* Listas (Rodada 32): a coluna `listas` só existe depois de rodar
-     supabase-migracao-listas.sql. As combinações são geradas (16 no total)
-     para tentar sem cada campo novo, como já era feito com os outros. */
-  const cfgFields = ['logo', 'previa_marca', 'worker_previa_url', 'listas'];
+     supabase-migracao-listas.sql. As mensagens (Rodada 36) seguem o mesmo
+     padrão. As combinações são geradas (64 no total) para tentar sem cada
+     campo novo, como já era feito com os outros. */
+  const cfgFields = ['logo', 'previa_marca', 'worker_previa_url', 'listas', 'mensagem_catalogo', 'mensagem_promocao'];
   const cfgDrops = [];
-  for(let mask = 0; mask < 16; mask++){ const drop = []; cfgFields.forEach((f, i) => { if(mask & (1 << i)) drop.push(f); }); cfgDrops.push(drop); }
+  for(let mask = 0; mask < 64; mask++){ const drop = []; cfgFields.forEach((f, i) => { if(mask & (1 << i)) drop.push(f); }); cfgDrops.push(drop); }
   for(const drop of cfgDrops){
     try{ const r = sbSettingsRow(); drop.forEach(k => delete r[k]); await sbUpsert('configuracoes', [r], 'owner_id'); cfgOk = true; break; }
     catch(e){ /* tenta a próxima variante, sem o campo novo */ }
@@ -1354,6 +1389,8 @@ function sbRebuildFromServer(rows){
     next.settings.businessName = cfg.business_name || next.settings.businessName;
     next.settings.whatsapp = cfg.whatsapp || next.settings.whatsapp;
     next.settings.mensagem = cfg.mensagem || '';
+    next.settings.mensagemCatalogo = cfg.mensagem_catalogo || '';
+    next.settings.mensagemPromocao = cfg.mensagem_promocao || '';
     next.settings.tema = THEMES[cfg.tema] ? cfg.tema : 'azul';
     next.settings.pagamentos = normPagamentos(cfg.pagamentos);
     if(typeof cfg.logo === 'string') next.settings.logo = validLogo(cfg.logo);
@@ -2885,8 +2922,7 @@ function catalogoLink(lista, tipo){
   return url;
 }
 function catalogoInstrucao(lista, tipo){
-  if(tipo === 'promocao') return 'Olá! Segue a promoção ' + lista.nome + (lista.validade ? ', válida até ' + fmtDate(lista.validade) + '.' : '.') + ' Para pedir é simples: 1) Clique no link abaixo; 2) Digite a quantidade de cada produto que você quer; 3) Confira o total e toque em Enviar pedido no WhatsApp. Qualquer dúvida, me chama aqui.';
-  return 'Olá! Segue o catálogo ' + lista.nome + '. Para pedir é simples: 1) Clique no link abaixo; 2) Digite a quantidade de cada produto que você quer (ou marque "quero saber o preço"); 3) Toque em Enviar pedido no WhatsApp. Qualquer dúvida, me chama aqui.';
+  return fillInstrucao(tipo === 'promocao' ? mensagemPromocao() : mensagemCatalogo(), lista);
 }
 function findListaForLink(id, tipo){
   if(tipo === 'promocao') return findPromocao(id);
@@ -3284,6 +3320,8 @@ function validateBackup(incoming){
       businessName: typeof st.businessName === 'string' && st.businessName.trim() ? st.businessName.slice(0, 100) : 'Festpan — Diogo',
       whatsapp: typeof st.whatsapp === 'string' && digits(st.whatsapp) ? digits(st.whatsapp).slice(0, 20) : DIOGO_WHATSAPP,
       mensagem: typeof st.mensagem === 'string' ? st.mensagem.slice(0, 2000) : '',
+      mensagemCatalogo: typeof st.mensagemCatalogo === 'string' ? st.mensagemCatalogo.slice(0, 2000) : '',
+      mensagemPromocao: typeof st.mensagemPromocao === 'string' ? st.mensagemPromocao.slice(0, 2000) : '',
       logo: typeof st.logo === 'string' && st.logo.length <= 200000 ? st.logo : '',
       previaMarca: st.previaMarca === true,
       tema: THEMES[st.tema] ? st.tema : 'azul',
@@ -3323,6 +3361,8 @@ function updateCustomPreview(){
 function renderPersonalizar(){
   const ta = $('#custom-message'); if(!ta) return;
   ta.value = mensagemCliente();
+  const tc = $('#custom-message-catalogo'); if(tc) tc.value = mensagemCatalogo();
+  const tp = $('#custom-message-promocao'); if(tp) tp.value = mensagemPromocao();
   const sn = $('#seller-name'); if(sn) sn.value = sellerName();
   const sw = $('#seller-whatsapp'); if(sw) sw.value = formatPhone(sellerWhatsapp());
   const lu = $('#seller-logo-url'); if(lu) lu.value = /^https?:\/\//i.test(sellerLogo()) ? sellerLogo() : '';
@@ -3370,6 +3410,42 @@ function restoreDefaultMessage(){
   db.settings.mensagem = '';
   saveDb(); renderPersonalizar();
   toast('Mensagem padrão restaurada.');
+}
+function updateCustomPreviewCatalogo(){
+  const pv = $('#custom-preview-catalogo'); if(!pv) return;
+  const v = $('#custom-message-catalogo').value.trim();
+  pv.textContent = fillInstrucao(v || INSTRUCAO_CATALOGO, {nome: 'Padaria'}) + '\n\n[link do catálogo]';
+}
+function updateCustomPreviewPromocao(){
+  const pv = $('#custom-preview-promocao'); if(!pv) return;
+  const v = $('#custom-message-promocao').value.trim();
+  pv.textContent = fillInstrucao(v || INSTRUCAO_PROMOCAO, {nome: 'Promoção da semana', validade: '2026-12-20'}) + '\n\n[link da promoção]';
+}
+function saveCustomMessageCatalogo(){
+  const v = $('#custom-message-catalogo').value.trim();
+  db.settings = db.settings || {};
+  db.settings.mensagemCatalogo = (v && v !== INSTRUCAO_CATALOGO) ? v : '';
+  saveDb(); renderPersonalizar();
+  toast('Mensagem do catálogo salva. Os próximos links de catálogo vão com essa mensagem.');
+}
+function restoreDefaultMessageCatalogo(){
+  db.settings = db.settings || {};
+  db.settings.mensagemCatalogo = '';
+  saveDb(); renderPersonalizar();
+  toast('Mensagem padrão do catálogo restaurada.');
+}
+function saveCustomMessagePromocao(){
+  const v = $('#custom-message-promocao').value.trim();
+  db.settings = db.settings || {};
+  db.settings.mensagemPromocao = (v && v !== INSTRUCAO_PROMOCAO) ? v : '';
+  saveDb(); renderPersonalizar();
+  toast('Mensagem da promoção salva. Os próximos links de promoção vão com essa mensagem.');
+}
+function restoreDefaultMessagePromocao(){
+  db.settings = db.settings || {};
+  db.settings.mensagemPromocao = '';
+  saveDb(); renderPersonalizar();
+  toast('Mensagem padrão da promoção restaurada.');
 }
 /* ---- visão do cliente ---- */
 let customerData = null, quantities = {}, priceRequests = {}, customerShown = 60;
@@ -3736,6 +3812,10 @@ document.addEventListener('click', e => {
     case 'trigger-import': document.getElementById('import-file').click(); break;
     case 'save-custom-message': saveCustomMessage(); break;
     case 'restore-default-message': restoreDefaultMessage(); break;
+    case 'save-custom-message-catalogo': saveCustomMessageCatalogo(); break;
+    case 'restore-default-message-catalogo': restoreDefaultMessageCatalogo(); break;
+    case 'save-custom-message-promocao': saveCustomMessagePromocao(); break;
+    case 'restore-default-message-promocao': restoreDefaultMessagePromocao(); break;
     case 'save-seller': saveSeller(); break;
     case 'use-logo-url': useLogoUrl(); break;
     case 'pick-logo-file': pickLogoFile(); break;
@@ -3830,6 +3910,8 @@ document.addEventListener('input', e => {
   else if(el.dataset.input === 'logo-url') previewLogoUrl(el);
   else if(el.dataset.input === 'modal-image') previewModalImage();
   else if(el.dataset.input === 'custom-preview') updateCustomPreview();
+  else if(el.dataset.input === 'custom-preview-catalogo') updateCustomPreviewCatalogo();
+  else if(el.dataset.input === 'custom-preview-promocao') updateCustomPreviewPromocao();
   else if(el.dataset.input === 'catalogo-search'){ editorQuery = el.value; editorShown = 60; renderCatalogoEditor(); }
   else if(el.dataset.input === 'promocao-search'){ editorQuery = el.value; editorShown = 60; renderPromocaoEditor(); }
 });
@@ -3885,7 +3967,7 @@ window.addEventListener('hashchange', () => {
     navigate('painel', {push: false});
   }
 });
-window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
+window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
 sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
 buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes,
