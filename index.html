@@ -419,7 +419,8 @@ img{max-width:100%}
     </div>
     <div class="field"><span class="lbl">Prévia do link com a minha marca</span>
       <div class="check-list"><label><input type="checkbox" id="seller-previa-marca" data-change="previa-marca"> Usar a minha marca na prévia do link</label></div>
-      <span class="small muted">Quando ligado e você estiver conectado ao banco, o link do pedido sai do Supabase com o seu nome e o seu logo na prévia do WhatsApp. Desligado, ou sem login, o link continua o do GitHub Pages como hoje. O link antigo continua funcionando.</span>
+      <div class="field" style="margin-top:8px"><label for="seller-worker-url">URL do Worker (prévia)</label><input id="seller-worker-url" type="url" autocomplete="off" placeholder="https://pedido-smart-insert.seu-subdominio.workers.dev" data-change="worker-url"></div>
+      <span class="small muted">Quando ligado e você estiver conectado ao banco, o link do pedido sai do Cloudflare Worker com o seu nome e o seu logo na prévia do WhatsApp. O Worker é a peça que entrega a página com a sua marca (o Supabase sozinho a entrega como texto). Desligado, sem login ou sem a URL do Worker, o link continua o do GitHub Pages como hoje. O link antigo continua funcionando.</span>
     </div>
     <div class="field"><span class="lbl">Formas de pagamento aceitas (padrão das novas cotações)</span>
       <div class="check-list" id="seller-payments">
@@ -529,6 +530,7 @@ function saveSeller(){
   db.settings.businessName = nome;
   db.settings.whatsapp = wa;
   db.settings.previaMarca = !!($('#seller-previa-marca') || {}).checked;
+  db.settings.workerPreviaUrl = (($('#seller-worker-url') || {}).value || '').trim();
   /* Logo por URL digitado no campo: se for uma URL válida, salva junto. */
   const lurl = (($('#seller-logo-url') || {}).value || '').trim();
   if(/^https?:\/\//i.test(lurl)) db.settings.logo = lurl;
@@ -550,6 +552,11 @@ function renderSellerPayments(){
   document.querySelectorAll('#seller-payments input[type="checkbox"]').forEach(cb => { cb.checked = pg.metodos.includes(cb.value); });
   const bd = $('#seller-boleto-dias'); if(bd){ bd.value = pg.boletoDias; bd.disabled = !pg.metodos.includes('boleto'); }
   const dp = $('#seller-desconto-pix'); if(dp){ dp.value = pg.descontoPix; dp.disabled = !pg.metodos.includes('pix'); }
+}
+function onWorkerUrlChange(el){
+  db.settings = db.settings || {};
+  db.settings.workerPreviaUrl = (el.value || '').trim();
+  saveDb();
 }
 function onPreviaMarcaChange(el){
   db.settings = db.settings || {};
@@ -608,8 +615,9 @@ function renderSellerInfo(){
 /* ---- logo do vendedor (Rodada 23): imagem da marca, editável em Meus
    dados. Pode ser uma URL ou um upload comprimido (data URL). O logo
    aparece no cabeçalho do aplicativo e no topo da página do cliente, e
-   viaja no link v2 (campo l). A imagem de prévia do link no WhatsApp
-   (thumbnail.jpg) é um arquivo estático e NÃO muda por vendedor. */
+   viaja no link v2 (campo l). A prévia do link no WhatsApp usa o
+   thumbnail.jpg padrão; com o interruptor da Rodada 25, o link aponta
+   para uma cópia da página no Storage com as meta tags da marca. */
 function sellerLogo(){ return validLogo((db.settings && db.settings.logo) || ''); }
 function validLogo(v){
   if(typeof v !== 'string') return '';
@@ -894,7 +902,7 @@ function unb64url(str){
 function defaultDb(){
   return {
     products: CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})),
-    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: 'Festpan — Diogo', whatsapp: DIOGO_WHATSAPP, mensagem: '', logo: '', previaMarca: false, tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: ''}}
+    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: 'Festpan — Diogo', whatsapp: DIOGO_WHATSAPP, mensagem: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: ''}}
   };
 }
 function loadDb(){
@@ -919,6 +927,7 @@ function loadDb(){
     db.settings.pagamentos = normPagamentos(db.settings.pagamentos);
     db.settings.supabase = normSupabaseSettings(db.settings.supabase);
     if(typeof db.settings.previaMarca !== 'boolean') db.settings.previaMarca = false;
+    if(typeof db.settings.workerPreviaUrl !== 'string') db.settings.workerPreviaUrl = '';
     /* Mescla o catálogo embutido novo com o salvo: produtos novos entram,
        foto embutida preenche produto salvo sem foto, e foto que o Diogo
        escolheu (Google/upload) nunca é sobrescrita. Sem isso, quem já
@@ -1050,7 +1059,7 @@ function sbClientRows(){ return db.clients.map(c => ({owner_id: sbUserId(), loca
 function sbQuoteRows(){ return db.cotacoes.map(c => ({owner_id: sbUserId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
 function sbSettingsRow(){
   const st = db.settings || {};
-  const row = {owner_id: sbUserId(), business_name: st.businessName || 'Festpan — Diogo', whatsapp: digits(st.whatsapp || '') || DIOGO_WHATSAPP, mensagem: st.mensagem || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca};
+  const row = {owner_id: sbUserId(), business_name: st.businessName || 'Festpan — Diogo', whatsapp: digits(st.whatsapp || '') || DIOGO_WHATSAPP, mensagem: st.mensagem || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim()};
   /* O logo sincroniza quando cabe: URL sempre; upload comprimido só até
      50 KB — maior que isso, fica só neste aparelho e o resto do sync não
      trava (o fallback abaixo tenta sem o logo se a coluna não existir). */
@@ -1090,13 +1099,16 @@ async function sbPush(){
   const full = (() => { try{ return localStorage.getItem(FULLRESYNC_KEY) === '1'; }catch(e){ return false; } })();
   await sbUpsert('clientes', sbClientRows(), 'owner_id,local_id');
   await sbUpsert('cotacoes', sbQuoteRows(), 'owner_id,local_id');
-  /* O logo (Rodada 23) e a prévia da marca (Rodada 24) só existem na
-     tabela depois de rodar as migrações supabase-migracao-logo.sql e
-     supabase-migracao-previa.sql. Sem a coluna, o upsert falha — tenta de
-     novo sem o campo novo, para não travar o resto da sincronização. */
+  /* O logo (Rodada 23), a prévia da marca (Rodada 24) e a URL do Worker
+     (Rodada 26) só existem na tabela depois de rodar as migrações
+     supabase-migracao-logo.sql, supabase-migracao-previa.sql e
+     supabase-migracao-previa-storage.sql. Sem a coluna, o upsert falha —
+     tenta de novo sem o campo novo, para não travar o resto da
+     sincronização. */
   let cfgOk = false;
-  for(const v of [r => r, r => { const c = {...r}; delete c.logo; return c; }, r => { const c = {...r}; delete c.previa_marca; return c; }, r => { const c = {...r}; delete c.logo; delete c.previa_marca; return c; }]){
-    try{ await sbUpsert('configuracoes', [v(sbSettingsRow())], 'owner_id'); cfgOk = true; break; }
+  const cfgDrops = [[], ['logo'], ['previa_marca'], ['worker_previa_url'], ['logo', 'previa_marca'], ['logo', 'worker_previa_url'], ['previa_marca', 'worker_previa_url'], ['logo', 'previa_marca', 'worker_previa_url']];
+  for(const drop of cfgDrops){
+    try{ const r = sbSettingsRow(); drop.forEach(k => delete r[k]); await sbUpsert('configuracoes', [r], 'owner_id'); cfgOk = true; break; }
     catch(e){ /* tenta a próxima variante, sem o campo novo */ }
   }
   if(!cfgOk) throw new Error('sync configuracoes');
@@ -1155,8 +1167,12 @@ function sbRebuildFromServer(rows){
     next.settings.pagamentos = normPagamentos(cfg.pagamentos);
     if(typeof cfg.logo === 'string') next.settings.logo = validLogo(cfg.logo);
     if(typeof cfg.previa_marca === 'boolean') next.settings.previaMarca = cfg.previa_marca;
+    if(typeof cfg.worker_previa_url === 'string') next.settings.workerPreviaUrl = cfg.worker_previa_url;
   }
   next.settings.supabase = sbConfig(); /* a conexão é por aparelho: não viaja no banco */
+  /* A página com a marca é cache por aparelho: o pull não a apaga. */
+  next.settings.previaPaginaUrl = (db.settings && db.settings.previaPaginaUrl) || '';
+  next.settings.previaPaginaHash = (db.settings && db.settings.previaPaginaHash) || '';
   const byId = {};
   next.products.forEach(p => { byId[String(p.id)] = p; });
   (rows.produtos_custom || []).forEach(r => {
@@ -2086,18 +2102,115 @@ function decodeQuote(raw){
   if(!itens.length) throw new Error('invalid');
   return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', criadaEm: '', vendedor: cleanText(data.vendedor, 100) || sellerName(), whatsapp: digits(data.whatsapp || '') || sellerWhatsapp(), itens, tema: 'azul', pagamentos: null, pedido: null};
 }
-/* Prévia do link por vendedor (Rodada 24): com o interruptor ligado e o
-   vendedor logado, o link sai da Edge Function `pedido` no Supabase, que
-   serve a mesma página com as meta tags da marca dele (nome e logo). O
-   fragmento #cotacao= continua igual e a página do cliente abre normal.
-   Sem login, com o interruptor desligado ou sem a função no ar, o link é
-   o do GitHub Pages, como hoje. Links antigos continuam funcionando. */
+/* Prévia do link por vendedor via Cloudflare Worker (Rodada 26): com o
+   interruptor ligado e o vendedor logado, o aplicativo baixa o index.html
+   original do GitHub Pages, troca as meta tags pela marca dele (nome e
+   logo) e sobe essa cópia para o bucket público `pedido` no Supabase; o
+   link aponta para essa cópia através do Cloudflare Worker, cuja URL base
+   o vendedor cola em Meus dados — o Worker devolve a página como
+   text/html. O fragmento #cotacao= continua igual e a página do cliente
+   abre normal. Nem a Edge Function `pedido` da Rodada 24 nem o Storage
+   direto da Rodada 25 servem: o gateway do Supabase força text/plain em
+   GET nos dois, e o cliente veria código-fonte em vez da cotação. Sem
+   login, com o interruptor desligado, sem a URL do Worker ou se qualquer
+   passo falhar, o link é o do GitHub Pages, como hoje. Links antigos
+   continuam funcionando. */
 function previaMarcaAtiva(){ return !!(db.settings && db.settings.previaMarca) && !!sbSession && sbReady() && !!sbUserId(); }
+const PREVIEW_BUCKET = 'pedido';
+const PREVIEW_RAW_URL = 'https://raw.githubusercontent.com/Diogopqd69693/smart-insert/main/index.html';
+/* URL base do Cloudflare Worker (colada pelo vendedor em Meus dados).
+   O Worker é quem entrega a página com a marca como text/html — o
+   Storage do Supabase sozinho devolve text/plain em GET. Sem a URL, '' */
+function workerPreviaUrl(){
+  const w = ((db.settings && db.settings.workerPreviaUrl) || '').trim().replace(/\/+$/, '');
+  return /^https:\/\//i.test(w) ? w : '';
+}
+function previaPageUrl(){ const w = workerPreviaUrl(); return w ? w + '/' + sbUserId() + '/pedido.html' : ''; }
+/* Hash simples (FNV-1a) do HTML original + marca: se nada mudou desde o
+   último envio e a URL guardada é a mesma, reutiliza a página que já
+   está no Storage sem subir os ~324 KB de novo. */
+function fnv1a(str){ let h = 0x811c9dc5; for(let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return ('0000000' + (h >>> 0).toString(16)).slice(-8); }
+/* O logo da prévia só vale quando é a URL pública do logo no Storage do
+   projeto (https do host do Supabase); URL externa ou data URL cai no
+   thumbnail padrão — o WhatsApp precisa de uma URL pública. */
+function previaLogoUrl(){
+  const lg = sellerLogo();
+  if(!lg || !/^https:\/\//i.test(lg)) return '';
+  try{ if(new URL(lg).hostname === new URL(sbConfig().url).hostname) return lg; }catch(e){}
+  return '';
+}
+/* Troca o content="..." de uma meta tag (og:* ou twitter:*). Replacer em
+   função para o valor nunca ser reinterpretado ($&, $' etc.). */
+function setMetaTag(html, key, value){
+  const re = new RegExp('(<meta[^>]*?(?:property|name)="' + key + '"[^>]*?content=")[^"]*(")', 'i');
+  return html.replace(re, (m, p1, p2) => p1 + esc(value) + p2);
+}
+/* Remove uma meta tag inteira (com a quebra de linha). */
+function removeMetaTag(html, key){
+  const re = new RegExp('<meta[^>]*?(?:property|name)="' + key + '"[^>]*?>\n?', 'i');
+  return html.replace(re, '');
+}
+/* HTML com a marca do vendedor nas meta tags. Sem logo válido, a imagem
+   continua o thumbnail.jpg padrão (e as dimensões 1200×630 continuam
+   certas); com logo, as dimensões somem — o logo tem no máximo 256 px. */
+function brandHtml(html, pageUrl){
+  const name = sellerName();
+  const title = 'Pedido ' + name;
+  const desc = 'Cotação ' + name + '. Clique no link, digite a quantidade de cada produto e envie o pedido no WhatsApp.';
+  const logo = previaLogoUrl();
+  let out = setMetaTag(html, 'og:title', title);
+  out = setMetaTag(out, 'og:description', desc);
+  out = setMetaTag(out, 'og:url', pageUrl);
+  out = setMetaTag(out, 'twitter:title', title);
+  out = setMetaTag(out, 'twitter:description', desc);
+  if(logo){
+    out = setMetaTag(out, 'og:image', logo);
+    out = setMetaTag(out, 'twitter:image', logo);
+    out = removeMetaTag(out, 'og:image:width');
+    out = removeMetaTag(out, 'og:image:height');
+  }
+  return out;
+}
+/* Sobe a página com a marca para o bucket `pedido` (ou reutiliza a que
+   já está lá quando nada mudou). Devolve a URL pública ou '' se falhar —
+   nesse caso o link sai pelo GitHub Pages, sem travar nada. */
+async function ensurePreviaPage(){
+  if(!previaMarcaAtiva()) return '';
+  const c = sbConfig();
+  const ok = await sbEnsureToken();
+  if(!ok || !sbUserId()) return '';
+  const pageUrl = previaPageUrl();
+  if(!pageUrl) return '';
+  const st = db.settings || {};
+  try{
+    const r = await fetch(PREVIEW_RAW_URL);
+    if(!r.ok) return '';
+    const base = await r.text();
+    const hash = fnv1a(base + '\n' + sellerName() + '\n' + (previaLogoUrl() || ''));
+    if(st.previaPaginaUrl === pageUrl && st.previaPaginaHash === hash) return pageUrl;
+    const branded = brandHtml(base, pageUrl);
+    const up = await fetch(c.url + '/storage/v1/object/' + PREVIEW_BUCKET + '/' + sbUserId() + '/pedido.html', {method: 'POST', headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': 'text/html; charset=utf-8', 'x-upsert': 'true'}, body: branded});
+    if(!up.ok) return '';
+    st.previaPaginaUrl = pageUrl;
+    st.previaPaginaHash = hash;
+    saveDb();
+    return pageUrl;
+  }catch(e){ return ''; }
+}
 function quoteUrl(data){
-  if(previaMarcaAtiva()) return sbConfig().url + '/functions/v1/pedido?v=' + encodeURIComponent(sbUserId()) + '#cotacao=' + b64url(data);
   return location.href.split('#')[0] + '#cotacao=' + b64url(data);
 }
-function generateLink(){
+/* Link com a prévia da marca (assíncrono: pode precisar subir a página).
+   Qualquer falha cai no link do GitHub Pages, com um aviso. */
+async function quoteUrlComPrevia(data){
+  if(!previaMarcaAtiva()) return quoteUrl(data);
+  if(!workerPreviaUrl()){ toast('Cole a URL do Worker em Personalizar → Meus dados para usar a prévia com a sua marca.', true); return quoteUrl(data); }
+  toast('Preparando a página com a sua marca…');
+  const page = await ensurePreviaPage();
+  if(!page){ toast('Não foi possível enviar a página com a sua marca. O link saiu com a prévia padrão.', true); return quoteUrl(data); }
+  return page + '#cotacao=' + b64url(data);
+}
+async function generateLink(){
   draft.cliente = $('#draft-client').value.trim();
   draft.validade = $('#draft-validade').value || '';
   updateClientSuggestions();
@@ -2114,7 +2227,7 @@ function generateLink(){
      A cotação salva não duplica — ela passa a guardar o link novo e a
      data de hoje, para Minhas cotações mostrar a data certa. O link
      antigo já enviado continua abrindo normalmente. */
-  const url = quoteUrl(data);
+  const url = await quoteUrlComPrevia(data);
   const hoje = new Date().toISOString();
   if(existing){ existing.url = url; existing.criadoEm = hoje; existing.atualizadoEm = hoje; }
   else db.cotacoes.unshift({id: uid(), cliente: data.c, validade: data.val, itens: data.itens, url, criadoEm: hoje, pagamentos: pg});
@@ -2455,6 +2568,7 @@ function renderPersonalizar(){
   const lu = $('#seller-logo-url'); if(lu) lu.value = /^https?:\/\//i.test(sellerLogo()) ? sellerLogo() : '';
   renderLogoPreview();
   const pm = $('#seller-previa-marca'); if(pm) pm.checked = !!(db.settings && db.settings.previaMarca);
+  const wu = $('#seller-worker-url'); if(wu) wu.value = (db.settings && db.settings.workerPreviaUrl) || '';
   const sb = sbConfig();
   const su = $('#sb-url'); if(su) su.value = sb.url;
   const sk = $('#sb-key'); if(sk) sk.value = sb.anonKey;
@@ -2782,6 +2896,7 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'draft-desconto') onDraftDescontoChange(el);
   else if(el.dataset.change === 'seller-payment') onSellerPaymentChange();
   else if(el.dataset.change === 'previa-marca') onPreviaMarcaChange(el);
+  else if(el.dataset.change === 'worker-url') onWorkerUrlChange(el);
   else if(el.dataset.change === 'customer-payment') selectCustomerPayment(el.value);
 });
 document.addEventListener('input', e => {
@@ -2839,7 +2954,7 @@ window.addEventListener('hashchange', () => {
   }
 });
 window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
-sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva,
+sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
 get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; }};
 init();
 </script>
