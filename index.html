@@ -362,11 +362,11 @@ img{max-width:100%}
       <div class="field"><label for="promocao-editor-nome">Nome da promoção</label><input id="promocao-editor-nome"></div>
       <div class="field"><label for="promocao-editor-validade">Válida até</label><input id="promocao-editor-validade" type="date"></div>
     </div>
-    <div class="toolbar" style="margin:12px 0"><input id="promocao-editor-search" class="search" type="search" placeholder="Buscar produto pelo nome..." aria-label="Buscar produto para a promoção" data-input="promocao-search"></div>
+    <div class="toolbar" style="margin:12px 0"><input id="promocao-editor-search" class="search" type="search" placeholder="Buscar produto para adicionar à promoção..." aria-label="Buscar produto para adicionar à promoção" data-input="promocao-search"></div>
     <div class="field"><label for="promo-paste-field">Colar lista com preços (igual ao do painel)</label><textarea id="promo-paste-field" rows="4" placeholder="Ex.: CHOCOLATE PO (50%) 1,01KG - R$ 49,90"></textarea><span class="small muted">Um produto por linha, com o preço promocional. O preço vira o preço da promoção; a quantidade da lista não entra na promoção — quem escolhe a quantidade é o cliente.</span></div>
     <div class="btn-row"><button class="btn secondary" data-action="apply-promo-paste">Adicionar lista à promoção</button></div>
     <div id="promo-paste-warnings" class="small muted" style="margin-top:8px"></div>
-    <p class="small muted" style="margin:12px 0 8px">Ou marque os produtos em promoção um a um e digite o preço promocional de cada um.</p>
+    <p class="small muted" style="margin:12px 0 8px">Busque pelo nome para adicionar um produto à promoção e digite o preço promocional de cada um. Ou cole a lista com preços acima.</p>
     <div id="promocao-editor-list"></div>
     <div style="text-align:center;margin-top:12px"><button class="btn secondary hidden" id="promocao-editor-more" data-action="promocao-load-more">Carregar mais</button></div>
     <div class="btn-row" style="margin-top:14px"><button class="btn" data-action="save-promocao">Salvar promoção</button><button class="btn secondary" data-action="cancel-promocao">Cancelar</button></div>
@@ -3077,19 +3077,47 @@ function renderCatalogoEditor(){
   more.classList.toggle('hidden', items.length <= editorShown);
   more.textContent = items.length > editorShown ? 'Carregar mais (' + (items.length - editorShown) + ' restantes)' : 'Carregar mais';
 }
+/* Editor de promoção (Rodada 37): mostra só os produtos que já estão na
+   promoção, como o rascunho do painel — nada de listar os 669. A busca
+   serve para adicionar: digita o nome e toca em Adicionar. A foto é
+   tocável e abre o editor do produto (troca ou adiciona a foto ali mesmo,
+   sem ir ao catálogo). */
 function renderPromocaoEditor(){
-  const items = editorFiltered();
-  const shown = items.slice(0, editorShown);
-  $('#promocao-editor-list').innerHTML = shown.map(p => {
-    const checked = editorSel.has(String(p.id));
+  const q = norm(editorQuery);
+  const sel = Array.from(editorSel).map(id => findProduct(id)).filter(Boolean);
+  let html = '<p class="small muted" style="margin:0 0 8px"><strong>Produtos da promoção (' + sel.length + ')</strong> — toque na foto para trocar ou adicionar a foto do produto ali mesmo.</p>';
+  html += sel.map(p => {
     const pv = editorPrecos[String(p.id)];
-    return '<div class="list-row"><div class="editor-thumb">' + photoHtml(p, true) + '</div><div style="flex:1;min-width:0"><strong>' + esc(p.nome) + '</strong><div class="meta">' + esc(p.embalagem || '') + '</div></div>' +
-      '<input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Preço R$" value="' + (pv != null ? pv : '') + '" data-change="promo-price" data-id="' + esc(p.id) + '"' + (checked ? '' : ' disabled') + ' style="width:110px;flex:none" aria-label="Preço promocional de ' + esc(p.nome) + '">' +
-      '<input type="checkbox" data-change="catalogo-pick" data-id="' + esc(p.id) + '"' + (checked ? ' checked' : '') + ' style="width:22px;height:22px;flex:none" aria-label="Incluir ' + esc(p.nome) + ' na promoção"></div>';
-  }).join('') || '<div class="empty">Nenhum produto encontrado para essa busca.</div>';
+    return '<div class="list-row"><div class="editor-thumb" data-action="open-product-modal" data-id="' + esc(p.id) + '" style="cursor:pointer" title="Toque para trocar a foto">' + photoHtml(p, false) + '</div><div style="flex:1;min-width:0"><strong>' + esc(p.nome) + '</strong><div class="meta">' + esc(p.embalagem || '') + '</div></div>' +
+      '<input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Preço R$" value="' + (pv != null ? pv : '') + '" data-change="promo-price" data-id="' + esc(p.id) + '" style="width:110px;flex:none" aria-label="Preço promocional de ' + esc(p.nome) + '">' +
+      '<button class="btn ghost small" data-action="remove-promo-item" data-id="' + esc(p.id) + '" style="flex:none" aria-label="Tirar ' + esc(p.nome) + ' da promoção">\u00d7</button></div>';
+  }).join('') || '<div class="empty">Nenhum produto na promoção ainda. Busque abaixo para adicionar, ou cole a lista com preços.</div>';
   const more = $('#promocao-editor-more');
-  more.classList.toggle('hidden', items.length <= editorShown);
-  more.textContent = items.length > editorShown ? 'Carregar mais (' + (items.length - editorShown) + ' restantes)' : 'Carregar mais';
+  if(q){
+    const matches = editorFiltered();
+    const toAdd = matches.filter(p => !editorSel.has(String(p.id)));
+    const shown = toAdd.slice(0, editorShown);
+    html += '<p class="small muted" style="margin:16px 0 8px"><strong>Adicionar à promoção</strong></p>';
+    html += shown.map(p =>
+      '<div class="list-row"><div class="editor-thumb">' + photoHtml(p, false) + '</div><div style="flex:1;min-width:0"><strong>' + esc(p.nome) + '</strong><div class="meta">' + esc(p.embalagem || '') + '</div></div>' +
+      '<button class="btn secondary small" data-action="add-promo-item" data-id="' + esc(p.id) + '" style="flex:none">Adicionar</button></div>'
+    ).join('') || (matches.length ? '<div class="empty">Todos os produtos dessa busca já estão na promoção.</div>' : '<div class="empty">Nenhum produto encontrado para essa busca.</div>');
+    more.classList.toggle('hidden', toAdd.length <= editorShown);
+    more.textContent = toAdd.length > editorShown ? 'Carregar mais (' + (toAdd.length - editorShown) + ' restantes)' : 'Carregar mais';
+  } else {
+    more.classList.add('hidden');
+  }
+  $('#promocao-editor-list').innerHTML = html;
+}
+function addPromoItem(id){
+  if(!findProduct(id)) return;
+  editorSel.add(String(id));
+  renderPromocaoEditor();
+}
+function removePromoItem(id){
+  editorSel.delete(String(id));
+  if(editorPrecos) delete editorPrecos[String(id)];
+  renderPromocaoEditor();
 }
 function onCatalogoPick(el){
   const id = el.dataset.id;
@@ -3187,6 +3215,7 @@ async function saveProduct(id){
     db.products.push(np);
   }
   pendingImage = ''; saveDb(); closeModal(); renderCatalog(); renderDraft(); renderMissing();
+  if(editorTipo === 'promocao' && editorId && !$('#promocao-editor').classList.contains('hidden')) renderPromocaoEditor();
   if(fotoNuvem) toast('Produto salvo. Foto enviada para a nuvem — ela aparece na página do cliente.');
   else if(fotoTentada) toast('Produto salvo neste aparelho, mas a foto não foi enviada para a nuvem. Ela não aparece na página do cliente por enquanto.', true);
   else toast('Produto salvo.');
@@ -3879,6 +3908,8 @@ document.addEventListener('click', e => {
     case 'upload-pending-photos': uploadPendingPhotos(); break;
     case 'save-promocao': savePromocaoEditor(); break;
     case 'cancel-promocao': closePromocaoEditor(); break;
+    case 'add-promo-item': addPromoItem(id); break;
+    case 'remove-promo-item': removePromoItem(id); break;
     case 'promocao-load-more': editorShown += 60; renderPromocaoEditor(); break;
     case 'cust-load-more': customerShown += 60; renderCustomerItems(); break;
     case 'qty': setQty(Number(el.dataset.idx), Number(el.dataset.delta)); break;
