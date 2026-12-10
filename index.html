@@ -1936,14 +1936,23 @@ function buildQuoteDataV2(){
         return [Number(it.id), cents];
       };
       if(catIds[String(it.id)]){
-        /* Compacto só quando a foto atual é a do catálogo embutido; se o
-           Diogo trocou a foto (Google/galeria), leva a foto junto. */
+        /* Compacto quando a foto atual é a do catálogo embutido; se o
+           Diogo trocou a foto por URL (Google), leva a foto junto. Foto
+           em data URL (galeria) NÃO vai no link: ela infla o link para
+           ~14 mil caracteres e o celular perde o fragmento ao abrir,
+           caindo na página do aplicativo — e a página do cliente corta
+           a foto em 2000 caracteres, então ela nunca renderizaria. A
+           foto continua salva no aparelho dele. */
         const cat = CATALOGO.find(cp => String(cp.id) === String(it.id));
         const saved = findProduct(it.id);
         if(cat && saved && (saved.foto || '') === (cat.foto || '')) return compactItem();
         if(cat && !saved) return compactItem();
+        if(cat && saved && String(saved.foto || '').startsWith('data:') &&
+           (saved.nome || '') === (cat.nome || '') && (saved.embalagem || '') === (cat.embalagem || '')) return compactItem();
       }
-      const obj = {n: it.nome, e: it.embalagem || '', f: it.foto || '', p: cents};
+      /* Item avulso ou com nome/embalagem editados: leva os dados junto,
+         mas sem foto em data URL, pelo mesmo motivo do link longo. */
+      const obj = {n: it.nome, e: it.embalagem || '', f: String(it.foto || '').startsWith('data:') ? '' : (it.foto || ''), p: cents};
       if(u) obj.u = u;
       if(vs) obj.v = vs;
       return obj;
