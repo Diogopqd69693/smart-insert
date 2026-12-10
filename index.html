@@ -2683,7 +2683,12 @@ function quoteUrl(data){
 /* Link com a prévia da marca (assíncrono: pode precisar subir a página).
    Qualquer falha cai no link do GitHub Pages, com um aviso. */
 async function quoteUrlComPrevia(data){
-  if(!previaMarcaAtiva()) return quoteUrl(data);
+  if(!previaMarcaAtiva()){
+    /* Link curto (Rodada 39): salva o conteúdo no banco e o link carrega
+       só o código; se o banco falhar, volta o link longo de hoje. */
+    const longUrl = quoteUrl(data);
+    return shortLinkFor(data, 'cotacao', longUrl);
+  }
   if(!workerPreviaUrl()){ toast('Cole a URL do Worker em Personalizar → Meus dados para usar a prévia com a sua marca.', true); return quoteUrl(data); }
   toast('Preparando a página com a sua marca…');
   const page = await ensurePreviaPage();
@@ -2914,6 +2919,59 @@ function buildCatalogoData(lista, tipo){
 function catalogoUrl(lista, tipo){
   return location.href.split('#')[0] + '#' + tipo + '=' + b64url(buildCatalogoData(lista, tipo));
 }
+/* ---- links curtos (Rodada 39) ----
+   O conteúdo do link mora no banco (tabela links_curtos) e o link carrega
+   só um código curto (#s=...), que nunca é cortado pelo celular. Se o
+   banco falhar na hora de gerar, o link longo de hoje é usado (fallback).
+   Links longos antigos continuam abrindo normalmente. */
+const SHORT_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+function shortCode(n){
+  const buf = new Uint8Array(n); crypto.getRandomValues(buf);
+  let s = ''; for(let i = 0; i < n; i++) s += SHORT_CODE_ALPHABET[buf[i] % SHORT_CODE_ALPHABET.length];
+  return s;
+}
+function shortUrl(code){ return location.href.split('#')[0] + '#s=' + code; }
+async function saveShortLink(payload, tipo){
+  /* Só com login e banco: sem sessão, sem configuração ou com erro, volta
+     null e quem chamou usa o link longo. Conflito de código (409) tenta
+     outro código; qualquer outro erro desiste na hora. */
+  if(!sbSession || !sbReady() || !sbUserId()) return null;
+  for(let attempt = 0; attempt < 3; attempt++){
+    const code = shortCode(10);
+    try{
+      await sbRest('links_curtos', {method: 'POST', prefer: 'return=minimal', body: {code, owner_id: sbUserId(), tipo, payload}});
+      return code;
+    }catch(e){
+      if(String((e && e.message) || '').indexOf('409') < 0) return null;
+    }
+  }
+  return null;
+}
+async function shortLinkFor(payload, tipo, longUrl){
+  let code = null;
+  try{ code = await saveShortLink(payload, tipo); }catch(e){ code = null; }
+  return code ? shortUrl(code) : longUrl;
+}
+async function fetchShortLink(code){
+  /* Leitura pública pelo código: a tabela não é legível direto pelo anon
+     (RLS); só a função get_link_curto devolve o conteúdo daquele código. */
+  try{
+    const c = sbConfig();
+    const r = await fetch(c.url + '/rest/v1/rpc/get_link_curto', {method: 'POST', headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + c.anonKey, 'Content-Type': 'application/json'}, body: JSON.stringify({p_code: code})});
+    if(!r.ok) return null;
+    const j = await r.json().catch(() => null);
+    if(!j || typeof j !== 'object' || typeof j.tipo !== 'string' || !j.payload || typeof j.payload !== 'object') return null;
+    return j;
+  }catch(e){ return null; }
+}
+async function catalogoLinkCurto(lista, tipo){
+  if(!sellerDataOk()) return '';
+  const data = buildCatalogoData(lista, tipo);
+  const longUrl = catalogoUrl(lista, tipo);
+  const url = await shortLinkFor(data, tipo, longUrl);
+  if(url === longUrl && url.length > 6000) toast('Link muito longo (' + url.length + ' caracteres): a lista é grande demais e pode não abrir no celular. Divida em listas menores.', true);
+  return url;
+}
 function catalogoLink(lista, tipo){
   if(!sellerDataOk()) return '';
   const url = catalogoUrl(lista, tipo);
@@ -2928,15 +2986,15 @@ function findListaForLink(id, tipo){
   if(id === 'geral') return geralLista();
   return findCatalogo(id);
 }
-function copyCatalogoLink(id, tipo){
+async function copyCatalogoLink(id, tipo){
   const lista = findListaForLink(id, tipo); if(!lista) return;
-  const url = catalogoLink(lista, tipo); if(!url) return;
+  const url = await catalogoLinkCurto(lista, tipo); if(!url) return;
   if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => toast('Link copiado!')).catch(() => prompt('Copie o link:', url));
   else prompt('Copie o link:', url);
 }
-function shareCatalogoWhatsApp(id, tipo){
+async function shareCatalogoWhatsApp(id, tipo){
   const lista = findListaForLink(id, tipo); if(!lista) return;
-  const url = catalogoLink(lista, tipo); if(!url) return;
+  const url = await catalogoLinkCurto(lista, tipo); if(!url) return;
   const msg = catalogoInstrucao(lista, tipo) + '\n\n' + url;
   location.href = 'https://api.whatsapp.com/send?text=' + encodeURIComponent(msg);
 }
@@ -3504,8 +3562,78 @@ function buildOrderMessage(data, qtys, opts){
   msg += '\nPor favor, confirme o recebimento do pedido.';
   return msg;
 }
+function showQuoteCustomer(data){
+  customerData = data; quantities = {}; priceRequests = {}; customerShown = 60;
+  $('#login-view').classList.add('hidden');
+  applyCustomerTheme(data.tema || 'azul');
+  $('#admin-view').classList.add('hidden');
+  $('#customer-view').classList.remove('hidden');
+  const chOk = document.querySelector('.customer-head'); if(chOk) chOk.classList.remove('hidden');
+  $('#cust-error').classList.add('hidden');
+  $('#cust-summary').classList.remove('hidden');
+  $('#cust-eyebrow').textContent = 'PEDIDO / COTAÇÃO';
+  $('#cust-instruction').textContent = 'É simples: digite a quantidade de cada produto que você quer e toque em Enviar pedido no WhatsApp.';
+  const tr = $('#cust-total-row'); if(tr) tr.classList.remove('hidden');
+  const ci = $('#cust-catalogo-info'); if(ci){ ci.classList.add('hidden'); ci.textContent = ''; }
+  const lm = $('#cust-load-more'); if(lm) lm.classList.add('hidden');
+  $('#cust-title').textContent = data.cliente ? 'Pedido — ' + data.cliente : 'Faça seu pedido';
+  $('#cust-subtitle').textContent = (data.vendedor || sellerName()) + ' · WhatsApp ' + formatPhone(data.whatsapp || sellerWhatsapp());
+  const cf = $('#cust-footer'); if(cf) cf.textContent = 'Cotação · ' + (data.vendedor || sellerName());
+  const cl = $('#cust-logo');
+  if(cl){
+    const lg = data.logo || sellerLogo();
+    if(lg){ cl.src = lg; cl.classList.remove('hidden'); }
+    else { cl.removeAttribute('src'); cl.classList.add('hidden'); }
+  }
+  renderCustomerItems();
+  renderCustomerPayments();
+  return true;
+}
+function showCustomerError(){
+  customerData = null;
+  $('#login-view').classList.add('hidden');
+  $('#admin-view').classList.add('hidden');
+  applyCustomerTheme('azul');
+  $('#customer-view').classList.remove('hidden');
+  const chErr = document.querySelector('.customer-head'); if(chErr) chErr.classList.add('hidden');
+  $('#cust-error').classList.remove('hidden');
+  $('#cust-products').innerHTML = '';
+  $('#cust-payments').classList.add('hidden');
+  $('#cust-summary').classList.add('hidden');
+}
+async function loadShortLink(code){
+  /* Mostra a página do cliente com "Carregando..." e busca o conteúdo pelo
+     código; loadCustomer() já retornou true, então o init não navega para
+     o painel/login enquanto a busca roda. Se a busca falhar, mostra o erro
+     de link incompleto — o vendedor gera o link de novo e manda outra vez. */
+  $('#login-view').classList.add('hidden');
+  $('#admin-view').classList.add('hidden');
+  applyCustomerTheme('azul');
+  $('#customer-view').classList.remove('hidden');
+  const chLd = document.querySelector('.customer-head'); if(chLd) chLd.classList.add('hidden');
+  $('#cust-error').classList.add('hidden');
+  $('#cust-summary').classList.add('hidden');
+  $('#cust-payments').classList.add('hidden');
+  $('#cust-products').innerHTML = '<p class="muted" style="text-align:center">Carregando…</p>';
+  const lm = $('#cust-load-more'); if(lm) lm.classList.add('hidden');
+  try{
+    const found = await fetchShortLink(code);
+    if(!found) throw new Error('not found');
+    const raw = b64url(found.payload);
+    if(found.tipo === 'cotacao'){
+      const data = decodeQuote(raw);
+      if(!data || !Array.isArray(data.itens) || !data.itens.length) throw new Error('invalid');
+      showQuoteCustomer(data);
+    } else if(found.tipo === 'catalogo' || found.tipo === 'promocao'){
+      loadCatalogo(found.tipo, raw);
+    } else throw new Error('invalid');
+  }catch(e){
+    showCustomerError();
+  }
+}
 function loadCustomer(){
   const h = location.hash;
+  if(h.startsWith('#s=')){ const code = h.slice(3); if(code){ loadShortLink(code); return true; } return false; }
   if(h.startsWith('#catalogo=')) return loadCatalogo('catalogo', h.slice(10));
   if(h.startsWith('#promocao=')) return loadCatalogo('promocao', h.slice(10));
   const raw = h.startsWith('#cotacao=') ? h.slice(9) : '';
@@ -3513,31 +3641,7 @@ function loadCustomer(){
   try{
     const data = decodeQuote(raw);
     if(!data || !Array.isArray(data.itens) || !data.itens.length) throw new Error('invalid');
-    customerData = data; quantities = {}; priceRequests = {}; customerShown = 60;
-    $('#login-view').classList.add('hidden');
-    applyCustomerTheme(data.tema || 'azul');
-    $('#admin-view').classList.add('hidden');
-    $('#customer-view').classList.remove('hidden');
-    const chOk = document.querySelector('.customer-head'); if(chOk) chOk.classList.remove('hidden');
-    $('#cust-error').classList.add('hidden');
-    $('#cust-summary').classList.remove('hidden');
-    $('#cust-eyebrow').textContent = 'PEDIDO / COTAÇÃO';
-    $('#cust-instruction').textContent = 'É simples: digite a quantidade de cada produto que você quer e toque em Enviar pedido no WhatsApp.';
-    const tr = $('#cust-total-row'); if(tr) tr.classList.remove('hidden');
-    const ci = $('#cust-catalogo-info'); if(ci){ ci.classList.add('hidden'); ci.textContent = ''; }
-    const lm = $('#cust-load-more'); if(lm) lm.classList.add('hidden');
-    $('#cust-title').textContent = data.cliente ? 'Pedido — ' + data.cliente : 'Faça seu pedido';
-    $('#cust-subtitle').textContent = (data.vendedor || sellerName()) + ' · WhatsApp ' + formatPhone(data.whatsapp || sellerWhatsapp());
-    const cf = $('#cust-footer'); if(cf) cf.textContent = 'Cotação · ' + (data.vendedor || sellerName());
-    const cl = $('#cust-logo');
-    if(cl){
-      const lg = data.logo || sellerLogo();
-      if(lg){ cl.src = lg; cl.classList.remove('hidden'); }
-      else { cl.removeAttribute('src'); cl.classList.add('hidden'); }
-    }
-    renderCustomerItems();
-    renderCustomerPayments();
-    return true;
+    return showQuoteCustomer(data);
   }catch(e){
     customerData = null;
     $('#login-view').classList.add('hidden');
@@ -3993,7 +4097,7 @@ document.addEventListener('keydown', e => {
 });
 window.addEventListener('hashchange', () => {
   if(handleAuthHash()) return;
-  if(location.hash.startsWith('#cotacao=') || location.hash.startsWith('#catalogo=') || location.hash.startsWith('#promocao=')){ loadCustomer(); }
+  if(location.hash.startsWith('#cotacao=') || location.hash.startsWith('#catalogo=') || location.hash.startsWith('#promocao=') || location.hash.startsWith('#s=')){ loadCustomer(); }
   else {
     $('#customer-view').classList.add('hidden');
     /* Portão de login (Rodada 31): igual ao do init — sem sessão e sem
@@ -4007,7 +4111,7 @@ window.addEventListener('hashchange', () => {
 window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
 sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
-buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes,
+buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes, catalogoLinkCurto, shortCode, shortUrl, saveShortLink, shortLinkFor, fetchShortLink, loadShortLink, showQuoteCustomer, showCustomerError, generateLink, quoteUrl, quoteUrlComPrevia,
 get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; }};
 init();
 </script>
