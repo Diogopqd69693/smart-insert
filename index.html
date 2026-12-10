@@ -213,12 +213,23 @@ img{max-width:100%}
   <div class="login-wrap">
     <div class="panel">
       <div class="eyebrow">SMART INSERT</div>
-      <h1>Entrar no painel</h1>
-      <p class="muted small" style="margin:0 0 14px">Entre com o e-mail e a senha criados no Supabase para sincronizar clientes, cotações e produtos entre aparelhos. A página do cliente continua abrindo sem login.</p>
-      <div class="field"><label for="login-email">E-mail</label><input id="login-email" type="email" autocomplete="username" placeholder="seu@email.com"></div>
-      <div class="field"><label for="login-password">Senha</label><input id="login-password" type="password" autocomplete="current-password" placeholder="Sua senha"></div>
+      <h1 id="login-title">Entrar no painel</h1>
+      <p class="muted small" id="login-subtitle" style="margin:0 0 14px">Entre com o e-mail e a senha criados no Supabase para sincronizar clientes, cotações e produtos entre aparelhos. A página do cliente continua abrindo sem login.</p>
+      <div class="field" id="login-email-field"><label for="login-email">E-mail</label><input id="login-email" type="email" autocomplete="username" placeholder="seu@email.com"></div>
+      <div class="field" id="login-password-field"><label for="login-password">Senha</label><input id="login-password" type="password" autocomplete="current-password" placeholder="Sua senha"></div>
+      <div id="signup-fields" class="hidden">
+        <div class="field"><label for="signup-business">Nome da empresa</label><input id="signup-business" type="text" autocomplete="organization" placeholder="Ex.: Padaria da Maria"></div>
+        <div class="field"><label for="signup-whatsapp">WhatsApp</label><input id="signup-whatsapp" type="tel" autocomplete="tel" placeholder="(21) 99999-9999"></div>
+      </div>
+      <div id="recover-fields" class="hidden">
+        <div class="field"><label for="recover-email">E-mail da conta</label><input id="recover-email" type="email" autocomplete="username" placeholder="seu@email.com"></div>
+      </div>
+      <div id="reset-fields" class="hidden">
+        <div class="field"><label for="reset-password">Nova senha</label><input id="reset-password" type="password" autocomplete="new-password" placeholder="Mínimo de 6 caracteres"></div>
+      </div>
       <p id="login-error" class="small hidden" style="color:var(--red);margin:0 0 10px"></p>
-      <div class="btn-row"><button class="btn" data-action="login">Entrar</button></div>
+      <div class="btn-row"><button class="btn" id="login-submit" data-action="login-submit">Entrar</button></div>
+      <p class="small muted" style="margin:16px 0 0"><span id="login-mode-signup">Ainda não tem conta? <button type="button" class="btn ghost small" data-action="show-signup">Criar conta</button></span> <span id="login-mode-login" class="hidden">Já tem conta? <button type="button" class="btn ghost small" data-action="show-login-form">Entrar</button></span> <span id="login-forgot"><button type="button" class="btn ghost small" data-action="show-recover">Esqueci a senha</button></span></p>
       <p class="small muted" style="margin:16px 0 0">Sem internet ou sem acesso ao banco? <button type="button" class="btn ghost small" data-action="local-only">Continuar só neste aparelho, sem sincronizar</button></p>
     </div>
   </div>
@@ -242,10 +253,12 @@ img{max-width:100%}
   <button class="tab" data-page="relatorio" data-action="navigate" data-page="relatorio">Relatório</button>
   <button class="tab" data-page="backup" data-action="navigate" data-page="backup">Backup</button>
   <button class="tab" data-page="personalizar" data-action="navigate" data-page="personalizar">Personalizar</button>
+  <button class="tab hidden" id="tab-admin" data-page="admin" data-action="navigate" data-page="admin">Administração</button>
 </nav>
 
 <section id="page-painel" class="page">
   <div class="page-head"><div class="eyebrow">COMECE POR AQUI</div><h1>Monte a cotação</h1><p class="muted" style="margin:0">Escolha o cliente, adicione os produtos e gere o link. O cliente só digita as quantidades e devolve o pedido no WhatsApp.</p></div>
+  <div id="profile-incomplete" class="link-box hidden" style="margin-bottom:14px"><strong>Complete os dados da sua empresa em Personalizar → Meus dados</strong><div class="btn-row" style="margin-top:8px"><button class="btn small" data-action="navigate" data-page="personalizar">Completar meus dados</button></div></div>
   <div class="panel">
     <div class="panel-head"><div><h2>Cotação atual</h2><p class="muted small" style="margin:0">Toque na foto de um produto no Catálogo ou cole a lista abaixo. O preço é digitado por você em cada cotação — o catálogo não tem preço fixo.</p></div>
     <button class="btn ghost small" data-action="clear-draft">Limpar cotação</button></div>
@@ -293,7 +306,7 @@ img{max-width:100%}
 </section>
 
 <section id="page-catalogo" class="page hidden">
-  <div class="page-head"><div class="eyebrow">CATÁLOGO FESTPAN</div><h1>Produtos</h1><p class="muted" style="margin:0" id="catalog-count">669 produtos, 657 com foto</p></div>
+  <div class="page-head"><div class="eyebrow" id="catalog-eyebrow">CATÁLOGO FESTPAN</div><h1>Produtos</h1><p class="muted" style="margin:0" id="catalog-count">669 produtos, 657 com foto</p></div>
   <div class="panel">
     <div class="toolbar" style="margin-bottom:14px">
       <input id="catalog-search" class="search" type="search" placeholder="Buscar produto pelo nome..." aria-label="Buscar produto pelo nome">
@@ -447,6 +460,13 @@ img{max-width:100%}
     <div id="theme-preview"></div>
   </div>
 </section>
+
+<section id="page-admin" class="page hidden">
+  <div class="page-head"><div class="eyebrow">ADMINISTRAÇÃO</div><h1>Vendedores</h1><p class="muted" style="margin:0">Só o dono do Smart Insert vê esta aba. Ative ou bloqueie o acesso de cada vendedor do piloto gratuito.</p></div>
+  <div class="panel">
+    <div id="admin-list"></div>
+  </div>
+</section>
 </div>
 </div>
 
@@ -500,13 +520,17 @@ const DIOGO_WHATSAPP = '5521964951774';
 /* Identidade do vendedor (A-5): nome e WhatsApp vêm de db.settings e podem
    ser editados em "Meus dados" (aba Personalizar). O padrão continua sendo
    o Diogo, e o link leva o WhatsApp/nome quando diferem do padrão. */
-function sellerName(){ return (db.settings && db.settings.businessName) || 'Festpan — Diogo'; }
+/* Nome e WhatsApp do vendedor: para outro usuário logado, sem nome ou
+   WhatsApp salvos, o retorno é vazio — nunca o nome e o número do Diogo.
+   Sem sessão (página do cliente, uso local), o padrão continua o Diogo. */
+function sellerName(){ return (db.settings && db.settings.businessName) || (sbHasUser() && !isDiogo() ? '' : 'Festpan — Diogo'); }
 function sellerWhatsapp(){
-  let w = digits((db.settings && db.settings.whatsapp) || DIOGO_WHATSAPP);
+  let w = digits((db.settings && db.settings.whatsapp) || '');
   /* wa.me exige o número internacional: DDD + número digitado sem o 55
      ganha o código do Brasil. */
   if((w.length === 10 || w.length === 11)) w = '55' + w;
-  return w || DIOGO_WHATSAPP;
+  if(w) return w;
+  return (sbHasUser() && !isDiogo()) ? '' : DIOGO_WHATSAPP;
 }
 function formatPhone(w){
   const d = digits(w);
@@ -589,6 +613,7 @@ function onDraftDescontoChange(el){
 /* Saudação do cabeçalho com o nome do vendedor ("Festpan — Diogo" -> "Diogo"). */
 function greetName(){
   const n = sellerName();
+  if(!n) return ''; /* vendedor novo sem nome: a saudação vira só "Olá!" */
   const parts = n.split(/[—–·]/);
   const last = (parts.length > 1 ? parts[parts.length - 1] : parts[0]).trim();
   if(parts.length > 1){ const first = last.split(/\s+/)[0] || ''; if(first) return first; }
@@ -598,7 +623,7 @@ function greetName(){
 function renderSellerInfo(){
   const n = $('#seller-info-name'); if(n) n.textContent = sellerName();
   const w = $('#seller-info-wa'); if(w) w.textContent = 'WhatsApp de recebimento dos pedidos: ' + formatPhone(sellerWhatsapp());
-  const hl = $('#seller-line'); if(hl) hl.innerHTML = '<strong>Olá, ' + esc(greetName()) + '</strong><br><span class="seller-sub">WhatsApp ' + esc(formatPhone(sellerWhatsapp())) + '</span>';
+  const hl = $('#seller-line'); if(hl){ const g = greetName(); const wa = sellerWhatsapp(); hl.innerHTML = '<strong>' + (g ? 'Olá, ' + esc(g) : 'Olá!') + '</strong><br><span class="seller-sub">WhatsApp ' + esc(wa ? formatPhone(wa) : '—') + '</span>'; }
   const bl = $('#brand-logo');
   if(bl){
     const lg = sellerLogo();
@@ -750,6 +775,13 @@ const KEY = 'smartInsert.v2';
    Publishable (anon), pública por desenho do Supabase; a service_role
    nunca entra no aplicativo. A sessão vive numa chave separada. */
 const SB_PROJECT_URL = 'https://pfhxigwxgggonjxtxfwe.supabase.co';
+/* Dono do Smart Insert: só este usuário vê a aba Administração. */
+const DIOGO_UUID = '0bff3b1a-5d08-436c-abed-ab961f274993';
+/* Publishable key do Supabase (Settings → API). Precisa estar preenchida
+   para o piloto multiusuário funcionar: sem ela, cadastro e login de
+   outros aparelhos falham. A chave é pública por desenho (o RLS protege
+   os dados); NUNCA coloque aqui a chave secreta (service_role). */
+const SB_ANON_KEY = '';
 const SESSION_KEY = KEY + '.session';
 const SYNC_KEY = KEY + '.sync';
 const DIRTY_KEY = KEY + '.dirty';
@@ -793,7 +825,7 @@ function normPagamentos(p){
   return {metodos: m, boletoDias: b, descontoPix: dc};
 }
 function normSupabaseSettings(s){
-  if(!s || typeof s !== 'object') return {url: SB_PROJECT_URL, anonKey: ''};
+  if(!s || typeof s !== 'object') return {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY};
   const url = typeof s.url === 'string' && s.url.trim().startsWith('https://') ? s.url.trim().replace(/\/+$/, '') : SB_PROJECT_URL;
   const anonKey = typeof s.anonKey === 'string' ? s.anonKey.trim().slice(0, 500) : '';
   return {url, anonKey};
@@ -890,10 +922,14 @@ function unb64url(str){
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 /* ---- dados ---- */
-function defaultDb(){
+/* Cadastro limpo (piloto multiusuário): sem argumento, o padrão continua
+   o Diogo com o catálogo Festpan; com false, o vendedor novo começa com
+   o catálogo vazio e sem nome/WhatsApp — ele monta o seu catálogo. */
+function defaultDb(isDiogoUser){
+  if(isDiogoUser === undefined) isDiogoUser = true;
   return {
-    products: CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})),
-    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: 'Festpan — Diogo', whatsapp: DIOGO_WHATSAPP, mensagem: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: ''}}
+    products: isDiogoUser ? CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})) : [],
+    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
   };
 }
 function loadDb(){
@@ -901,7 +937,19 @@ function loadDb(){
     const raw = localStorage.getItem(KEY);
     if(!raw) return defaultDb();
     const db = JSON.parse(raw);
-    if(!Array.isArray(db.products) || !db.products.length) return defaultDb();
+    if(!Array.isArray(db.products)) db.products = [];
+    /* De quem é este banco local: o nome da empresa salvo decide. Sem nome
+       ou com o nome do Diogo, é o catálogo Festpan; com outro nome, os
+       produtos são só os do vendedor (ids próprios, que começam com 'x')
+       e o catálogo Festpan não entra nem volta sozinho. loadDb roda antes
+       do carregamento da sessão, por isso usa o nome salvo, não sbSession. */
+    const savedBusiness = (db.settings && db.settings.businessName) || '';
+    const isDiogoDb = !savedBusiness || savedBusiness === 'Festpan — Diogo';
+    if(!isDiogoDb){
+      const catIds = {};
+      CATALOGO.forEach(cp => { catIds[String(cp.id)] = true; });
+      db.products = db.products.filter(pr => !catIds[String(pr.id)]);
+    }
     db.clients = Array.isArray(db.clients) ? db.clients : [];
     db.cotacoes = Array.isArray(db.cotacoes) ? db.cotacoes : [];
     db.lastPrices = db.lastPrices || {};
@@ -925,7 +973,7 @@ function loadDb(){
        abriu uma versão antiga ficaria preso ao catálogo antigo. */
     const byId = {};
     db.products.forEach(function(pr){ byId[String(pr.id)] = pr; });
-    CATALOGO.forEach(function(cp){
+    if(isDiogoDb) CATALOGO.forEach(function(cp){
       const saved = byId[String(cp.id)];
       if(!saved){
         if(db.removedCatalogIds.includes(String(cp.id))) return; // produto descontinuado, removido pelo Diogo: não volta sozinho
@@ -992,9 +1040,13 @@ function sbAddTombstone(table, localId){
   if(!t[table].includes(String(localId))) t[table].push(String(localId));
   sbSaveTombstones(t);
 }
-async function sbAuthRequest(path, body){
+async function sbAuthRequest(path, body, method){
   const c = sbConfig();
-  const r = await fetch(c.url + '/auth/v1' + path, {method: 'POST', headers: {'apikey': c.anonKey, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const headers = {'apikey': c.anonKey, 'Content-Type': 'application/json'};
+  /* PUT /auth/v1/user (troca de senha) exige o Bearer do token de
+     recuperação; login e cadastro ainda não têm sessão e não o enviam. */
+  if(sbSession && sbSession.access_token) headers.Authorization = 'Bearer ' + sbSession.access_token;
+  const r = await fetch(c.url + '/auth/v1' + path, {method: method || 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body)});
   const data = await r.json().catch(() => ({}));
   if(!r.ok) throw new Error((data && (data.msg || data.message)) || ('HTTP ' + r.status));
   return data;
@@ -1005,6 +1057,52 @@ async function sbLogin(email, password){
   sbSaveSession({access_token: data.access_token, refresh_token: data.refresh_token, expires_at: Date.now() + (data.expires_in || 3600) * 1000, user: {id: data.user.id, email: data.user.email || email}});
   sbSetLocalOnly(false);
   return sbSession;
+}
+/* Dono do aplicativo: só o UUID do Diogo vê a Administração. O try/catch
+   protege chamadas antes de sbSession existir (a variável é let). */
+function isDiogo(){ try{ return sbUserId() === DIOGO_UUID; }catch(e){ return false; } }
+function sbHasUser(){ try{ return !!sbUserId(); }catch(e){ return false; } }
+/* Cadastro (piloto multiusuário): o Supabase cria o usuário do Auth. Se a
+   resposta trouxer sessão, a confirmação de e-mail está desligada e o
+   usuário já entra; sem sessão, ele entra pelo link do e-mail. */
+async function sbSignup(email, password, businessName, whatsapp){
+  const data = await sbAuthRequest('/signup', {email, password, data: {business_name: businessName, whatsapp: digits(whatsapp)}});
+  if(data && data.access_token && data.user && data.user.id){
+    sbSaveSession({access_token: data.access_token, refresh_token: data.refresh_token, expires_at: Date.now() + (data.expires_in || 3600) * 1000, user: {id: data.user.id, email: data.user.email || email}});
+    sbSetLocalOnly(false);
+    return sbSession;
+  }
+  return null;
+}
+/* Perfil do vendedor na tabela profiles: é daqui que vem a lista da
+   Administração — nunca se lista usuários do Auth pelo cliente. Se a
+   tabela ainda não existir (migração não rodada), falha em silêncio e o
+   aplicativo continua funcionando. */
+async function ensureProfile(email, businessName, whatsapp){
+  if(!sbUserId()) return false;
+  try{
+    const rows = await sbRest('profiles', {query: 'select=*&id=eq.' + encodeURIComponent(sbUserId())});
+    if(rows && rows.length) return true;
+    const st = db.settings || {};
+    await sbRest('profiles', {method: 'POST', prefer: 'return=minimal', body: {id: sbUserId(), email: email || (sbSession.user && sbSession.user.email) || '', business_name: businessName !== undefined ? businessName : (st.businessName || ''), whatsapp: digits(whatsapp !== undefined ? whatsapp : (st.whatsapp || '')), plano: isDiogo() ? 'dono' : 'piloto', status: 'ativo'}});
+    return true;
+  }catch(e){ return false; }
+}
+/* Conta bloqueada: limpa a sessão e volta ao login com a mensagem. Se a
+   tabela não existir ou a consulta falhar, retorna false (fail-open: o
+   aplicativo continua funcionando até a migração ser rodada). */
+async function sbCheckBlocked(){
+  if(!sbUserId()) return false;
+  try{
+    const rows = await sbRest('profiles', {query: 'select=status&id=eq.' + encodeURIComponent(sbUserId())});
+    if(rows && rows.length && rows[0].status === 'bloqueado'){
+      sbClearSession();
+      showLogin();
+      loginShowError('Sua conta está bloqueada. Fale com o administrador do Smart Insert.');
+      return true;
+    }
+  }catch(e){ return false; }
+  return false;
 }
 async function sbRefresh(){
   if(!sbSession || !sbSession.refresh_token) return false;
@@ -1047,7 +1145,7 @@ function sbClientRows(){ return db.clients.map(c => ({owner_id: sbUserId(), loca
 function sbQuoteRows(){ return db.cotacoes.map(c => ({owner_id: sbUserId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
 function sbSettingsRow(){
   const st = db.settings || {};
-  const row = {owner_id: sbUserId(), business_name: st.businessName || 'Festpan — Diogo', whatsapp: digits(st.whatsapp || '') || DIOGO_WHATSAPP, mensagem: st.mensagem || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim()};
+  const row = {owner_id: sbUserId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim()};
   /* O logo sincroniza quando cabe: URL sempre; upload comprimido só até
      50 KB — maior que isso, fica só neste aparelho e o resto do sync não
      trava (o fallback abaixo tenta sem o logo se a coluna não existir). */
@@ -1143,7 +1241,7 @@ async function sbPush(){
   return true;
 }
 function sbRebuildFromServer(rows){
-  const next = defaultDb();
+  const next = defaultDb(isDiogo());
   next.clients = (rows.clientes || []).map(r => ({id: String(r.local_id), nome: r.nome || '', whatsapp: r.whatsapp || ''}));
   next.cotacoes = (rows.cotacoes || []).map(r => ({id: String(r.local_id), cliente: r.cliente || '', validade: r.validade || '', itens: Array.isArray(r.itens) ? r.itens : [], url: r.url || '', criadoEm: r.criado_em || r.created_at || new Date().toISOString(), pagamentos: r.pagamentos ? normPagamentos(r.pagamentos) : null}));
   const cfg = (rows.configuracoes || [])[0];
@@ -1207,6 +1305,7 @@ function renderSyncUI(){
   const m = $('#btn-migrate'); if(m) m.classList.toggle('hidden', !(hasSession && ready));
   const c = $('#btn-connect'); if(c) c.classList.toggle('hidden', !(!hasSession && ready));
   const lb = $('#logout-btn'); if(lb) lb.classList.toggle('hidden', !hasSession);
+  renderAdminTab();
 }
 async function sbSync(){
   if(sbSyncing) return false;
@@ -1217,6 +1316,8 @@ async function sbSync(){
   try{
     const ok = await sbEnsureToken();
     if(!ok) throw new Error('Sessão expirada. Entre novamente.');
+    await ensureProfile();
+    if(await sbCheckBlocked()) return false;
     if(sbIsDirty()) await sbPush();
     await sbPull();
     await sbPullPedidos();
@@ -1394,11 +1495,162 @@ function renderRelatorio(){
   ).join('') : '<p class="muted small" style="margin:0">Nenhum produto pedido ainda.</p>') + '</div>';
   el.innerHTML = h;
 }
+let loginMode = 'login'; /* 'login' | 'signup' | 'recover' | 'reset' */
+function setLoginMode(mode){
+  loginMode = mode;
+  const show = (id, v) => { const el = $(id); if(el) el.classList.toggle('hidden', !v); };
+  show('#login-email-field', mode === 'login' || mode === 'signup');
+  show('#login-password-field', mode === 'login' || mode === 'signup');
+  show('#signup-fields', mode === 'signup');
+  show('#recover-fields', mode === 'recover');
+  show('#reset-fields', mode === 'reset');
+  const texts = {
+    login: ['Entrar no painel', 'Entre com o e-mail e a senha criados no Supabase para sincronizar clientes, cotações e produtos entre aparelhos. A página do cliente continua abrindo sem login.', 'Entrar'],
+    signup: ['Criar conta', 'Crie a sua conta para sincronizar clientes, cotações e produtos entre aparelhos. Você começa com o catálogo vazio e monta o seu.', 'Criar conta'],
+    recover: ['Recuperar senha', 'Informe o e-mail da conta. Você vai receber um link para definir uma nova senha.', 'Enviar link de recuperação'],
+    reset: ['Nova senha', 'Defina a nova senha da sua conta. Ela precisa ter pelo menos 6 caracteres.', 'Salvar nova senha']
+  };
+  const t = texts[mode] || texts.login;
+  const title = $('#login-title'); if(title) title.textContent = t[0];
+  const sub = $('#login-subtitle'); if(sub) sub.textContent = t[1];
+  const btn = $('#login-submit'); if(btn) btn.textContent = t[2];
+  show('#login-mode-signup', mode === 'login');
+  show('#login-mode-login', mode === 'signup' || mode === 'recover' || mode === 'reset');
+  show('#login-forgot', mode === 'login');
+  const err = $('#login-error'); if(err){ err.classList.add('hidden'); err.textContent = ''; err.style.color = ''; }
+}
+function loginShowError(msg, ok){
+  const err = $('#login-error'); if(!err) return;
+  err.textContent = msg; err.classList.remove('hidden');
+  err.style.color = ok ? 'var(--green)' : '';
+}
+function loginSubmit(){
+  if(loginMode === 'signup') doSignup();
+  else if(loginMode === 'recover') doRecover();
+  else if(loginMode === 'reset') doResetPassword();
+  else doLogin();
+}
+async function doSignup(){
+  const business = ($('#signup-business').value || '').trim();
+  const email = ($('#login-email').value || '').trim();
+  const pw = $('#login-password').value || '';
+  const wa = digits($('#signup-whatsapp').value || '');
+  if(!business){ loginShowError('Informe o nome da empresa.'); return; }
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ loginShowError('Informe um e-mail válido.'); return; }
+  if(pw.length < 6){ loginShowError('A senha precisa ter pelo menos 6 caracteres.'); return; }
+  if(wa.length < 10){ loginShowError('Informe um WhatsApp válido com DDD.'); return; }
+  try{
+    const sess = await sbSignup(email, pw, business, wa);
+    if(!sess){
+      loginShowError('Conta criada! Abra o e-mail de confirmação e clique no link para entrar.', true);
+      toast('Conta criada! Confira o e-mail de confirmação.');
+      return;
+    }
+    /* Cadastro limpo: o vendedor novo começa sem o catálogo Festpan e sem
+       os dados do Diogo; só o nome e o WhatsApp do cadastro. */
+    db = defaultDb(false);
+    db.settings.businessName = business;
+    db.settings.whatsapp = wa;
+    saveDb();
+    await ensureProfile(email, business, wa);
+    showAdmin();
+    toast('Conta criada. Bem-vindo ao Smart Insert!');
+    sbSync();
+  }catch(e){
+    loginShowError((e && e.message) || 'Não foi possível criar a conta.');
+  }
+}
+async function doRecover(){
+  const email = ($('#recover-email').value || '').trim() || ($('#login-email').value || '').trim();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ loginShowError('Informe um e-mail válido.'); return; }
+  try{
+    await sbAuthRequest('/recover', {email});
+    loginShowError('Enviamos um link de recuperação para o seu e-mail.', true);
+    toast('Enviamos um link de recuperação para o seu e-mail.');
+  }catch(e){ loginShowError((e && e.message) || 'Não foi possível enviar o link.'); }
+}
+async function doResetPassword(){
+  const pw = ($('#reset-password').value || '');
+  if(pw.length < 6){ loginShowError('A senha precisa ter pelo menos 6 caracteres.'); return; }
+  try{
+    await sbAuthRequest('/user', {password: pw}, 'PUT');
+    toast('Senha alterada. Bem-vindo de volta!');
+    showAdmin();
+    sbSync();
+  }catch(e){ loginShowError((e && e.message) || 'Não foi possível alterar a senha.'); }
+}
+/* Retorno do e-mail (confirmação de cadastro ou recuperação de senha): o
+   hash traz access_token + type. Retorna true quando o hash é de auth e o
+   fluxo assume a navegação; o trabalho assíncrono roda por dentro. O hash
+   é limpo da URL antes de processar, para não reprocessar ao recarregar. */
+function handleAuthHash(){
+  const h = location.hash || '';
+  if(h.indexOf('access_token=') < 0) return false;
+  const params = new URLSearchParams(h.slice(1));
+  const token = params.get('access_token');
+  const type = params.get('type');
+  if(!token || (type !== 'recovery' && type !== 'signup')) return false;
+  try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
+  (async () => {
+    try{
+      const c = sbConfig();
+      const r = await fetch(c.url + '/auth/v1/user', {headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + token}});
+      const u = await r.json().catch(() => ({}));
+      if(!r.ok || !u.id) throw new Error('link inválido');
+      const expiresIn = Number(params.get('expires_in') || 3600);
+      sbSaveSession({access_token: token, refresh_token: params.get('refresh_token') || '', expires_at: Date.now() + expiresIn * 1000, user: {id: u.id, email: u.email || ''}});
+      sbSetLocalOnly(false);
+      if(type === 'recovery'){ showLogin(); setLoginMode('reset'); toast('Defina a nova senha.'); }
+      else { await ensureProfile(); showAdmin(); sbSync(); }
+    }catch(e){
+      showLogin();
+      loginShowError('Link inválido ou expirado. Peça outro link de confirmação.');
+    }
+  })();
+  return true;
+}
+function renderAdminTab(){
+  const t = $('#tab-admin'); if(t) t.classList.toggle('hidden', !isDiogo());
+}
+async function renderAdmin(){
+  const list = $('#admin-list'); if(!list) return;
+  if(!isDiogo()){ list.innerHTML = ''; return; }
+  list.innerHTML = '<p class="muted small">Carregando…</p>';
+  let rows;
+  try{ rows = await sbRest('profiles', {query: 'select=*&order=created_at.desc'}); }
+  catch(e){ list.innerHTML = '<p class="muted">Rode o arquivo supabase-migracao-perfis.sql no SQL Editor do Supabase para ativar a Administração.</p>'; return; }
+  if(!rows || !rows.length){ list.innerHTML = '<p class="muted small">Nenhum vendedor cadastrado ainda.</p>'; return; }
+  list.innerHTML = rows.map(r => {
+    const mine = String(r.id) === DIOGO_UUID;
+    const created = r.created_at ? new Date(r.created_at).toLocaleDateString('pt-BR') : '';
+    const next = r.status === 'bloqueado' ? 'ativo' : 'bloqueado';
+    return '<div class="panel" style="margin-bottom:10px"><strong>' + esc(r.business_name || '') + '</strong><br>' +
+      '<span class="small muted">' + esc(r.email || '') + ' · WhatsApp ' + esc(formatPhone(r.whatsapp || '')) + ' · Plano ' + esc(r.plano || '') + ' · Status ' + esc(r.status || '') + (created ? ' · desde ' + esc(created) : '') + '</span>' +
+      (mine ? '<br><span class="small muted">Conta do dono — não pode ser bloqueada.</span>' : '<div class="btn-row" style="margin-top:8px"><button class="btn small" data-action="admin-toggle" data-id="' + esc(String(r.id)) + '" data-status="' + next + '">' + (r.status === 'bloqueado' ? 'Ativar' : 'Bloquear') + '</button></div>') +
+      '</div>';
+  }).join('');
+}
+async function adminToggle(id, status){
+  if(!isDiogo() || !id) return;
+  try{
+    await sbRest('profiles', {method: 'PATCH', query: 'id=eq.' + encodeURIComponent(id), prefer: 'return=minimal', body: {status}});
+    toast(status === 'bloqueado' ? 'Conta bloqueada.' : 'Conta ativada.');
+    renderAdmin();
+  }catch(e){ toast('Não foi possível alterar o status: ' + (e && e.message ? e.message : 'erro'), true); }
+}
+/* Aviso de cadastro incompleto: vendedor logado sem nome ou WhatsApp vê o
+   banner no Painel, com atalho para Personalizar → Meus dados. */
+function renderProfileBanner(){
+  const b = $('#profile-incomplete'); if(!b) return;
+  const st = db.settings || {};
+  b.classList.toggle('hidden', !(sbSession && !isDiogo() && (!st.businessName || !st.whatsapp)));
+}
 function showLogin(){
   $('#admin-view').classList.add('hidden');
   $('#customer-view').classList.add('hidden');
   $('#login-view').classList.remove('hidden');
-  const err = $('#login-error'); if(err){ err.classList.add('hidden'); err.textContent = ''; }
+  const err = $('#login-error'); if(err){ err.classList.add('hidden'); err.textContent = ''; err.style.color = ''; }
+  setLoginMode('login');
   renderSyncUI();
   updateBackButton();
 }
@@ -1406,6 +1658,7 @@ function showAdmin(){
   $('#login-view').classList.add('hidden');
   $('#admin-view').classList.remove('hidden');
   renderSyncUI();
+  renderAdminTab();
   navigate('painel', {push: false});
 }
 async function doLogin(){
@@ -1415,6 +1668,8 @@ async function doLogin(){
   if(!email || !pw){ if(err){ err.textContent = 'Informe o e-mail e a senha.'; err.classList.remove('hidden'); } return; }
   try{
     await sbLogin(email, pw);
+    if(await sbCheckBlocked()) return;
+    await ensureProfile();
     showAdmin();
     toast('Conectado ao banco. Sincronizando…');
     sbSync();
@@ -1610,12 +1865,15 @@ function showPage(page){
   if(page === 'cotacoes') renderCotacoes();
   if(page === 'pedidos') renderPedidos();
   if(page === 'relatorio') renderRelatorio();
-  if(page === 'painel') renderDraft();
+  if(page === 'painel'){ renderDraft(); renderProfileBanner(); }
+  if(page === 'admin') renderAdmin();
   if(page === 'personalizar') renderPersonalizar();
   updateBackButton();
 }
 function navigate(page, opts){
   opts = opts || {};
+  /* Administração é só do Diogo: outro vendedor que tentar abrir cai no Painel. */
+  if(page === 'admin' && !isDiogo()) page = 'painel';
   if(page === currentPage){ showPage(page); return; }
   showPage(page);
   if(opts.push === false) return;
@@ -1676,6 +1934,7 @@ function filteredCatalog(){
   return db.products.filter(p => norm(p.nome).includes(q) || norm(p.embalagem).includes(q));
 }
 function renderCatalog(){
+  const eb = $('#catalog-eyebrow'); if(eb) eb.textContent = (sbHasUser() && !isDiogo()) ? 'CATÁLOGO' : 'CATÁLOGO FESTPAN';
   const items = filteredCatalog();
   const grid = $('#catalog-grid');
   const shown = items.slice(0, catalogShown);
@@ -2849,6 +3108,11 @@ document.addEventListener('click', e => {
     case 'pedido-whatsapp': pedidoWhatsApp(id); break;
     case 'select-theme': selectTheme(id); break;
     case 'login': doLogin(); break;
+    case 'login-submit': loginSubmit(); break;
+    case 'show-signup': setLoginMode('signup'); break;
+    case 'show-login-form': setLoginMode('login'); break;
+    case 'show-recover': setLoginMode('recover'); break;
+    case 'admin-toggle': adminToggle(id, el.dataset.status); break;
     case 'logout': doLogout(); break;
     case 'local-only': sbSetLocalOnly(true); showAdmin(); toast('Sem sincronização — os dados ficam só neste aparelho.'); break;
     case 'show-login': showLogin(); break;
@@ -2892,16 +3156,19 @@ function init(){
   updateStats(); updateClientSuggestions(); renderDraft(); renderDraftPayments(); renderClients(); renderCotacoes(); renderPedidos(); renderRelatorio();
   /* Aviso de link enviado guardado antes de abrir o WhatsApp: mostra ao voltar. */
   try{ const st = localStorage.getItem(KEY + '.sentToast'); if(st){ localStorage.removeItem(KEY + '.sentToast'); toast(st); } }catch(e){}
-  const loginEnter = e => { if(e.key === 'Enter') doLogin(); };
-  const le = $('#login-email'); if(le) le.addEventListener('keydown', loginEnter);
-  const lp = $('#login-password'); if(lp) lp.addEventListener('keydown', loginEnter);
+  const loginEnter = e => { if(e.key === 'Enter') loginSubmit(); };
+  ['#login-email', '#login-password', '#signup-business', '#signup-whatsapp', '#recover-email', '#reset-password'].forEach(sel => { const el = $(sel); if(el) el.addEventListener('keydown', loginEnter); });
   if(!sbReady()) sbSetStatus('não configurada — preencha a URL e a chave em Personalizar → Meus dados.');
   else if(!sbSession) sbSetStatus('não conectado — entre para sincronizar.');
   else sbSetStatus('pronto para sincronizar.');
   renderSyncUI();
+  renderAdminTab();
   try{ history.replaceState({siPage: 'painel'}, ''); }catch(e){}
   if(!loadCustomer()){
-    if(sbReady() && sbSession){ navigate('painel', {push: false}); sbSync(); }
+    /* Retorno do e-mail (confirmação de cadastro ou recuperação de senha)
+       tem prioridade sobre a decisão login/painel: o hash traz a sessão. */
+    if(handleAuthHash()){ /* o fluxo do hash assume a navegação */ }
+    else if(sbReady() && sbSession){ navigate('painel', {push: false}); sbSync(); }
     else if(sbReady() && !sbLocalOnly()){ showLogin(); }
     else { navigate('painel', {push: false}); }
   }
@@ -2915,6 +3182,7 @@ document.addEventListener('keydown', e => {
   }
 });
 window.addEventListener('hashchange', () => {
+  if(handleAuthHash()) return;
   if(location.hash.startsWith('#cotacao=')){ loadCustomer(); }
   else {
     $('#customer-view').classList.add('hidden');
@@ -2926,6 +3194,7 @@ window.addEventListener('hashchange', () => {
 });
 window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
+sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
 get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; }};
 init();
 </script>
