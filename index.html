@@ -417,6 +417,10 @@ img{max-width:100%}
       <input type="file" id="seller-logo-file" accept="image/*" class="hidden" data-change="logo-file" aria-label="Escolher arquivo do logo">
       <span class="small muted">O logo aparece no cabeçalho do aplicativo e no topo da página do cliente. O arquivo da galeria é comprimido para no máximo 256 px.</span>
     </div>
+    <div class="field"><span class="lbl">Prévia do link com a minha marca</span>
+      <div class="check-list"><label><input type="checkbox" id="seller-previa-marca" data-change="previa-marca"> Usar a minha marca na prévia do link</label></div>
+      <span class="small muted">Quando ligado e você estiver conectado ao banco, o link do pedido sai do Supabase com o seu nome e o seu logo na prévia do WhatsApp. Desligado, ou sem login, o link continua o do GitHub Pages como hoje. O link antigo continua funcionando.</span>
+    </div>
     <div class="field"><span class="lbl">Formas de pagamento aceitas (padrão das novas cotações)</span>
       <div class="check-list" id="seller-payments">
         <label><input type="checkbox" data-change="seller-payment" value="pix"> Pix</label>
@@ -524,6 +528,7 @@ function saveSeller(){
   db.settings = db.settings || {};
   db.settings.businessName = nome;
   db.settings.whatsapp = wa;
+  db.settings.previaMarca = !!($('#seller-previa-marca') || {}).checked;
   /* Logo por URL digitado no campo: se for uma URL válida, salva junto. */
   const lurl = (($('#seller-logo-url') || {}).value || '').trim();
   if(/^https?:\/\//i.test(lurl)) db.settings.logo = lurl;
@@ -546,7 +551,14 @@ function renderSellerPayments(){
   const bd = $('#seller-boleto-dias'); if(bd){ bd.value = pg.boletoDias; bd.disabled = !pg.metodos.includes('boleto'); }
   const dp = $('#seller-desconto-pix'); if(dp){ dp.value = pg.descontoPix; dp.disabled = !pg.metodos.includes('pix'); }
 }
-function onSellerPaymentChange(){
+function onPreviaMarcaChange(el){
+  db.settings = db.settings || {};
+  db.settings.previaMarca = !!el.checked;
+  saveDb();
+  if(el.checked && !(sbSession && sbReady())) toast('Prévia com a sua marca ligada — ela só vale quando você estiver conectado ao banco. Sem login, o link continua o do GitHub Pages.');
+  else toast(el.checked ? 'Prévia do link com a sua marca ligada. Os próximos links saem com o seu nome e logo na prévia.' : 'Prévia do link com a sua marca desligada. Os próximos links voltam a ser os do GitHub Pages.');
+}
+function onSellerPaymentChange() {
   const bd = $('#seller-boleto-dias'); if(bd) bd.disabled = !document.querySelector('#seller-payments input[value="boleto"]').checked;
   const dp = $('#seller-desconto-pix'); if(dp) dp.disabled = !document.querySelector('#seller-payments input[value="pix"]').checked;
 }
@@ -653,13 +665,52 @@ function useLogoUrl(){
   saveDb(); renderPersonalizar(); renderSellerInfo();
   toast('Logo salvo. Ele aparece no cabeçalho e na página do cliente.');
 }
+/* Data URL (base64) de volta para Blob, para subir o logo ao Storage. */
+function dataUrlToBlob(dataUrl){
+  const m = /^data:([^;]+);base64,(.*)$/.exec(dataUrl || '');
+  if(!m) return null;
+  try{
+    const bin = atob(m[2]);
+    const bytes = new Uint8Array(bin.length);
+    for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], {type: m[1]});
+  }catch(e){ return null; }
+}
+/* Upload do logo para o bucket público `logos` (Rodada 24): o arquivo fica
+   em <id-do-vendedor>/logo.<extensão> e a URL pública é o que a prévia do
+   link usa. O upload sobrescreve o logo anterior. Devolve '' se falhar —
+   nesse caso o logo fica como data URL neste aparelho, como hoje. */
+async function uploadLogoToStorage(blob, ext){
+  const c = sbConfig();
+  const ok = await sbEnsureToken();
+  if(!ok || !sbUserId()) return '';
+  const path = sbUserId() + '/logo.' + ext;
+  const r = await fetch(c.url + '/storage/v1/object/logos/' + path, {method: 'POST', headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': blob.type || 'image/png', 'x-upsert': 'true'}, body: blob});
+  if(!r.ok) return '';
+  return c.url + '/storage/v1/object/public/logos/' + path;
+}
 function useLogoFile(input){
   const f = input.files && input.files[0]; if(!f) return;
-  compressLogoFile(f, dataUrl => {
+  compressLogoFile(f, async dataUrl => {
     db.settings = db.settings || {};
-    db.settings.logo = dataUrl;
+    let saved = dataUrl;
+    let uploaded = false;
+    /* Logado e com banco: o logo sobe para o bucket `logos` e a URL
+       pública é guardada. Sem login, sem banco ou se o upload falhar,
+       fica a data URL como hoje, sem travar nada. */
+    if(sbSession && sbReady() && sbUserId()){
+      const ext = f.type === 'image/png' ? 'png' : 'jpg';
+      const blob = dataUrlToBlob(dataUrl);
+      if(blob){
+        const pub = await uploadLogoToStorage(blob, ext).catch(() => '');
+        if(pub){ saved = pub; uploaded = true; }
+      }
+    }
+    db.settings.logo = saved;
     saveDb(); renderPersonalizar(); renderSellerInfo();
-    toast('Logo salvo. Ele aparece no cabeçalho e na página do cliente.');
+    if(uploaded) toast('Logo salvo e enviado para o banco. Ele aparece no cabeçalho, na página do cliente e na prévia do link.');
+    else if(sbSession && sbReady()) toast('Logo salvo neste aparelho, mas não foi possível enviá-lo para o banco. A prévia do link vai usar o logo padrão.', true);
+    else toast('Logo salvo. Ele aparece no cabeçalho e na página do cliente.');
   });
   input.value = '';
 }
@@ -843,7 +894,7 @@ function unb64url(str){
 function defaultDb(){
   return {
     products: CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})),
-    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: 'Festpan — Diogo', whatsapp: DIOGO_WHATSAPP, mensagem: '', logo: '', tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: ''}}
+    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: 'Festpan — Diogo', whatsapp: DIOGO_WHATSAPP, mensagem: '', logo: '', previaMarca: false, tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: ''}}
   };
 }
 function loadDb(){
@@ -867,6 +918,7 @@ function loadDb(){
     if(!THEMES[db.settings.tema]) db.settings.tema = 'azul';
     db.settings.pagamentos = normPagamentos(db.settings.pagamentos);
     db.settings.supabase = normSupabaseSettings(db.settings.supabase);
+    if(typeof db.settings.previaMarca !== 'boolean') db.settings.previaMarca = false;
     /* Mescla o catálogo embutido novo com o salvo: produtos novos entram,
        foto embutida preenche produto salvo sem foto, e foto que o Diogo
        escolheu (Google/upload) nunca é sobrescrita. Sem isso, quem já
@@ -998,7 +1050,7 @@ function sbClientRows(){ return db.clients.map(c => ({owner_id: sbUserId(), loca
 function sbQuoteRows(){ return db.cotacoes.map(c => ({owner_id: sbUserId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
 function sbSettingsRow(){
   const st = db.settings || {};
-  const row = {owner_id: sbUserId(), business_name: st.businessName || 'Festpan — Diogo', whatsapp: digits(st.whatsapp || '') || DIOGO_WHATSAPP, mensagem: st.mensagem || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos)};
+  const row = {owner_id: sbUserId(), business_name: st.businessName || 'Festpan — Diogo', whatsapp: digits(st.whatsapp || '') || DIOGO_WHATSAPP, mensagem: st.mensagem || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca};
   /* O logo sincroniza quando cabe: URL sempre; upload comprimido só até
      50 KB — maior que isso, fica só neste aparelho e o resto do sync não
      trava (o fallback abaixo tenta sem o logo se a coluna não existir). */
@@ -1038,13 +1090,14 @@ async function sbPush(){
   const full = (() => { try{ return localStorage.getItem(FULLRESYNC_KEY) === '1'; }catch(e){ return false; } })();
   await sbUpsert('clientes', sbClientRows(), 'owner_id,local_id');
   await sbUpsert('cotacoes', sbQuoteRows(), 'owner_id,local_id');
-  /* O logo (Rodada 23) só existe na tabela depois de rodar a migração
-     supabase-migracao-logo.sql. Sem a coluna, o upsert com o logo falha —
-     tenta de novo sem ele, para não travar o resto da sincronização. */
+  /* O logo (Rodada 23) e a prévia da marca (Rodada 24) só existem na
+     tabela depois de rodar as migrações supabase-migracao-logo.sql e
+     supabase-migracao-previa.sql. Sem a coluna, o upsert falha — tenta de
+     novo sem o campo novo, para não travar o resto da sincronização. */
   let cfgOk = false;
-  for(const v of [r => r, r => { const c = {...r}; delete c.logo; return c; }]){
+  for(const v of [r => r, r => { const c = {...r}; delete c.logo; return c; }, r => { const c = {...r}; delete c.previa_marca; return c; }, r => { const c = {...r}; delete c.logo; delete c.previa_marca; return c; }]){
     try{ await sbUpsert('configuracoes', [v(sbSettingsRow())], 'owner_id'); cfgOk = true; break; }
-    catch(e){ /* tenta a próxima variante, sem o logo */ }
+    catch(e){ /* tenta a próxima variante, sem o campo novo */ }
   }
   if(!cfgOk) throw new Error('sync configuracoes');
   /* Unidades por caixa (Rodada 19): a coluna unidades_por_caixa só existe
@@ -1101,6 +1154,7 @@ function sbRebuildFromServer(rows){
     next.settings.tema = THEMES[cfg.tema] ? cfg.tema : 'azul';
     next.settings.pagamentos = normPagamentos(cfg.pagamentos);
     if(typeof cfg.logo === 'string') next.settings.logo = validLogo(cfg.logo);
+    if(typeof cfg.previa_marca === 'boolean') next.settings.previaMarca = cfg.previa_marca;
   }
   next.settings.supabase = sbConfig(); /* a conexão é por aparelho: não viaja no banco */
   const byId = {};
@@ -2032,7 +2086,15 @@ function decodeQuote(raw){
   if(!itens.length) throw new Error('invalid');
   return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', criadaEm: '', vendedor: cleanText(data.vendedor, 100) || sellerName(), whatsapp: digits(data.whatsapp || '') || sellerWhatsapp(), itens, tema: 'azul', pagamentos: null, pedido: null};
 }
+/* Prévia do link por vendedor (Rodada 24): com o interruptor ligado e o
+   vendedor logado, o link sai da Edge Function `pedido` no Supabase, que
+   serve a mesma página com as meta tags da marca dele (nome e logo). O
+   fragmento #cotacao= continua igual e a página do cliente abre normal.
+   Sem login, com o interruptor desligado ou sem a função no ar, o link é
+   o do GitHub Pages, como hoje. Links antigos continuam funcionando. */
+function previaMarcaAtiva(){ return !!(db.settings && db.settings.previaMarca) && !!sbSession && sbReady() && !!sbUserId(); }
 function quoteUrl(data){
+  if(previaMarcaAtiva()) return sbConfig().url + '/functions/v1/pedido?v=' + encodeURIComponent(sbUserId()) + '#cotacao=' + b64url(data);
   return location.href.split('#')[0] + '#cotacao=' + b64url(data);
 }
 function generateLink(){
@@ -2350,6 +2412,7 @@ function validateBackup(incoming){
       whatsapp: typeof st.whatsapp === 'string' && digits(st.whatsapp) ? digits(st.whatsapp).slice(0, 20) : DIOGO_WHATSAPP,
       mensagem: typeof st.mensagem === 'string' ? st.mensagem.slice(0, 2000) : '',
       logo: typeof st.logo === 'string' && st.logo.length <= 200000 ? st.logo : '',
+      previaMarca: st.previaMarca === true,
       tema: THEMES[st.tema] ? st.tema : 'azul',
       pagamentos: normPagamentos(st.pagamentos),
       supabase: normSupabaseSettings(st.supabase)
@@ -2391,6 +2454,7 @@ function renderPersonalizar(){
   const sw = $('#seller-whatsapp'); if(sw) sw.value = formatPhone(sellerWhatsapp());
   const lu = $('#seller-logo-url'); if(lu) lu.value = /^https?:\/\//i.test(sellerLogo()) ? sellerLogo() : '';
   renderLogoPreview();
+  const pm = $('#seller-previa-marca'); if(pm) pm.checked = !!(db.settings && db.settings.previaMarca);
   const sb = sbConfig();
   const su = $('#sb-url'); if(su) su.value = sb.url;
   const sk = $('#sb-key'); if(sk) sk.value = sb.anonKey;
@@ -2717,6 +2781,7 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'draft-boleto') onDraftBoletoChange(el);
   else if(el.dataset.change === 'draft-desconto') onDraftDescontoChange(el);
   else if(el.dataset.change === 'seller-payment') onSellerPaymentChange();
+  else if(el.dataset.change === 'previa-marca') onPreviaMarcaChange(el);
   else if(el.dataset.change === 'customer-payment') selectCustomerPayment(el.value);
 });
 document.addEventListener('input', e => {
@@ -2774,7 +2839,7 @@ window.addEventListener('hashchange', () => {
   }
 });
 window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
-sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin,
+sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva,
 get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; }};
 init();
 </script>
