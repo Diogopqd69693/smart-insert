@@ -2432,14 +2432,13 @@ function buildQuoteDataV2(){
      dos padrões do aparelho de quem abre. */
   data.w = sellerWhatsapp();
   data.s = sellerName();
-  /* O logo viaja no link quando definido: URL viaja como URL; upload viaja
-     como data URL comprimida, só se ficar pequena (limite de 10 KB) — se
-     passar, a página do cliente mostra só o nome da empresa, sem quebrar. */
+  /* O logo viaja no link só quando é URL (Rodada 38): data URL (upload)
+     infla o link para ~10 mil caracteres e o celular perde o fragmento ao
+     abrir, caindo no painel — o mesmo problema da Rodada 27 com a foto da
+     galeria. Sem logo no link, a página do cliente mostra só o nome da
+     empresa, sem quebrar. */
   const lg = sellerLogo();
-  if(lg){
-    if(/^https?:\/\//i.test(lg)) data.l = lg;
-    else if(lg.length <= 10240) data.l = lg;
-  }
+  if(lg && /^https?:\/\//i.test(lg)) data.l = lg;
   /* Formas de pagamento: m com os ids separados por vírgula; b só quando o
      prazo do boleto não é 7 dias e d só quando há desconto do Pix, para não
      alongar o link à toa. */
@@ -2859,7 +2858,7 @@ function buildCatalogoData(lista, tipo){
   const data = {v: 1, k: tipo, n: lista.nome, s: sellerName(), w: sellerWhatsapp()};
   const tema = temaAtual(); if(tema !== 'azul') data.t = tema;
   const lg = sellerLogo();
-  if(lg){ if(/^https?:\/\//i.test(lg)) data.l = lg; else if(lg.length <= 10240) data.l = lg; }
+  if(lg && /^https?:\/\//i.test(lg)) data.l = lg; /* só URL: data URL infla o link e o celular perde o fragmento (Rodada 38) */
   const isPromo = tipo === 'promocao';
   if(isPromo) data.val = lista.validade;
   const refs = lista.geral ? db.products.map(p => String(p.id)) : (lista.itens || []).map(r => String(r && typeof r === 'object' ? r.id : r));
@@ -3595,7 +3594,10 @@ function decodeCatalogo(raw, tipo){
       itens.push({id: 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: typeof obj.f === 'string' ? obj.f.slice(0, 2000) : '', preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), _promoCents: obj.p != null ? obj.p : null});
     });
   }
-  if(!itens.length || itens.length > MAX_ITENS_CATALOGO) throw new Error('invalid');
+  /* Lista vazia (ex.: todos os produtos descontinuados) não joga erro
+     (Rodada 38): o link abre a página do cliente com o aviso de que os
+     produtos não estão mais disponíveis, em vez de cair no painel/login. */
+  if(itens.length > MAX_ITENS_CATALOGO) throw new Error('invalid');
   if(isPromo && !vencida){
     itens.forEach(it => {
       if(it._promoCents != null) it.preco = validLinkPrice(it._promoCents);
@@ -3609,7 +3611,7 @@ function decodeCatalogo(raw, tipo){
 function loadCatalogo(tipo, raw){
   try{
     const data = decodeCatalogo(raw, tipo);
-    if(!data || !Array.isArray(data.itens) || !data.itens.length) throw new Error('invalid');
+    if(!data || !Array.isArray(data.itens)) throw new Error('invalid');
     customerData = data; quantities = {}; priceRequests = {}; customerShown = 60; customerPayment = null;
     $('#login-view').classList.add('hidden');
     applyCustomerTheme(data.tema || 'azul');
@@ -3635,6 +3637,10 @@ function loadCatalogo(tipo, raw){
     const tr = $('#cust-total-row'); if(tr) tr.classList.toggle('hidden', !isPromo || !!data.vencida);
     $('#cust-payments').classList.add('hidden');
     renderCustomerItems();
+    if(!data.itens.length){
+      $('#cust-instruction').textContent = isPromo ? 'Os produtos desta promoção não estão mais disponíveis.' : 'Os produtos desta lista não estão mais disponíveis.';
+      $('#cust-summary').classList.add('hidden');
+    }
     return true;
   }catch(e){
     customerData = null;
