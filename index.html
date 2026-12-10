@@ -108,6 +108,9 @@ img{max-width:100%}
 .draft-item{display:grid;grid-template-columns:56px minmax(0,1fr) 124px 44px;gap:10px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;margin:8px 0;background:#fbfcfd}
 .draft-item img{width:56px;height:56px;object-fit:cover;object-position:center;background:#fff;border-radius:10px}
 .draft-item .no-photo{height:56px;border-radius:10px;font-size:10px}
+.editor-thumb{width:56px;height:56px;flex:none;border-radius:10px;overflow:hidden;background:#fff}
+.editor-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.editor-thumb .no-photo{height:56px;border-radius:10px;font-size:10px}
 .draft-item strong{font-size:13px;display:block;line-height:1.35}
 .draft-item .emb{font-size:12px;color:var(--muted)}
 .draft-item input{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 10px;min-height:44px;background:#fff}
@@ -2747,6 +2750,21 @@ function sellerDataOk(){
   if(!sellerName() || !sellerWhatsapp()){ toast('Complete o nome da empresa e o WhatsApp em Personalizar → Meus dados antes de gerar o link.'); return false; }
   return true;
 }
+/* Foto nova (por URL) ou nome/embalagem editados de um produto do
+   catálogo: devolve o objeto para viajar no link, ou null quando o produto
+   pode viajar compacto (só o id). Mesmo critério do link de cotação
+   (Rodada 27): foto da galeria em data URL NÃO vai no link — ela infla o
+   link e o celular perde o fragmento; a foto continua salva no aparelho. */
+function catalogoCustomOverride(id){
+  const cat = CATALOGO.find(cp => String(cp.id) === String(id));
+  const saved = findProduct(id);
+  if(!cat || !saved) return null;
+  if((saved.nome || '') === (cat.nome || '') && (saved.embalagem || '') === (cat.embalagem || '') && (saved.foto || '') === (cat.foto || '')) return null;
+  if(String(saved.foto || '').startsWith('data:') && (saved.nome || '') === (cat.nome || '') && (saved.embalagem || '') === (cat.embalagem || '')) return null;
+  const obj = {n: saved.nome, e: saved.embalagem || '', f: String(saved.foto || '').startsWith('data:') ? '' : (saved.foto || '')};
+  const u = validUnidadesCaixa(saved.unidadesPorCaixa); if(u) obj.u = u;
+  return obj;
+}
 function buildCatalogoData(lista, tipo){
   const catIds = {};
   CATALOGO.forEach(p => { catIds[String(p.id)] = true; });
@@ -2757,11 +2775,32 @@ function buildCatalogoData(lista, tipo){
   const isPromo = tipo === 'promocao';
   if(isPromo) data.val = lista.validade;
   const refs = lista.geral ? db.products.map(p => String(p.id)) : (lista.itens || []).map(r => String(r && typeof r === 'object' ? r.id : r));
-  if(lista.geral && isDiogo()){ data.g = 1; }
+  const removed = new Set((db.removedCatalogIds || []).map(String));
+  if(lista.geral && isDiogo()){
+    data.g = 1;
+    /* Overrides (Rodada 34): foto nova (por URL) ou nome/embalagem
+       editados viajam em `c` com o id, para a página do cliente mostrar
+       a foto nova em vez da embutida. */
+    const ovs = [];
+    CATALOGO.forEach(cp => { const ov = catalogoCustomOverride(String(cp.id)); if(ov){ ov.id = Number(cp.id); ovs.push(ov); } });
+    if(ovs.length) data.c = ovs;
+  }
   else {
     const ids = [], customs = [];
     refs.forEach(id => {
-      if(catIds[id]){ ids.push(Number(id)); if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) (data.pr = data.pr || {})[id] = Math.round(pr * 100); } }
+      if(catIds[id]){
+        /* Produto do catálogo com foto nova (por URL) ou nome/embalagem
+           editados: viaja como objeto, igual ao link de cotação. Produto
+           descontinuado continua compacto, para o `rm` cortar no cliente. */
+        const ov = removed.has(id) ? null : catalogoCustomOverride(id);
+        if(ov){
+          if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) ov.p = Math.round(pr * 100); }
+          customs.push(ov);
+        } else {
+          ids.push(Number(id));
+          if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) (data.pr = data.pr || {})[id] = Math.round(pr * 100); }
+        }
+      }
       else {
         const prd = findProduct(id); if(!prd) return;
         const obj = {n: prd.nome, e: prd.embalagem || '', f: String(prd.foto || '').startsWith('data:') ? '' : (prd.foto || '')};
@@ -2957,7 +2996,7 @@ function renderPromocaoEditor(){
   $('#promocao-editor-list').innerHTML = shown.map(p => {
     const checked = editorSel.has(String(p.id));
     const pv = editorPrecos[String(p.id)];
-    return '<div class="list-row"><div style="flex:1;min-width:0"><strong>' + esc(p.nome) + '</strong><div class="meta">' + esc(p.embalagem || '') + '</div></div>' +
+    return '<div class="list-row"><div class="editor-thumb">' + photoHtml(p, true) + '</div><div style="flex:1;min-width:0"><strong>' + esc(p.nome) + '</strong><div class="meta">' + esc(p.embalagem || '') + '</div></div>' +
       '<input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Preço R$" value="' + (pv != null ? pv : '') + '" data-change="promo-price" data-id="' + esc(p.id) + '"' + (checked ? '' : ' disabled') + ' style="width:110px;flex:none" aria-label="Preço promocional de ' + esc(p.nome) + '">' +
       '<input type="checkbox" data-change="catalogo-pick" data-id="' + esc(p.id) + '"' + (checked ? ' checked' : '') + ' style="width:22px;height:22px;flex:none" aria-label="Incluir ' + esc(p.nome) + ' na promoção"></div>';
   }).join('') || '<div class="empty">Nenhum produto encontrado para essa busca.</div>';
@@ -3364,6 +3403,17 @@ function decodeCatalogo(raw, tipo){
     /* Geral: todos os produtos do catálogo embutido (só o Diogo tem),
        sem os descontinuados. */
     CATALOGO.forEach(cp => { if(rm.has(String(cp.id))) return; itens.push({id: String(cp.id), nome: cp.nome, embalagem: cp.embalagem || '', foto: cp.foto || '', preco: null, unidadesPorCaixa: validUnidadesCaixa(un[String(cp.id)])}); });
+    /* Overrides (Rodada 34): foto nova (por URL) ou nome/embalagem
+       editados viajam em `c` com o id e substituem o dado embutido. */
+    (Array.isArray(data.c) ? data.c : []).forEach(obj => {
+      if(!obj || typeof obj !== 'object') return;
+      const it = itens.find(x => x.id === String(obj.id));
+      if(!it) return;
+      if(typeof obj.n === 'string' && obj.n) it.nome = cleanText(obj.n, 300);
+      if(typeof obj.e === 'string') it.embalagem = cleanText(obj.e, 200);
+      if(typeof obj.f === 'string') it.foto = obj.f.slice(0, 2000);
+      const uo = validUnidadesCaixa(obj.u); if(uo) it.unidadesPorCaixa = uo;
+    });
   } else {
     (Array.isArray(data.ids) ? data.ids : []).forEach(rawId => {
       const idOk = (typeof rawId === 'number' && Number.isFinite(rawId)) || validId(String(rawId));
