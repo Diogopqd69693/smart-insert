@@ -246,6 +246,8 @@ img{max-width:100%}
 <nav class="tabs" aria-label="Seções do painel">
   <button class="tab active" data-page="painel" data-action="navigate" data-page="painel">Painel</button>
   <button class="tab" data-page="catalogo" data-action="navigate" data-page="catalogo">Catálogo</button>
+  <button class="tab" data-page="catalogos" data-action="navigate" data-page="catalogos">Catálogos</button>
+  <button class="tab" data-page="promocoes" data-action="navigate" data-page="promocoes">Promoções</button>
   <button class="tab" data-page="fotos" data-action="navigate" data-page="fotos">Fotos faltando</button>
   <button class="tab" data-page="clientes" data-action="navigate" data-page="clientes">Clientes</button>
   <button class="tab" data-page="cotacoes" data-action="navigate" data-page="cotacoes">Minhas cotações</button>
@@ -316,6 +318,52 @@ img{max-width:100%}
     <div id="catalog-grid" class="grid-products"></div>
     <div style="text-align:center;margin-top:16px"><button class="btn secondary" id="load-more" data-action="load-more">Carregar mais</button></div>
     <div id="removed-list"></div>
+  </div>
+</section>
+
+<section id="page-catalogos" class="page hidden">
+  <div class="page-head"><div class="eyebrow">CATÁLOGO RECORRENTE</div><h1>Catálogos</h1><p class="muted" style="margin:0">Listas por público — Padaria, Laticínios, Restaurante — cada uma com seu link fixo. O cliente vê os produtos com foto, sem preço, e marca a quantidade ou pede o preço no WhatsApp.</p></div>
+  <div class="panel"><h2>Nova lista</h2>
+    <div class="form-grid">
+      <div class="field"><label for="catalogo-nome">Nome da lista</label><input id="catalogo-nome" placeholder="Ex.: Padaria"></div>
+      <div class="field"><label for="catalogo-quote">Começar de uma cotação (opcional)</label><select id="catalogo-quote"><option value="">Lista vazia — escolho os produtos</option></select></div>
+    </div>
+    <div class="btn-row"><button class="btn" data-action="create-catalogo">Criar lista</button></div>
+    <p class="small muted" style="margin:10px 0 0">A lista "Geral", com todos os produtos, já existe abaixo — não precisa criar.</p>
+  </div>
+  <div class="panel"><h2>Suas listas</h2><div id="catalogos-list"></div></div>
+  <div id="catalogo-editor" class="panel hidden">
+    <h2 id="catalogo-editor-title">Editar lista</h2>
+    <div class="form-grid"><div class="field"><label for="catalogo-editor-nome">Nome da lista</label><input id="catalogo-editor-nome"></div></div>
+    <div class="toolbar" style="margin:12px 0"><input id="catalogo-editor-search" class="search" type="search" placeholder="Buscar produto pelo nome..." aria-label="Buscar produto para a lista" data-input="catalogo-search"></div>
+    <p class="small muted" style="margin:0 0 8px">Marque os produtos que entram na lista.</p>
+    <div id="catalogo-editor-list"></div>
+    <div style="text-align:center;margin-top:12px"><button class="btn secondary hidden" id="catalogo-editor-more" data-action="catalogo-load-more">Carregar mais</button></div>
+    <div class="btn-row" style="margin-top:14px"><button class="btn" data-action="save-catalogo">Salvar lista</button><button class="btn secondary" data-action="cancel-catalogo">Cancelar</button></div>
+  </div>
+</section>
+
+<section id="page-promocoes" class="page hidden">
+  <div class="page-head"><div class="eyebrow">OFERTAS</div><h1>Promoções</h1><p class="muted" style="margin:0">Listas só com os produtos em promoção, com o preço promocional e a validade. O cliente vê o preço e até quando vale — promoção vencida não vende a preço velho.</p></div>
+  <div class="panel"><h2>Nova promoção</h2>
+    <div class="form-grid">
+      <div class="field"><label for="promocao-nome">Nome da promoção</label><input id="promocao-nome" placeholder="Ex.: Promoção da semana"></div>
+      <div class="field"><label for="promocao-validade">Válida até</label><input id="promocao-validade" type="date"></div>
+    </div>
+    <div class="btn-row"><button class="btn" data-action="create-promocao">Criar promoção</button></div>
+  </div>
+  <div class="panel"><h2>Suas promoções</h2><div id="promocoes-list"></div></div>
+  <div id="promocao-editor" class="panel hidden">
+    <h2 id="promocao-editor-title">Editar promoção</h2>
+    <div class="form-grid">
+      <div class="field"><label for="promocao-editor-nome">Nome da promoção</label><input id="promocao-editor-nome"></div>
+      <div class="field"><label for="promocao-editor-validade">Válida até</label><input id="promocao-editor-validade" type="date"></div>
+    </div>
+    <div class="toolbar" style="margin:12px 0"><input id="promocao-editor-search" class="search" type="search" placeholder="Buscar produto pelo nome..." aria-label="Buscar produto para a promoção" data-input="promocao-search"></div>
+    <p class="small muted" style="margin:0 0 8px">Marque os produtos em promoção e digite o preço promocional de cada um.</p>
+    <div id="promocao-editor-list"></div>
+    <div style="text-align:center;margin-top:12px"><button class="btn secondary hidden" id="promocao-editor-more" data-action="promocao-load-more">Carregar mais</button></div>
+    <div class="btn-row" style="margin-top:14px"><button class="btn" data-action="save-promocao">Salvar promoção</button><button class="btn secondary" data-action="cancel-promocao">Cancelar</button></div>
   </div>
 </section>
 
@@ -474,14 +522,15 @@ img{max-width:100%}
   <div class="customer-wrap">
     <div class="customer-head">
       <img id="cust-logo" class="customer-logo hidden" alt="Logo">
-      <div class="eyebrow">PEDIDO / COTAÇÃO</div>
+      <div class="eyebrow" id="cust-eyebrow">PEDIDO / COTAÇÃO</div>
       <h1 id="cust-title">Faça seu pedido</h1>
       <p id="cust-subtitle" class="muted">Diogo · WhatsApp (21) 96495-1774</p>
-      <p class="muted">É simples: digite a quantidade de cada produto que você quer e toque em Enviar pedido no WhatsApp.</p>
+      <p class="muted" id="cust-instruction">É simples: digite a quantidade de cada produto que você quer e toque em Enviar pedido no WhatsApp.</p>
       <p class="small" style="margin:6px 0 0">Toque na foto de um produto para ampliar e ver melhor.</p>
     </div>
-    <div id="cust-error" class="empty hidden">Este link de cotação está incompleto. Peça ao Diogo um novo link.</div>
+    <div id="cust-error" class="empty hidden">Este link está incompleto. Peça um novo link ao vendedor.</div>
     <div id="cust-products" class="customer-products"></div>
+    <div style="text-align:center;margin:0 0 14px"><button class="btn secondary hidden" id="cust-load-more" data-action="cust-load-more">Carregar mais</button></div>
     <div id="cust-payments" class="hidden" style="margin-bottom:14px">
       <div class="panel"><h2>Forma de pagamento</h2>
         <div id="cust-payment-list" class="check-list" role="radiogroup" aria-label="Forma de pagamento"></div>
@@ -491,7 +540,8 @@ img{max-width:100%}
     </div>
     <div class="summary" id="cust-summary">
       <div class="summary-line"><span>Produtos selecionados</span><strong id="cust-count">0</strong></div>
-      <div class="summary-total"><span>TOTAL DO PEDIDO</span><strong id="cust-total">R$ 0,00</strong></div>
+      <div class="summary-total" id="cust-total-row"><span>TOTAL DO PEDIDO</span><strong id="cust-total">R$ 0,00</strong></div>
+      <p class="small hidden" id="cust-catalogo-info" style="margin:0 0 8px;text-align:center"></p>
       <button class="btn success customer-send" id="btn-send-order" data-action="send-order">Enviar pedido no WhatsApp</button>
       <p class="small muted" style="margin:12px 0 0;text-align:center">O pedido abre no WhatsApp pronto para enviar ao Diogo.</p>
     </div>
@@ -929,8 +979,28 @@ function defaultDb(isDiogoUser){
   if(isDiogoUser === undefined) isDiogoUser = false; /* banco novo nasce vazio: só o Diogo carrega o catálogo Festpan */
   return {
     products: isDiogoUser ? CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})) : [],
-    clients: [], cotacoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
+    clients: [], cotacoes: [], catalogos: [], promocoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
   };
+}
+/* Listas de catálogo e promoções (Rodada 32): a lista guarda só a
+   referência do produto (id do catálogo ou do produto próprio); a promoção
+   guarda o preço promocional por item. Validação leve: nome obrigatório,
+   itens com id válido, preço positivo até R$ 1 milhão (mesmo teto do link). */
+function validListaItemRef(v){
+  if(typeof v === 'string' && (validId(v) || /^\d+$/.test(v))) return v;
+  return null;
+}
+function validCatalogos(v){
+  if(!Array.isArray(v)) return [];
+  return v.filter(l => l && typeof l === 'object' && typeof l.nome === 'string' && l.nome.trim() && Array.isArray(l.itens)).map(l => ({id: validBackupId(l.id) || uid(), nome: l.nome.slice(0, 100), itens: l.itens.map(validListaItemRef).filter(Boolean)}));
+}
+function validPromocoes(v){
+  if(!Array.isArray(v)) return [];
+  return v.filter(l => l && typeof l === 'object' && typeof l.nome === 'string' && l.nome.trim() && Array.isArray(l.itens)).map(l => ({
+    id: validBackupId(l.id) || uid(), nome: l.nome.slice(0, 100),
+    validade: validValidadeProduto(l.validade) || '',
+    itens: l.itens.filter(it => it && typeof it === 'object' && validListaItemRef(it.id)).map(it => ({id: String(it.id), preco: (typeof it.preco === 'number' && Number.isFinite(it.preco) && it.preco > 0 && it.preco <= 1000000) ? Math.round(it.preco * 100) / 100 : null}))
+  }));
 }
 function loadDb(){
   try{
@@ -952,6 +1022,8 @@ function loadDb(){
     }
     db.clients = Array.isArray(db.clients) ? db.clients : [];
     db.cotacoes = Array.isArray(db.cotacoes) ? db.cotacoes : [];
+    db.catalogos = validCatalogos(db.catalogos);
+    db.promocoes = validPromocoes(db.promocoes);
     db.lastPrices = db.lastPrices || {};
     db.removedCatalogIds = Array.isArray(db.removedCatalogIds) ? db.removedCatalogIds.map(String) : [];
     db.removedCustomProducts = Array.isArray(db.removedCustomProducts) ? db.removedCustomProducts.filter(x => x && typeof x.nome === 'string') : [];
@@ -1145,7 +1217,7 @@ function sbClientRows(){ return db.clients.map(c => ({owner_id: sbUserId(), loca
 function sbQuoteRows(){ return db.cotacoes.map(c => ({owner_id: sbUserId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
 function sbSettingsRow(){
   const st = db.settings || {};
-  const row = {owner_id: sbUserId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim()};
+  const row = {owner_id: sbUserId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}};
   /* O logo sincroniza quando cabe: URL sempre; upload comprimido só até
      50 KB — maior que isso, fica só neste aparelho e o resto do sync não
      trava (o fallback abaixo tenta sem o logo se a coluna não existir). */
@@ -1192,7 +1264,12 @@ async function sbPush(){
      tenta de novo sem o campo novo, para não travar o resto da
      sincronização. */
   let cfgOk = false;
-  const cfgDrops = [[], ['logo'], ['previa_marca'], ['worker_previa_url'], ['logo', 'previa_marca'], ['logo', 'worker_previa_url'], ['previa_marca', 'worker_previa_url'], ['logo', 'previa_marca', 'worker_previa_url']];
+  /* Listas (Rodada 32): a coluna `listas` só existe depois de rodar
+     supabase-migracao-listas.sql. As combinações são geradas (16 no total)
+     para tentar sem cada campo novo, como já era feito com os outros. */
+  const cfgFields = ['logo', 'previa_marca', 'worker_previa_url', 'listas'];
+  const cfgDrops = [];
+  for(let mask = 0; mask < 16; mask++){ const drop = []; cfgFields.forEach((f, i) => { if(mask & (1 << i)) drop.push(f); }); cfgDrops.push(drop); }
   for(const drop of cfgDrops){
     try{ const r = sbSettingsRow(); drop.forEach(k => delete r[k]); await sbUpsert('configuracoes', [r], 'owner_id'); cfgOk = true; break; }
     catch(e){ /* tenta a próxima variante, sem o campo novo */ }
@@ -1254,6 +1331,16 @@ function sbRebuildFromServer(rows){
     if(typeof cfg.logo === 'string') next.settings.logo = validLogo(cfg.logo);
     if(typeof cfg.previa_marca === 'boolean') next.settings.previaMarca = cfg.previa_marca;
     if(typeof cfg.worker_previa_url === 'string') next.settings.workerPreviaUrl = cfg.worker_previa_url;
+    /* Listas (Rodada 32): vêm da coluna `listas` da linha de configurações.
+       Sem a coluna (migração não rodada), preserva as listas deste aparelho
+       em vez de apagá-las no pull — igual ao cache da página com a marca. */
+    if(cfg && isPlainObj(cfg.listas)){
+      next.catalogos = validCatalogos(cfg.listas.catalogos);
+      next.promocoes = validPromocoes(cfg.listas.promocoes);
+    } else {
+      next.catalogos = validCatalogos(db.catalogos);
+      next.promocoes = validPromocoes(db.promocoes);
+    }
   }
   next.settings.supabase = sbConfig(); /* a conexão é por aparelho: não viaja no banco */
   /* A página com a marca é cache por aparelho: o pull não a apaga. */
@@ -1863,6 +1950,8 @@ function showPage(page){
   if(page === 'fotos') renderMissing();
   if(page === 'clientes') renderClients();
   if(page === 'cotacoes') renderCotacoes();
+  if(page === 'catalogos') renderCatalogos();
+  if(page === 'promocoes') renderPromocoes();
   if(page === 'pedidos') renderPedidos();
   if(page === 'relatorio') renderRelatorio();
   if(page === 'painel'){ renderDraft(); renderProfileBanner(); }
@@ -2319,9 +2408,12 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
    de pedido, sem quebrar a abertura do link. */
 function decodePedido(data){
   if(!data || typeof data.o !== 'string' || !UUID_RE.test(data.o)) return null;
-  if(typeof data.k !== 'string' || !data.k.trim() || data.k.length > 500) return null;
+  /* A chave pública viaja em 'ak' no link de catálogo/promoção (o 'k' ali é
+     o tipo do link) e em 'k' no link de cotação. */
+  const key = typeof data.ak === 'string' ? data.ak : data.k;
+  if(typeof key !== 'string' || !key.trim() || key.length > 500) return null;
   if(typeof data.u !== 'string' || !/^[a-z0-9]{20}$/.test(data.u)) return null;
-  return {owner: data.o, key: data.k.trim(), ref: data.u};
+  return {owner: data.o, key: key.trim(), ref: data.u};
 }
 function decodeQuote(raw){
   const data = unb64url(raw);
@@ -2594,6 +2686,284 @@ function reopenQuote(id){
   navigate('painel');
   toast('Cotação de ' + c.cliente + ' reaberta. Confira e gere o link novamente se precisar.');
 }
+/* ---- catálogos recorrentes e promoções (Rodada 32) ----
+   A lista guarda só a referência do produto (id do catálogo ou do produto
+   próprio); a promoção guarda o preço promocional por item. O link leva a
+   lista (ids para produtos do catálogo, dados junto para produtos próprios,
+   como o link de cotação v2) — nunca os 669 produtos dentro do link. A
+   lista "Geral" usa o marcador g:1 e o cliente reconstrói do catálogo
+   embutido (só o Diogo tem o catálogo embutido; outro vendedor tem a Geral
+   expandida em produtos próprios no link). */
+const MAX_ITENS_LISTA = 200;
+function findCatalogo(id){ return (db.catalogos || []).find(l => l.id === id); }
+function findPromocao(id){ return (db.promocoes || []).find(l => l.id === id); }
+function geralLista(){ return {id: 'geral', nome: 'Geral', geral: true, itens: []}; }
+function promoPriceOf(lista, id){
+  const it = (lista.itens || []).find(x => x && typeof x === 'object' && String(x.id) === String(id));
+  return it && typeof it.preco === 'number' ? it.preco : null;
+}
+function sellerDataOk(){
+  if(!sellerName() || !sellerWhatsapp()){ toast('Complete o nome da empresa e o WhatsApp em Personalizar → Meus dados antes de gerar o link.'); return false; }
+  return true;
+}
+function buildCatalogoData(lista, tipo){
+  const catIds = {};
+  CATALOGO.forEach(p => { catIds[String(p.id)] = true; });
+  const data = {v: 1, k: tipo, n: lista.nome, s: sellerName(), w: sellerWhatsapp()};
+  const tema = temaAtual(); if(tema !== 'azul') data.t = tema;
+  const lg = sellerLogo();
+  if(lg){ if(/^https?:\/\//i.test(lg)) data.l = lg; else if(lg.length <= 10240) data.l = lg; }
+  const isPromo = tipo === 'promocao';
+  if(isPromo) data.val = lista.validade;
+  const refs = lista.geral ? db.products.map(p => String(p.id)) : (lista.itens || []).map(r => String(r && typeof r === 'object' ? r.id : r));
+  if(lista.geral && isDiogo()){ data.g = 1; }
+  else {
+    const ids = [], customs = [];
+    refs.forEach(id => {
+      if(catIds[id]){ ids.push(Number(id)); if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) (data.pr = data.pr || {})[id] = Math.round(pr * 100); } }
+      else {
+        const prd = findProduct(id); if(!prd) return;
+        const obj = {n: prd.nome, e: prd.embalagem || '', f: String(prd.foto || '').startsWith('data:') ? '' : (prd.foto || '')};
+        const u = validUnidadesCaixa(prd.unidadesPorCaixa); if(u) obj.u = u;
+        if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) obj.p = Math.round(pr * 100); }
+        customs.push(obj);
+      }
+    });
+    if(ids.length) data.ids = ids;
+    if(customs.length) data.c = customs;
+  }
+  /* Unidades por caixa e produtos removidos: viajam compactos (só os que
+     têm unidades / só os removidos), para a página do cliente mostrar
+     "Caixa com N unidades" e não trazer de volta um produto descontinuado. */
+  const un = {};
+  refs.forEach(id => { const prd = findProduct(id); const u = prd ? validUnidadesCaixa(prd.unidadesPorCaixa) : null; if(u) un[id] = u; });
+  if(Object.keys(un).length) data.un = un;
+  if((db.removedCatalogIds || []).length) data.rm = db.removedCatalogIds.map(String);
+  /* Registro do pedido (Rodada 14): igual ao link de cotação — só com login
+     e Supabase configurado, para o pedido do catálogo aparecer no Painel. */
+  if(sbSession && sbReady()){ const ref = sbProjectRef(); if(sbUserId() && ref){ data.o = sbUserId(); data.ak = sbConfig().anonKey; data.u = ref; } }
+  return data;
+}
+function catalogoUrl(lista, tipo){
+  return location.href.split('#')[0] + '#' + tipo + '=' + b64url(buildCatalogoData(lista, tipo));
+}
+function catalogoLink(lista, tipo){
+  if(!sellerDataOk()) return '';
+  const url = catalogoUrl(lista, tipo);
+  if(url.length > 6000) toast('Link muito longo (' + url.length + ' caracteres): a lista é grande demais e pode não abrir no celular. Divida em listas menores.', true);
+  return url;
+}
+function catalogoInstrucao(lista, tipo){
+  if(tipo === 'promocao') return 'Olá! Segue a promoção ' + lista.nome + (lista.validade ? ', válida até ' + fmtDate(lista.validade) + '.' : '.') + ' Para pedir é simples: 1) Clique no link abaixo; 2) Digite a quantidade de cada produto que você quer; 3) Confira o total e toque em Enviar pedido no WhatsApp. Qualquer dúvida, me chama aqui.';
+  return 'Olá! Segue o catálogo ' + lista.nome + '. Para pedir é simples: 1) Clique no link abaixo; 2) Digite a quantidade de cada produto que você quer (ou marque "quero saber o preço"); 3) Toque em Enviar pedido no WhatsApp. Qualquer dúvida, me chama aqui.';
+}
+function findListaForLink(id, tipo){
+  if(tipo === 'promocao') return findPromocao(id);
+  if(id === 'geral') return geralLista();
+  return findCatalogo(id);
+}
+function copyCatalogoLink(id, tipo){
+  const lista = findListaForLink(id, tipo); if(!lista) return;
+  const url = catalogoLink(lista, tipo); if(!url) return;
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => toast('Link copiado!')).catch(() => prompt('Copie o link:', url));
+  else prompt('Copie o link:', url);
+}
+function shareCatalogoWhatsApp(id, tipo){
+  const lista = findListaForLink(id, tipo); if(!lista) return;
+  const url = catalogoLink(lista, tipo); if(!url) return;
+  const msg = catalogoInstrucao(lista, tipo) + '\n\n' + url;
+  location.href = 'https://api.whatsapp.com/send?text=' + encodeURIComponent(msg);
+}
+function createCatalogo(){
+  const nome = ($('#catalogo-nome').value || '').trim();
+  if(!nome){ toast('Dê um nome para a lista (ex.: Padaria).'); $('#catalogo-nome').focus(); return; }
+  if((db.catalogos || []).some(l => norm(l.nome) === norm(nome))){ toast('Já existe uma lista com esse nome.'); return; }
+  const quoteId = $('#catalogo-quote').value;
+  const itens = [];
+  let skipped = 0;
+  if(quoteId){
+    const q = db.cotacoes.find(c => c.id === quoteId);
+    (q ? q.itens : []).forEach(it => {
+      if(Array.isArray(it)){
+        const id = String(it[0]);
+        if((findProduct(id) || CATALOGO.some(p => Number(p.id) === Number(id))) && !itens.includes(id)) itens.push(id);
+        else skipped++;
+      } else skipped++;
+    });
+  }
+  const lista = {id: uid(), nome, itens};
+  db.catalogos = db.catalogos || [];
+  db.catalogos.unshift(lista);
+  saveDb(); renderCatalogos();
+  $('#catalogo-nome').value = '';
+  if(skipped) toast('Lista criada com ' + itens.length + ' produto(s); ' + skipped + ' item(ns) avulso(s) não entraram na lista.');
+  else toast('Lista "' + nome + '" criada.');
+  openCatalogoEditor(lista.id);
+}
+function createPromocao(){
+  const nome = ($('#promocao-nome').value || '').trim();
+  const validade = validValidadeProduto($('#promocao-validade').value || '');
+  if(!nome){ toast('Dê um nome para a promoção (ex.: Promoção da semana).'); $('#promocao-nome').focus(); return; }
+  if(!validade){ toast('Informe até quando vale a promoção.'); $('#promocao-validade').focus(); return; }
+  if((db.promocoes || []).some(l => norm(l.nome) === norm(nome))){ toast('Já existe uma promoção com esse nome.'); return; }
+  const lista = {id: uid(), nome, validade, itens: []};
+  db.promocoes = db.promocoes || [];
+  db.promocoes.unshift(lista);
+  saveDb(); renderPromocoes();
+  $('#promocao-nome').value = ''; $('#promocao-validade').value = '';
+  toast('Promoção "' + nome + '" criada.');
+  openPromocaoEditor(lista.id);
+}
+function deleteCatalogo(id){
+  const lista = findCatalogo(id); if(!lista) return;
+  if(!confirm('Excluir a lista "' + lista.nome + '"? O link dela para de funcionar.')) return;
+  db.catalogos = db.catalogos.filter(l => l.id !== id);
+  saveDb(); renderCatalogos();
+}
+function deletePromocao(id){
+  const lista = findPromocao(id); if(!lista) return;
+  if(!confirm('Excluir a promoção "' + lista.nome + '"? O link dela para de funcionar.')) return;
+  db.promocoes = db.promocoes.filter(l => l.id !== id);
+  saveDb(); renderPromocoes();
+}
+function renderCatalogos(){
+  const el = $('#catalogos-list'); if(!el) return;
+  const sel = $('#catalogo-quote');
+  if(sel){
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">Lista vazia — escolho os produtos</option>' + (db.cotacoes || []).map(c => '<option value="' + esc(c.id) + '">' + esc(c.cliente) + ' — ' + new Date(c.criadoEm).toLocaleDateString('pt-BR') + ' (' + c.itens.length + ' produtos)</option>').join('');
+    if(cur && (db.cotacoes || []).some(c => c.id === cur)) sel.value = cur;
+  }
+  const total = db.products.length;
+  let html = '<div class="list-row"><div><h3>Geral — todos os produtos</h3><div class="meta">' + total + ' produtos · link fixo, sempre atualizado com o catálogo</div></div>' +
+    '<div class="btn-row"><button class="btn small" data-action="copy-catalogo-link" data-id="geral">Copiar link</button>' +
+    '<button class="btn success small" data-action="share-catalogo-whatsapp" data-id="geral">Enviar no WhatsApp</button></div></div>';
+  const listas = db.catalogos || [];
+  if(!listas.length) html += '<div class="empty">Você ainda não criou nenhuma lista. Dê um nome acima e toque em “Criar lista”.</div>';
+  html += listas.map(l =>
+    '<div class="list-row"><div><h3>' + esc(l.nome) + '</h3><div class="meta">' + (l.itens || []).length + ' produtos · link fixo</div></div>' +
+    '<div class="btn-row"><button class="btn small" data-action="copy-catalogo-link" data-id="' + esc(l.id) + '">Copiar link</button>' +
+    '<button class="btn success small" data-action="share-catalogo-whatsapp" data-id="' + esc(l.id) + '">Enviar no WhatsApp</button>' +
+    '<button class="btn secondary small" data-action="edit-catalogo" data-id="' + esc(l.id) + '">Editar</button>' +
+    '<button class="btn danger small" data-action="delete-catalogo" data-id="' + esc(l.id) + '">Excluir</button></div></div>'
+  ).join('');
+  el.innerHTML = html;
+}
+function renderPromocoes(){
+  const el = $('#promocoes-list'); if(!el) return;
+  const list = db.promocoes || [];
+  if(!list.length){ el.innerHTML = '<div class="empty">Você ainda não criou nenhuma promoção. Dê um nome e uma validade acima e toque em “Criar promoção”.</div>'; return; }
+  el.innerHTML = list.map(l => {
+    const vencida = l.validade && l.validade < todayISO();
+    return '<div class="list-row"><div><h3>' + esc(l.nome) + '</h3><div class="meta">' + (l.itens || []).length + ' produtos · válida até ' + fmtDate(l.validade) + (vencida ? ' · <span style="color:var(--red)">vencida</span>' : '') + '</div></div>' +
+    '<div class="btn-row"><button class="btn small" data-action="copy-promocao-link" data-id="' + esc(l.id) + '">Copiar link</button>' +
+    '<button class="btn success small" data-action="share-promocao-whatsapp" data-id="' + esc(l.id) + '">Enviar no WhatsApp</button>' +
+    '<button class="btn secondary small" data-action="edit-promocao" data-id="' + esc(l.id) + '">Editar</button>' +
+    '<button class="btn danger small" data-action="delete-promocao" data-id="' + esc(l.id) + '">Excluir</button></div></div>';
+  }).join('');
+}
+/* Editor de lista: busca + marcação de produtos (60 por vez, como o catálogo).
+   O editor é um painel da aba, não um modal — o vendedor vê a lista e os
+   produtos na mesma tela. */
+let editorTipo = null, editorId = null, editorSel = null, editorPrecos = null, editorQuery = '', editorShown = 60;
+function openCatalogoEditor(id){
+  const lista = findCatalogo(id); if(!lista) return;
+  editorTipo = 'catalogo'; editorId = id; editorSel = new Set((lista.itens || []).map(String)); editorPrecos = null; editorQuery = ''; editorShown = 60;
+  $('#catalogo-editor-title').textContent = 'Editar lista: ' + lista.nome;
+  $('#catalogo-editor-nome').value = lista.nome;
+  $('#catalogo-editor-search').value = '';
+  $('#catalogo-editor').classList.remove('hidden');
+  renderCatalogoEditor();
+  document.getElementById('catalogo-editor').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+function openPromocaoEditor(id){
+  const lista = findPromocao(id); if(!lista) return;
+  editorTipo = 'promocao'; editorId = id; editorSel = new Set((lista.itens || []).map(it => String(it.id))); editorPrecos = {};
+  (lista.itens || []).forEach(it => { if(it && it.preco != null) editorPrecos[String(it.id)] = it.preco; });
+  editorQuery = ''; editorShown = 60;
+  $('#promocao-editor-title').textContent = 'Editar promoção: ' + lista.nome;
+  $('#promocao-editor-nome').value = lista.nome;
+  $('#promocao-editor-validade').value = lista.validade || '';
+  $('#promocao-editor-search').value = '';
+  $('#promocao-editor').classList.remove('hidden');
+  renderPromocaoEditor();
+  document.getElementById('promocao-editor').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+function closeCatalogoEditor(){ $('#catalogo-editor').classList.add('hidden'); editorTipo = null; editorId = null; }
+function closePromocaoEditor(){ $('#promocao-editor').classList.add('hidden'); editorTipo = null; editorId = null; }
+function editorFiltered(){
+  const q = norm(editorQuery);
+  if(!q) return db.products;
+  return db.products.filter(p => norm(p.nome).includes(q) || norm(p.embalagem).includes(q));
+}
+function renderCatalogoEditor(){
+  const items = editorFiltered();
+  const shown = items.slice(0, editorShown);
+  $('#catalogo-editor-list').innerHTML = shown.map(p => {
+    const checked = editorSel.has(String(p.id));
+    return '<div class="list-row"><div style="flex:1;min-width:0"><strong>' + esc(p.nome) + '</strong><div class="meta">' + esc(p.embalagem || '') + '</div></div>' +
+      '<input type="checkbox" data-change="catalogo-pick" data-id="' + esc(p.id) + '"' + (checked ? ' checked' : '') + ' style="width:22px;height:22px;flex:none" aria-label="Incluir ' + esc(p.nome) + ' na lista"></div>';
+  }).join('') || '<div class="empty">Nenhum produto encontrado para essa busca.</div>';
+  const more = $('#catalogo-editor-more');
+  more.classList.toggle('hidden', items.length <= editorShown);
+  more.textContent = items.length > editorShown ? 'Carregar mais (' + (items.length - editorShown) + ' restantes)' : 'Carregar mais';
+}
+function renderPromocaoEditor(){
+  const items = editorFiltered();
+  const shown = items.slice(0, editorShown);
+  $('#promocao-editor-list').innerHTML = shown.map(p => {
+    const checked = editorSel.has(String(p.id));
+    const pv = editorPrecos[String(p.id)];
+    return '<div class="list-row"><div style="flex:1;min-width:0"><strong>' + esc(p.nome) + '</strong><div class="meta">' + esc(p.embalagem || '') + '</div></div>' +
+      '<input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Preço R$" value="' + (pv != null ? pv : '') + '" data-change="promo-price" data-id="' + esc(p.id) + '"' + (checked ? '' : ' disabled') + ' style="width:110px;flex:none" aria-label="Preço promocional de ' + esc(p.nome) + '">' +
+      '<input type="checkbox" data-change="catalogo-pick" data-id="' + esc(p.id) + '"' + (checked ? ' checked' : '') + ' style="width:22px;height:22px;flex:none" aria-label="Incluir ' + esc(p.nome) + ' na promoção"></div>';
+  }).join('') || '<div class="empty">Nenhum produto encontrado para essa busca.</div>';
+  const more = $('#promocao-editor-more');
+  more.classList.toggle('hidden', items.length <= editorShown);
+  more.textContent = items.length > editorShown ? 'Carregar mais (' + (items.length - editorShown) + ' restantes)' : 'Carregar mais';
+}
+function onCatalogoPick(el){
+  const id = el.dataset.id;
+  if(el.checked){ editorSel.add(id); }
+  else { editorSel.delete(id); if(editorPrecos) delete editorPrecos[id]; }
+  if(editorTipo === 'promocao'){
+    const row = el.closest('.list-row');
+    const inp = row && row.querySelector('[data-change="promo-price"]');
+    if(inp){ inp.disabled = !el.checked; if(!el.checked) inp.value = ''; }
+  }
+}
+function onPromoPrice(el){
+  const id = el.dataset.id;
+  const v = Number(el.value);
+  if(!editorPrecos) editorPrecos = {};
+  if(Number.isFinite(v) && v > 0 && v <= 1000000) editorPrecos[id] = Math.round(v * 100) / 100;
+  else delete editorPrecos[id];
+}
+function saveCatalogoEditor(){
+  const lista = findCatalogo(editorId); if(!lista) return;
+  const nome = ($('#catalogo-editor-nome').value || '').trim();
+  if(!nome){ toast('A lista precisa de um nome.'); return; }
+  if((db.catalogos || []).some(l => l.id !== editorId && norm(l.nome) === norm(nome))){ toast('Já existe uma lista com esse nome.'); return; }
+  lista.nome = nome;
+  lista.itens = Array.from(editorSel);
+  saveDb(); renderCatalogos();
+  closeCatalogoEditor();
+  toast('Lista "' + nome + '" salva.');
+}
+function savePromocaoEditor(){
+  const lista = findPromocao(editorId); if(!lista) return;
+  const nome = ($('#promocao-editor-nome').value || '').trim();
+  const validade = validValidadeProduto($('#promocao-editor-validade').value || '');
+  if(!nome){ toast('A promoção precisa de um nome.'); return; }
+  if(!validade){ toast('Informe até quando vale a promoção.'); return; }
+  if((db.promocoes || []).some(l => l.id !== editorId && norm(l.nome) === norm(nome))){ toast('Já existe uma promoção com esse nome.'); return; }
+  if(!editorSel.size){ toast('Escolha ao menos um produto em promoção.'); return; }
+  lista.nome = nome; lista.validade = validade;
+  lista.itens = Array.from(editorSel).map(id => ({id, preco: editorPrecos[id] != null ? editorPrecos[id] : null}));
+  saveDb(); renderPromocoes();
+  closePromocaoEditor();
+  toast('Promoção "' + nome + '" salva.');
+}
 /* ---- produtos: novo / editar / excluir ---- */
 let pendingImage = '';
 function openProductModal(id){
@@ -2753,6 +3123,8 @@ function validateBackup(incoming){
       if(Number.isFinite(v) && v > 0) lastPrices[k] = v;
     });
   }
+  const catalogos = validCatalogos(incoming.catalogos);
+  const promocoes = validPromocoes(incoming.promocoes);
   const removedCatalogIds = (Array.isArray(incoming.removedCatalogIds) ? incoming.removedCatalogIds : []).map(String).filter(s => validId(s) || /^\d+$/.test(s));
   const removedCustom = (Array.isArray(incoming.removedCustomProducts) ? incoming.removedCustomProducts : []).map(x => {
     if(!isPlainObj(x) || typeof x.nome !== 'string') throw new Error('O arquivo tem um produto removido inválido.');
@@ -2762,7 +3134,7 @@ function validateBackup(incoming){
   });
   const st = isPlainObj(incoming.settings) ? incoming.settings : {};
   return {
-    products, clients, cotacoes, lastPrices, removedCatalogIds, removedCustomProducts: removedCustom,
+    products, clients, cotacoes, catalogos, promocoes, lastPrices, removedCatalogIds, removedCustomProducts: removedCustom,
     settings: {
       businessName: typeof st.businessName === 'string' && st.businessName.trim() ? st.businessName.slice(0, 100) : 'Festpan — Diogo',
       whatsapp: typeof st.whatsapp === 'string' && digits(st.whatsapp) ? digits(st.whatsapp).slice(0, 20) : DIOGO_WHATSAPP,
@@ -2786,7 +3158,7 @@ function importData(file){
       try{ localStorage.setItem(KEY + '.bak', JSON.stringify(db)); }catch(e){}
       db = next;
       try{ localStorage.setItem(FULLRESYNC_KEY, '1'); }catch(e){}
-      saveDb(); renderCatalog(); renderClients(); renderCotacoes(); renderDraft(); renderPersonalizar();
+      saveDb(); renderCatalog(); renderClients(); renderCotacoes(); renderCatalogos(); renderPromocoes(); renderDraft(); renderPersonalizar();
       toast('Backup importado.');
     }catch(err){ toast('Não foi possível importar: ' + err.message); }
   };
@@ -2855,10 +3227,13 @@ function restoreDefaultMessage(){
   toast('Mensagem padrão restaurada.');
 }
 /* ---- visão do cliente ---- */
-let customerData = null, quantities = {};
-function buildOrderMessage(data, qtys){
+let customerData = null, quantities = {}, priceRequests = {}, customerShown = 60;
+function buildOrderMessage(data, qtys, opts){
+  opts = opts || {};
   const lines = ['Pedido — ' + cleanText(data.vendedor || sellerName(), 100)];
   if(data.cliente) lines.push('Cotação para ' + cleanText(data.cliente));
+  if(data.modo === 'catalogo') lines.push('Catálogo: ' + cleanText(data.nome, 100));
+  if(data.modo === 'promocao') lines.push('Promoção: ' + cleanText(data.nome, 100) + (data.validade ? ' · válido até ' + fmtDate(data.validade) : ''));
   if(data.pagamento) lines.push('Pagamento: ' + PAGAMENTO_NOME(data.pagamento));
   if(data.pagamento === 'boleto') lines.push('Vencimento do boleto: ' + fmtDate(addDaysISO(data.criadaEm || todayISO(), (data.pagamentos && data.pagamentos.boletoDias) || 7)));
   lines.push('');
@@ -2871,19 +3246,25 @@ function buildOrderMessage(data, qtys){
     else p.push('Preço unitário: Vou verificar e já te passo o valor.');
     return p.join('\n');
   });
-  let msg = lines.join('\n') + '\n' + parts.join('\n\n');
+  let msg = lines.join('\n');
+  if(parts.length) msg += '\n' + parts.join('\n\n');
+  const reqNames = (opts.priceRequests || []).map(i => data.itens[i]).filter(Boolean).map(it => cleanText(it.nome, 300));
+  if(reqNames.length) msg += '\n\nQuero saber o preço:\n' + reqNames.join('\n');
   const total = chosen.reduce((s, it) => { const up = unit(it); return s + (up != null ? it.qty * up : 0); }, 0);
-  msg += '\n\nTotal geral: ' + money(total);
+  if(!opts.hideTotal) msg += '\n\nTotal geral: ' + money(total);
   msg += '\nPor favor, confirme o recebimento do pedido.';
   return msg;
 }
 function loadCustomer(){
-  const raw = location.hash.startsWith('#cotacao=') ? location.hash.slice(9) : '';
+  const h = location.hash;
+  if(h.startsWith('#catalogo=')) return loadCatalogo('catalogo', h.slice(10));
+  if(h.startsWith('#promocao=')) return loadCatalogo('promocao', h.slice(10));
+  const raw = h.startsWith('#cotacao=') ? h.slice(9) : '';
   if(!raw) return false;
   try{
     const data = decodeQuote(raw);
     if(!data || !Array.isArray(data.itens) || !data.itens.length) throw new Error('invalid');
-    customerData = data; quantities = {};
+    customerData = data; quantities = {}; priceRequests = {}; customerShown = 60;
     $('#login-view').classList.add('hidden');
     applyCustomerTheme(data.tema || 'azul');
     $('#admin-view').classList.add('hidden');
@@ -2891,6 +3272,11 @@ function loadCustomer(){
     const chOk = document.querySelector('.customer-head'); if(chOk) chOk.classList.remove('hidden');
     $('#cust-error').classList.add('hidden');
     $('#cust-summary').classList.remove('hidden');
+    $('#cust-eyebrow').textContent = 'PEDIDO / COTAÇÃO';
+    $('#cust-instruction').textContent = 'É simples: digite a quantidade de cada produto que você quer e toque em Enviar pedido no WhatsApp.';
+    const tr = $('#cust-total-row'); if(tr) tr.classList.remove('hidden');
+    const ci = $('#cust-catalogo-info'); if(ci){ ci.classList.add('hidden'); ci.textContent = ''; }
+    const lm = $('#cust-load-more'); if(lm) lm.classList.add('hidden');
     $('#cust-title').textContent = data.cliente ? 'Pedido — ' + data.cliente : 'Faça seu pedido';
     $('#cust-subtitle').textContent = (data.vendedor || sellerName()) + ' · WhatsApp ' + formatPhone(data.whatsapp || sellerWhatsapp());
     const cf = $('#cust-footer'); if(cf) cf.textContent = 'Cotação · ' + (data.vendedor || sellerName());
@@ -2916,9 +3302,99 @@ function loadCustomer(){
     return false;
   }
 }
+const MAX_ITENS_CATALOGO = 1000;
+function decodeCatalogo(raw, tipo){
+  const data = unb64url(raw);
+  if(!data || typeof data !== 'object' || data.v !== 1 || data.k !== tipo) throw new Error('invalid');
+  const nome = cleanText(data.n, 100); if(!nome) throw new Error('invalid');
+  const isPromo = tipo === 'promocao';
+  const validade = isPromo ? validValidadeProduto(data.val) : null;
+  if(isPromo && !validade) throw new Error('invalid'); /* promoção exige validade */
+  const vencida = isPromo && validade ? validade < todayISO() : false;
+  const itens = [];
+  const catIds = {};
+  CATALOGO.forEach(p => { catIds[String(p.id)] = true; });
+  const pr = isPlainObj(data.pr) ? data.pr : {};
+  const rm = new Set((Array.isArray(data.rm) ? data.rm : []).map(String));
+  const un = isPlainObj(data.un) ? data.un : {};
+  if(data.g){
+    /* Geral: todos os produtos do catálogo embutido (só o Diogo tem),
+       sem os descontinuados. */
+    CATALOGO.forEach(cp => { if(rm.has(String(cp.id))) return; itens.push({id: String(cp.id), nome: cp.nome, embalagem: cp.embalagem || '', foto: cp.foto || '', preco: null, unidadesPorCaixa: validUnidadesCaixa(un[String(cp.id)])}); });
+  } else {
+    (Array.isArray(data.ids) ? data.ids : []).forEach(rawId => {
+      const idOk = (typeof rawId === 'number' && Number.isFinite(rawId)) || validId(String(rawId));
+      if(!idOk) throw new Error('invalid');
+      if(rm.has(String(rawId))) return;
+      const src = CATALOGO.find(p => Number(p.id) === Number(rawId)) || findProduct(rawId) || null;
+      if(src) itens.push({id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: null, unidadesPorCaixa: validUnidadesCaixa(un[String(src.id)]) || validUnidadesCaixa(src.unidadesPorCaixa)});
+    });
+    (Array.isArray(data.c) ? data.c : []).forEach((obj, idx) => {
+      if(!obj || typeof obj !== 'object') throw new Error('invalid');
+      itens.push({id: 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: typeof obj.f === 'string' ? obj.f.slice(0, 2000) : '', preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), _promoCents: obj.p != null ? obj.p : null});
+    });
+  }
+  if(!itens.length || itens.length > MAX_ITENS_CATALOGO) throw new Error('invalid');
+  if(isPromo && !vencida){
+    itens.forEach(it => {
+      if(it._promoCents != null) it.preco = validLinkPrice(it._promoCents);
+      else if(pr[it.id] != null) it.preco = validLinkPrice(pr[it.id]);
+      delete it._promoCents;
+    });
+  } else itens.forEach(it => delete it._promoCents);
+  /* Links antigos não trazem vendedor: todos são do Diogo. Links novos sempre trazem. */
+  return {modo: tipo, nome, geral: !!data.g, itens, vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, tema: THEMES[data.t] ? data.t : 'azul', logo: validLogo(data.l) || sellerLogo(), validade, vencida, pedido: decodePedido(data), cliente: '', pagamentos: null};
+}
+function loadCatalogo(tipo, raw){
+  try{
+    const data = decodeCatalogo(raw, tipo);
+    if(!data || !Array.isArray(data.itens) || !data.itens.length) throw new Error('invalid');
+    customerData = data; quantities = {}; priceRequests = {}; customerShown = 60; customerPayment = null;
+    $('#login-view').classList.add('hidden');
+    applyCustomerTheme(data.tema || 'azul');
+    $('#admin-view').classList.add('hidden');
+    $('#customer-view').classList.remove('hidden');
+    const chOk = document.querySelector('.customer-head'); if(chOk) chOk.classList.remove('hidden');
+    $('#cust-error').classList.add('hidden');
+    $('#cust-summary').classList.remove('hidden');
+    const isPromo = data.modo === 'promocao';
+    $('#cust-eyebrow').textContent = isPromo ? 'PROMOÇÃO' : 'CATÁLOGO';
+    $('#cust-title').textContent = (isPromo ? 'Promoção — ' : 'Catálogo — ') + data.nome;
+    $('#cust-subtitle').textContent = (data.vendedor || sellerName()) + ' · WhatsApp ' + formatPhone(data.whatsapp || sellerWhatsapp());
+    $('#cust-instruction').textContent = isPromo
+      ? (data.vencida ? 'Esta promoção encerrou em ' + fmtDate(data.validade) + '. Os preços abaixo não valem mais — marque "quero saber o preço" para pedir o valor atual.' : 'Preços promocionais válidos até ' + fmtDate(data.validade) + '. Digite a quantidade e envie o pedido no WhatsApp.')
+      : 'Digite a quantidade do que você quer pedir ou marque "quero saber o preço". Os produtos não têm preço na lista — o vendedor confirma o valor.';
+    const cf = $('#cust-footer'); if(cf) cf.textContent = (isPromo ? 'Promoção · ' : 'Catálogo · ') + (data.vendedor || sellerName());
+    const cl = $('#cust-logo');
+    if(cl){
+      const lg = data.logo || sellerLogo();
+      if(lg){ cl.src = lg; cl.classList.remove('hidden'); }
+      else { cl.removeAttribute('src'); cl.classList.add('hidden'); }
+    }
+    const tr = $('#cust-total-row'); if(tr) tr.classList.toggle('hidden', !isPromo || !!data.vencida);
+    $('#cust-payments').classList.add('hidden');
+    renderCustomerItems();
+    return true;
+  }catch(e){
+    customerData = null;
+    $('#login-view').classList.add('hidden');
+    applyCustomerTheme('azul');
+    $('#customer-view').classList.remove('hidden');
+    const chErr = document.querySelector('.customer-head'); if(chErr) chErr.classList.add('hidden');
+    $('#cust-error').classList.remove('hidden');
+    $('#cust-products').innerHTML = '';
+    $('#cust-payments').classList.add('hidden');
+    $('#cust-summary').classList.add('hidden');
+    return false;
+  }
+}
 function renderCustomerItems(){
   const el = $('#cust-products');
-  el.innerHTML = customerData.itens.map((p, i) => {
+  const isCat = customerData.modo === 'catalogo' || customerData.modo === 'promocao';
+  const all = customerData.itens;
+  const shown = isCat ? all.slice(0, customerShown) : all;
+  const showPriceReq = isCat && (customerData.modo === 'catalogo' || customerData.vencida);
+  el.innerHTML = shown.map((p, i) => {
     const up = customerUnitPrice(p);
     const q = quantities[i] || 0;
     const sub = up != null ? q * up : 0;
@@ -2932,20 +3408,45 @@ function renderCustomerItems(){
     '<div class="qty-row"><button aria-label="Diminuir quantidade" data-action="qty" data-idx="' + i + '" data-delta="-1">−</button>' +
     '<input id="qty-' + i + '" type="number" min="0" step="1" value="' + q + '" aria-label="Quantidade de ' + esc(p.nome) + '" data-change="manual-qty" data-idx="' + i + '">' +
     '<button aria-label="Aumentar quantidade" data-action="qty" data-idx="' + i + '" data-delta="1">+</button>' +
-    '<span class="subtotal" id="sub-' + i + '">' + money(sub) + '</span><span class="units-line" id="units-' + i + '"></span></div></div></article>';
+    (up != null ? '<span class="subtotal" id="sub-' + i + '">' + money(sub) + '</span>' : '') + '<span class="units-line" id="units-' + i + '"></span></div>' +
+    (showPriceReq ? '<label class="small" style="display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer"><input type="checkbox" data-change="price-request" data-idx="' + i + '"' + (priceRequests[i] ? ' checked' : '') + ' style="width:20px;height:20px"> Quero saber o preço</label>' : '') +
+    '</div></article>';
   }).join('');
+  const lm = $('#cust-load-more');
+  if(lm){ const more = isCat && all.length > customerShown; lm.classList.toggle('hidden', !more); if(more) lm.textContent = 'Carregar mais (' + (all.length - customerShown) + ' restantes)'; }
+  updateCustomerTotal();
+}
+function clearPriceRequest(i){
+  if(!priceRequests[i]) return;
+  delete priceRequests[i];
+  const cb = document.querySelector('[data-change="price-request"][data-idx="' + i + '"]');
+  if(cb) cb.checked = false;
+}
+function setPriceRequest(i, on){
+  if(on){ priceRequests[i] = true; quantities[i] = 0; const inp = document.getElementById('qty-' + i); if(inp) inp.value = 0; }
+  else delete priceRequests[i];
   updateCustomerTotal();
 }
 function setQty(i, delta){
   const n = Math.max(0, (quantities[i] || 0) + delta);
   quantities[i] = n;
+  if(n > 0) clearPriceRequest(i);
   const inp = document.getElementById('qty-' + i); if(inp) inp.value = n;
   updateCustomerTotal();
 }
 function manualQty(i){
   const inp = document.getElementById('qty-' + i);
   const v = Math.max(0, Math.floor(Number(inp.value) || 0));
-  quantities[i] = v; inp.value = v; updateCustomerTotal();
+  quantities[i] = v; inp.value = v;
+  if(v > 0) clearPriceRequest(i);
+  updateCustomerTotal();
+}
+function updateCatalogoInfo(){
+  const info = $('#cust-catalogo-info'); if(!info) return;
+  if(!customerData || (customerData.modo !== 'catalogo' && customerData.modo !== 'promocao')){ info.classList.add('hidden'); info.textContent = ''; return; }
+  const n = Object.keys(priceRequests).filter(k => priceRequests[k] && !(quantities[k] > 0)).length;
+  if(n){ info.textContent = n + (n === 1 ? ' produto para saber o preço' : ' produtos para saber o preço'); info.classList.remove('hidden'); }
+  else { info.classList.add('hidden'); info.textContent = ''; }
 }
 function updateCustomerTotal(){
   let total = 0, count = 0;
@@ -2965,6 +3466,7 @@ function updateCustomerTotal(){
   $('#cust-total').textContent = money(total);
   $('#cust-count').textContent = count;
   updateMinWarning();
+  updateCatalogoInfo();
 }
 /* ---- pagamento na visão do cliente (Rodada 12) ---- */
 let customerPayment = null;
@@ -3047,9 +3549,11 @@ function saveOrderRecord(){
 function sendWhatsApp(){
   if(!customerData) return;
   const chosen = customerData.itens.map((p, i) => ({...p, qty: quantities[i] || 0})).filter(p => p.qty > 0);
-  if(!chosen.length){ toast('Informe a quantidade de pelo menos um produto.'); return; }
+  const isCat = customerData.modo === 'catalogo' || customerData.modo === 'promocao';
+  const reqIdx = isCat ? Object.keys(priceRequests).filter(k => priceRequests[k] && !(quantities[k] > 0)).map(Number) : [];
+  if(!chosen.length && !reqIdx.length){ toast(isCat ? 'Informe a quantidade de pelo menos um produto ou marque "quero saber o preço".' : 'Informe a quantidade de pelo menos um produto.'); return; }
   saveOrderRecord(); /* não aguarda: o WhatsApp abre mesmo se o banco falhar */
-  const msg = buildOrderMessage(customerData, quantities);
+  const msg = isCat ? buildOrderMessage(customerData, quantities, {priceRequests: reqIdx, hideTotal: customerData.modo === 'catalogo' || !!customerData.vencida}) : buildOrderMessage(customerData, quantities);
   location.href = 'https://wa.me/' + (digits(customerData.whatsapp) || sellerWhatsapp()) + '?text=' + encodeURIComponent(msg);
 }
 /* ---- eventos delegados (correção C-1) ----
@@ -3122,6 +3626,23 @@ document.addEventListener('click', e => {
     case 'test-connection': testConnection(); break;
     case 'sync-now': toast('Sincronizando…'); sbSync(); break;
     case 'migrate-to-cloud': migrateToCloud(); break;
+    case 'create-catalogo': createCatalogo(); break;
+    case 'edit-catalogo': openCatalogoEditor(id); break;
+    case 'delete-catalogo': deleteCatalogo(id); break;
+    case 'copy-catalogo-link': copyCatalogoLink(id, 'catalogo'); break;
+    case 'share-catalogo-whatsapp': shareCatalogoWhatsApp(id, 'catalogo'); break;
+    case 'save-catalogo': saveCatalogoEditor(); break;
+    case 'cancel-catalogo': closeCatalogoEditor(); break;
+    case 'catalogo-load-more': editorShown += 60; renderCatalogoEditor(); break;
+    case 'create-promocao': createPromocao(); break;
+    case 'edit-promocao': openPromocaoEditor(id); break;
+    case 'delete-promocao': deletePromocao(id); break;
+    case 'copy-promocao-link': copyCatalogoLink(id, 'promocao'); break;
+    case 'share-promocao-whatsapp': shareCatalogoWhatsApp(id, 'promocao'); break;
+    case 'save-promocao': savePromocaoEditor(); break;
+    case 'cancel-promocao': closePromocaoEditor(); break;
+    case 'promocao-load-more': editorShown += 60; renderPromocaoEditor(); break;
+    case 'cust-load-more': customerShown += 60; renderCustomerItems(); break;
     case 'qty': setQty(Number(el.dataset.idx), Number(el.dataset.delta)); break;
   }
 });
@@ -3140,6 +3661,9 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'previa-marca') onPreviaMarcaChange(el);
   else if(el.dataset.change === 'worker-url') onWorkerUrlChange(el);
   else if(el.dataset.change === 'customer-payment') selectCustomerPayment(el.value);
+  else if(el.dataset.change === 'price-request') setPriceRequest(Number(el.dataset.idx), el.checked);
+  else if(el.dataset.change === 'catalogo-pick') onCatalogoPick(el);
+  else if(el.dataset.change === 'promo-price') onPromoPrice(el);
 });
 document.addEventListener('input', e => {
   const el = e.target.closest('[data-input]');
@@ -3148,6 +3672,8 @@ document.addEventListener('input', e => {
   else if(el.dataset.input === 'logo-url') previewLogoUrl(el);
   else if(el.dataset.input === 'modal-image') previewModalImage();
   else if(el.dataset.input === 'custom-preview') updateCustomPreview();
+  else if(el.dataset.input === 'catalogo-search'){ editorQuery = el.value; editorShown = 60; renderCatalogoEditor(); }
+  else if(el.dataset.input === 'promocao-search'){ editorQuery = el.value; editorShown = 60; renderPromocaoEditor(); }
 });
 /* ---- init ---- */
 document.addEventListener('click', e => { if(e.target && e.target.id === 'lightbox-img') e.target.classList.toggle('zoomed'); });
@@ -3156,7 +3682,7 @@ function init(){
   $('#draft-client').addEventListener('input', () => { draft.cliente = $('#draft-client').value; updateClientSuggestions(); saveDraft(); });
   $('#catalog-search').addEventListener('input', e => { catalogQuery = e.target.value; catalogShown = BATCH; renderCatalog(); });
   $('#import-file').addEventListener('change', e => { importData(e.target.files && e.target.files[0]); e.target.value = ''; });
-  updateStats(); updateClientSuggestions(); renderDraft(); renderDraftPayments(); renderClients(); renderCotacoes(); renderPedidos(); renderRelatorio();
+  updateStats(); updateClientSuggestions(); renderDraft(); renderDraftPayments(); renderClients(); renderCotacoes(); renderCatalogos(); renderPromocoes(); renderPedidos(); renderRelatorio();
   /* Aviso de link enviado guardado antes de abrir o WhatsApp: mostra ao voltar. */
   try{ const st = localStorage.getItem(KEY + '.sentToast'); if(st){ localStorage.removeItem(KEY + '.sentToast'); toast(st); } }catch(e){}
   const loginEnter = e => { if(e.key === 'Enter') loginSubmit(); };
@@ -3190,7 +3716,7 @@ document.addEventListener('keydown', e => {
 });
 window.addEventListener('hashchange', () => {
   if(handleAuthHash()) return;
-  if(location.hash.startsWith('#cotacao=')){ loadCustomer(); }
+  if(location.hash.startsWith('#cotacao=') || location.hash.startsWith('#catalogo=') || location.hash.startsWith('#promocao=')){ loadCustomer(); }
   else {
     $('#customer-view').classList.add('hidden');
     /* Portão de login (Rodada 31): igual ao do init — sem sessão e sem
@@ -3204,6 +3730,7 @@ window.addEventListener('hashchange', () => {
 window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
 sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
+buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes,
 get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; }};
 init();
 </script>
