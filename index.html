@@ -384,6 +384,7 @@ img{max-width:100%}
       <li>Ou toque em “Da galeria / arquivos” e escolha a foto no celular ou no computador.</li>
     </ol>
     <div class="notice warn">Use somente a foto do produto exato, com a mesma marca e a mesma embalagem. Nunca use a foto de outro produto, de outra marca ou uma ilustração gerada.</div>
+    <div class="field" style="margin-top:14px"><span class="lbl">Fotos da galeria na nuvem</span><div class="btn-row"><button class="btn secondary" data-action="upload-pending-photos">Enviar fotos da galeria para a nuvem</button></div><span class="small muted" id="pending-photos-info">As fotos da galeria ficam salvas neste aparelho. Envie para a nuvem para elas aparecerem na página do cliente.</span></div>
     <div id="missing-list"></div>
   </div>
 </section>
@@ -771,6 +772,22 @@ async function uploadLogoToStorage(blob, ext){
   const r = await fetch(c.url + '/storage/v1/object/logos/' + path, {method: 'POST', headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': blob.type || 'image/png', 'x-upsert': 'true'}, body: blob});
   if(!r.ok) return '';
   return c.url + '/storage/v1/object/public/logos/' + path;
+}
+/* Upload da foto do produto para o bucket público `fotos` (Rodada 35):
+   o arquivo fica em <id-do-vendedor>/produto-<id-do-produto>.jpg e a URL
+   pública é guardada como foto do produto — é ela que viaja no link e
+   aparece na página do cliente. O upload sobrescreve a foto anterior do
+   mesmo produto. Devolve '' se falhar — nesse caso a foto fica como data
+   URL neste aparelho, como hoje. */
+async function uploadProductPhotoToStorage(blob, productId){
+  const c = sbConfig();
+  const ok = await sbEnsureToken();
+  if(!ok || !sbUserId() || !blob) return '';
+  const safeId = String(productId).replace(/[^A-Za-z0-9_-]/g, '_');
+  const path = sbUserId() + '/produto-' + safeId + '.jpg';
+  const r = await fetch(c.url + '/storage/v1/object/fotos/' + path, {method: 'POST', headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': 'image/jpeg', 'x-upsert': 'true'}, body: blob});
+  if(!r.ok) return '';
+  return c.url + '/storage/v1/object/public/fotos/' + path;
 }
 function useLogoFile(input){
   const f = input.files && input.files[0]; if(!f) return;
@@ -1870,6 +1887,9 @@ function renderMissing(){
   var missing = missingProducts();
   var cc = $('#missing-count');
   if(cc) cc.textContent = missing.length + (missing.length === 1 ? ' produto sem foto' : ' produtos sem foto') + ' de ' + db.products.length + ' no catálogo';
+  var pend = db.products.filter(function(p){ return String(p.foto || '').indexOf('data:') === 0; }).length;
+  var pi = $('#pending-photos-info');
+  if(pi) pi.textContent = pend ? pend + (pend === 1 ? ' foto da galeria só neste aparelho. Envie para a nuvem para ela aparecer na página do cliente.' : ' fotos da galeria só neste aparelho. Envie para a nuvem para elas aparecerem na página do cliente.') : 'Nenhuma foto da galeria pendente — todas já estão na nuvem.';
   var list = $('#missing-list'); if(!list) return;
   if(!missing.length){ list.innerHTML = '<div class="empty">Tudo com foto! O catálogo está completo.</div>'; return; }
   list.innerHTML = missing.map(function(p){
@@ -1909,11 +1929,42 @@ function compressImageFile(file, done){
 }
 function useMissingFile(input, id){
   const f = input.files && input.files[0]; if(!f) return;
-  compressImageFile(f, dataUrl => {
+  compressImageFile(f, async dataUrl => {
     const p = findProduct(id); if(!p) return;
-    p.foto = dataUrl; p.fotoRemoved = false; saveDb(); renderMissing(); renderCatalog();
-    toast('Foto salva para ' + p.nome + '.');
+    let foto = dataUrl, uploaded = false, tried = false;
+    /* Logado e com banco: a foto da galeria sobe para o bucket `fotos` e
+       a URL pública é guardada — é ela que aparece na página do cliente.
+       Sem login, sem banco ou se o upload falhar, fica a data URL como
+       hoje, sem travar nada. */
+    if(sbSession && sbReady() && sbUserId()){
+      tried = true;
+      const blob = dataUrlToBlob(dataUrl);
+      if(blob){ const pub = await uploadProductPhotoToStorage(blob, id).catch(() => ''); if(pub){ foto = pub; uploaded = true; } }
+    }
+    p.foto = foto; p.fotoRemoved = false; saveDb(); renderMissing(); renderCatalog();
+    if(uploaded) toast('Foto salva e enviada para a nuvem. Ela aparece na página do cliente.');
+    else if(tried) toast('Foto salva neste aparelho, mas não foi possível enviá-la para a nuvem. Ela não aparece na página do cliente por enquanto.', true);
+    else toast('Foto salva para ' + p.nome + '.');
   });
+}
+/* Envia para a nuvem as fotos da galeria já salvas neste aparelho
+   (Rodada 35): percorre os produtos com foto em data URL, sobe cada uma
+   para o bucket `fotos` e troca a foto pela URL pública. */
+async function uploadPendingPhotos(){
+  if(!sbSession || !sbReady() || !sbUserId()){ toast('Faça login para enviar as fotos para a nuvem.'); return; }
+  const pendentes = db.products.filter(p => String(p.foto || '').startsWith('data:'));
+  if(!pendentes.length){ toast('Nenhuma foto da galeria pendente — todas já estão na nuvem.'); return; }
+  toast('Enviando ' + pendentes.length + ' foto(s) para a nuvem...');
+  let ok = 0;
+  for(const p of pendentes){
+    const blob = dataUrlToBlob(p.foto);
+    if(!blob) continue;
+    const pub = await uploadProductPhotoToStorage(blob, p.id).catch(() => '');
+    if(pub){ p.foto = pub; ok++; }
+  }
+  saveDb(); renderMissing(); renderCatalog(); renderDraft();
+  if(ok === pendentes.length) toast(ok + ' foto(s) enviada(s) para a nuvem. Agora elas aparecem na página do cliente.');
+  else toast(ok + ' de ' + pendentes.length + ' foto(s) enviada(s). As restantes ficam só neste aparelho por enquanto.', true);
 }
 function previewMissingUrl(input){
   var row = input.closest('[data-missing-id]'); if(!row) return;
@@ -3070,7 +3121,7 @@ function openProductModal(id){
   if(!overlayOpen) pushOverlayState('modal');
   const firstField = $('#m-product-name'); if(firstField) firstField.focus();
 }
-function saveProduct(id){
+async function saveProduct(id){
   const nome = $('#m-product-name').value.trim();
   const embalagem = $('#m-product-emb').value.trim();
   let foto = $('#m-product-image').value.trim();
@@ -3079,18 +3130,30 @@ function saveProduct(id){
   const caixaRaw = $('#m-product-caixa').value.trim();
   const caixa = validUnidadesCaixa(caixaRaw);
   if(caixaRaw !== '' && caixa == null){ toast('Unidades por caixa inválidas. Informe um número inteiro maior que zero, ou deixe em branco.'); return; }
+  /* Foto da galeria (Rodada 35): sobe para o bucket `fotos` e guarda a URL
+     pública, para a foto aparecer na página do cliente. Sem login, sem
+     banco ou se o upload falhar, fica a data URL como hoje. */
+  const pid = id || ('x' + uid());
+  let fotoNuvem = false, fotoTentada = false;
+  if(foto && foto.startsWith('data:') && sbSession && sbReady() && sbUserId()){
+    fotoTentada = true;
+    const blob = dataUrlToBlob(foto);
+    if(blob){ const pub = await uploadProductPhotoToStorage(blob, pid).catch(() => ''); if(pub){ foto = pub; fotoNuvem = true; } }
+  }
   if(id){
     const p = findProduct(id); if(!p) return;
     p.nome = nome; p.embalagem = embalagem; p.foto = foto;
     p.fotoRemoved = !foto; p.editado = true;
     if(caixa) p.unidadesPorCaixa = caixa; else delete p.unidadesPorCaixa;
   } else {
-    const np = {id: 'x' + uid(), nome, embalagem, foto};
+    const np = {id: pid, nome, embalagem, foto};
     if(caixa) np.unidadesPorCaixa = caixa;
     db.products.push(np);
   }
   pendingImage = ''; saveDb(); closeModal(); renderCatalog(); renderDraft(); renderMissing();
-  toast('Produto salvo.');
+  if(fotoNuvem) toast('Produto salvo. Foto enviada para a nuvem — ela aparece na página do cliente.');
+  else if(fotoTentada) toast('Produto salvo neste aparelho, mas a foto não foi enviada para a nuvem. Ela não aparece na página do cliente por enquanto.', true);
+  else toast('Produto salvo.');
 }
 function removeProductPhoto(id){
   const p = findProduct(id); if(!p || !p.foto) return;
@@ -3733,6 +3796,7 @@ document.addEventListener('click', e => {
     case 'copy-promocao-link': copyCatalogoLink(id, 'promocao'); break;
     case 'share-promocao-whatsapp': shareCatalogoWhatsApp(id, 'promocao'); break;
     case 'apply-promo-paste': applyPromoPaste(); break;
+    case 'upload-pending-photos': uploadPendingPhotos(); break;
     case 'save-promocao': savePromocaoEditor(); break;
     case 'cancel-promocao': closePromocaoEditor(); break;
     case 'promocao-load-more': editorShown += 60; renderPromocaoEditor(); break;
