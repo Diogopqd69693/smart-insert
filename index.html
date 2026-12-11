@@ -86,8 +86,8 @@ img{max-width:100%}
 .field input,.field textarea,.field select,.search{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px 13px;min-height:48px;outline:none;width:100%}
 .field input:focus,.field textarea:focus,.field select:focus,.search:focus{border-color:var(--brand);box-shadow:0 0 0 4px var(--ring)}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
-.check-list{display:flex;flex-wrap:wrap;gap:10px 20px;margin:6px 0 4px}
-.check-list label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;min-height:44px}
+.check-list{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 4px}
+.check-list label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:8px 14px;background:#fff}
 .check-list input{width:22px;height:22px;accent-color:var(--brand);flex:none}
 .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .toolbar .search{flex:1;min-width:200px;max-width:420px}
@@ -186,6 +186,11 @@ img{max-width:100%}
 .service-check{display:flex;align-items:center;gap:10px;margin-top:10px;cursor:pointer;font-weight:700;font-size:15px;min-height:44px}
 .service-check input{width:26px;height:26px;accent-color:var(--brand);flex:none}
 .service-check .subtotal{margin-left:auto}
+.slot-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.slot-btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:700;cursor:pointer;min-height:44px;color:var(--ink)}
+.slot-btn.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.slot-btn:disabled{opacity:.45;cursor:not-allowed;text-decoration:line-through}
+.bloqueio-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line-soft);font-size:14px}
 .summary{margin-top:16px;padding:22px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);position:sticky;bottom:12px;z-index:15}
 .summary-line{display:flex;justify-content:space-between;gap:12px;margin:8px 0;color:var(--ink-soft)}
 .summary-total{border-top:1px solid var(--line);margin-top:14px;padding-top:14px;display:flex;justify-content:space-between;align-items:center;font-weight:800}
@@ -465,7 +470,7 @@ img{max-width:100%}
 <section id="page-personalizar" class="page hidden">
   <div class="page-head"><div class="eyebrow">PERSONALIZAR</div><h1>Mensagem e tema do link</h1><p class="muted" style="margin:0">Deixe o link com a sua cara: escolha o que o cliente recebe junto com o link e as cores da página dele.</p></div>
   <div class="panel"><h2>Mensagem que vai com o link</h2>
-    <p class="muted small" style="margin:6px 0 12px">Essa mensagem é enviada junto com o link no WhatsApp. Na prévia abaixo, o link entra no lugar de “[link da cotação]”.</p>
+    <p class="muted small" style="margin:6px 0 12px">Essa é a saudação enviada junto com o link no WhatsApp — escreva do seu jeito, com o nome do seu negócio (ex.: "Olá! Aqui é a Fulana Coiffeur, ofereço serviços e produtos. Faça seu pedido pelo link:"). Escrevendo {empresa}, entra o nome da empresa de Meus dados. Na prévia abaixo, o link entra no lugar de “[link da cotação]”.</p>
     <div class="field"><label for="custom-message">Mensagem para o cliente</label>
     <textarea id="custom-message" rows="6" data-input="custom-preview"></textarea></div>
     <div class="btn-row">
@@ -550,7 +555,40 @@ img{max-width:100%}
     <div class="field" style="margin-top:8px"><label for="seller-observacao">Observação para o cliente</label>
     <textarea id="seller-observacao" rows="3" maxlength="300" placeholder="Ex.: Cancelamento com até 24h de antecedência."></textarea>
     <span class="small muted">Aparece na página do cliente e vai junto na mensagem do WhatsApp, para ficar registrado na conversa. Deixe em branco para não mostrar nada.</span></div>
+    <div class="field" style="margin-top:14px"><span class="lbl">Horário de funcionamento</span>
+      <div class="check-list" id="seller-func-dias">
+        <label><input type="checkbox" value="1"> Seg</label>
+        <label><input type="checkbox" value="2"> Ter</label>
+        <label><input type="checkbox" value="3"> Qua</label>
+        <label><input type="checkbox" value="4"> Qui</label>
+        <label><input type="checkbox" value="5"> Sex</label>
+        <label><input type="checkbox" value="6"> Sáb</label>
+        <label><input type="checkbox" value="0"> Dom</label>
+      </div>
+      <div class="form-grid" style="margin-top:8px">
+        <div class="field"><label for="seller-func-inicio">Abre às</label><input id="seller-func-inicio" type="time"></div>
+        <div class="field"><label for="seller-func-fim">Fecha às</label><input id="seller-func-fim" type="time"></div>
+        <div class="field"><label for="seller-func-intervalo">Horários de</label>
+          <select id="seller-func-intervalo">
+            <option value="30">30 em 30 min</option>
+            <option value="45">45 em 45 min</option>
+            <option value="60" selected>1 em 1 hora</option>
+            <option value="90">1h30 em 1h30</option>
+            <option value="120">2 em 2 horas</option>
+          </select></div>
+      </div>
+      <span class="small muted">Com o funcionamento preenchido, o cliente vê os dias e horários livres na página e só marca vaga que existe. Sem preencher, ele escolhe dia e horário livremente e você confirma.</span>
+    </div>
     <div class="btn-row"><button class="btn" data-action="save-servico">Salvar agendamento e sinal</button></div>
+    <div class="field" style="margin-top:16px"><span class="lbl">Horários já marcados (indisponíveis)</span>
+      <p class="small muted" style="margin:4px 0 8px">Marque aqui os horários que já estão ocupados: eles aparecem riscados na página do cliente e ninguém marca por cima.</p>
+      <div class="form-grid">
+        <div class="field"><label for="seller-bloqueio-data">Dia</label><input id="seller-bloqueio-data" type="date"></div>
+        <div class="field"><label for="seller-bloqueio-hora">Horário</label><input id="seller-bloqueio-hora" type="time"></div>
+      </div>
+      <div class="btn-row" style="margin-top:8px"><button class="btn secondary small" data-action="add-bloqueio">Marcar como indisponível</button></div>
+      <div id="seller-bloqueios" style="margin-top:8px"></div>
+    </div>
   </div>
   <div class="panel"><h2>Tema da página do cliente</h2>
     <p class="muted small" style="margin:6px 0 12px">O tema viaja dentro do link e muda as cores da página que o cliente abre. O painel aqui continua azul.</p>
@@ -584,11 +622,12 @@ img{max-width:100%}
     <div style="text-align:center;margin:0 0 14px"><button class="btn secondary hidden" id="cust-load-more" data-action="cust-load-more">Carregar mais</button></div>
     <div id="cust-agendamento" class="hidden" style="margin-bottom:14px">
       <div class="panel"><h2>Agendamento</h2>
-        <p class="small muted" style="margin:6px 0 10px">Escolha o dia e o horário que você prefere. O vendedor confirma no WhatsApp.</p>
+        <p class="small muted" id="cust-funcionamento" style="margin:6px 0 10px">Escolha o dia e o horário que você prefere. O vendedor confirma no WhatsApp.</p>
         <div class="form-grid">
           <div class="field"><label for="cust-ag-data">Dia</label><input id="cust-ag-data" type="date" data-change="agendamento-data"></div>
-          <div class="field"><label for="cust-ag-hora">Horário</label><input id="cust-ag-hora" type="time" data-change="agendamento-hora"></div>
+          <div class="field" id="cust-ag-hora-field"><label for="cust-ag-hora">Horário</label><input id="cust-ag-hora" type="time" data-change="agendamento-hora"></div>
         </div>
+        <div id="cust-slots"></div>
       </div>
     </div>
     <div id="cust-servico-info" class="hidden" style="margin-bottom:14px">
@@ -882,23 +921,23 @@ function removeLogo(){
   toast('Logo removido.');
 }
 
-const INSTRUCAO = 'Olá! Segue sua cotação Festpan. Para pedir é simples: 1) Clique no link abaixo; 2) Toque na foto de um produto para ampliar e ver melhor; 3) Digite a quantidade de cada produto que você quer; 4) Confira o total e toque em Enviar pedido no WhatsApp. Qualquer dúvida, me chama aqui.';
+const INSTRUCAO = 'Olá! Segue sua cotação. Para pedir é simples: 1) Clique no link abaixo; 2) Toque na foto de um produto para ampliar e ver melhor; 3) Digite a quantidade de cada produto que você quer; 4) Confira o total e toque em Enviar pedido no WhatsApp. Qualquer dúvida, me chama aqui.';
 const THEMES = {
-  azul: {nome: 'Azul Festpan', brand: '#0b3d5c', brandDark: '#082c42', accent: '#d96c1e', accentInk: '#a34d0c', green: '#1e7a4c', greenDark: '#14603b', bg: '#f4f6f8', card: '#ffffff', ink: '#1a2a3a', muted: '#5a6b7c', line: '#dce3e8', lineSoft: '#e9eef2'},
-  vermelho: {nome: 'Vermelho Festpan', brand: '#b3261e', brandDark: '#8f1d16', accent: '#d96c1e', accentInk: '#a34d0c', green: '#1e7a4c', greenDark: '#14603b', bg: '#fdf3f2', card: '#ffffff', ink: '#2b1a1a', muted: '#5a6b7c', line: '#e8d5d3', lineSoft: '#f0e3e1'},
+  azul: {nome: 'Azul', brand: '#0b3d5c', brandDark: '#082c42', accent: '#d96c1e', accentInk: '#a34d0c', green: '#1e7a4c', greenDark: '#14603b', bg: '#f4f6f8', card: '#ffffff', ink: '#1a2a3a', muted: '#5a6b7c', line: '#dce3e8', lineSoft: '#e9eef2'},
+  vermelho: {nome: 'Vermelho', brand: '#b3261e', brandDark: '#8f1d16', accent: '#d96c1e', accentInk: '#a34d0c', green: '#1e7a4c', greenDark: '#14603b', bg: '#fdf3f2', card: '#ffffff', ink: '#2b1a1a', muted: '#5a6b7c', line: '#e8d5d3', lineSoft: '#f0e3e1'},
   verde: {nome: 'Verde', brand: '#14603b', brandDark: '#0d4a2c', accent: '#d96c1e', accentInk: '#a34d0c', green: '#1e7a4c', greenDark: '#14603b', bg: '#f2f7f3', card: '#ffffff', ink: '#1a2a3a', muted: '#5a6b7c', line: '#d5e3da', lineSoft: '#e3ebe5'},
   escuro: {nome: 'Escuro', brand: '#2f7ea8', brandDark: '#256b8f', accent: '#e08a3c', accentInk: '#f2a65e', green: '#4caf7d', greenDark: '#3a8f66', bg: '#10181f', card: '#1b2833', ink: '#f2f6f8', muted: '#a9bcc9', line: '#33465a', lineSoft: '#2a3d4e'}
 };
 const THEME_VARS = {brand: '--brand', brandDark: '--brand-dark', accent: '--accent', accentInk: '--accent-ink', green: '--green', greenDark: '--green-dark', bg: '--bg', card: '--card', ink: '--ink', muted: '--muted', line: '--line', lineSoft: '--line-soft'};
 function themeVarsStyle(t){ return Object.keys(THEME_VARS).map(k => THEME_VARS[k] + ':' + t[k]).join(';'); }
-/* A instrução padrão menciona a Festpan só quando o vendedor é o Diogo
-   (o padrão); para outro vendedor, a versão neutra. O texto é editável em
-   Personalizar — a mensagem salva pelo vendedor sempre manda. */
-function defaultInstrucao(){
-  if(sellerName() !== 'Festpan — Diogo') return INSTRUCAO.replace('sua cotação Festpan', 'sua cotação');
-  return INSTRUCAO;
-}
-function mensagemCliente(){ return (db.settings && db.settings.mensagem) || defaultInstrucao(); }
+/* Saudação editável (Rodada 41): o padrão é neutro para qualquer
+   vendedor — nada de empresa fixa no texto. Quem quiser se apresentar
+   ("Fulana Coiffeur, ofereço serviços e produtos...") escreve do seu
+   jeito em Personalizar; {empresa} vira o nome da empresa de Meus dados
+   na hora de enviar. A mensagem salva pelo vendedor sempre manda. */
+function defaultInstrucao(){ return INSTRUCAO; }
+function fillEmpresa(tpl){ return String(tpl || '').split('{empresa}').join(sellerName() || ''); }
+function mensagemCliente(){ return fillEmpresa((db.settings && db.settings.mensagem) || defaultInstrucao()); }
 /* Mensagens do catálogo e da promoção (Rodada 36): editáveis em
    Personalizar, como a da cotação. {nome} vira o nome da lista e
    {validade} a validade da promoção, na hora de enviar. */
@@ -907,7 +946,7 @@ const INSTRUCAO_PROMOCAO = 'Olá! Segue a promoção {nome}, válida até {valid
 function mensagemCatalogo(){ return (db.settings && db.settings.mensagemCatalogo) || INSTRUCAO_CATALOGO; }
 function mensagemPromocao(){ return (db.settings && db.settings.mensagemPromocao) || INSTRUCAO_PROMOCAO; }
 function fillInstrucao(tpl, lista){
-  return String(tpl || '').split('{nome}').join(lista.nome || '').split('{validade}').join(lista.validade ? fmtDate(lista.validade) : '');
+  return fillEmpresa(String(tpl || '').split('{nome}').join(lista.nome || '').split('{validade}').join(lista.validade ? fmtDate(lista.validade) : ''));
 }
 function temaAtual(){ return (db.settings && THEMES[db.settings.tema]) ? db.settings.tema : 'azul'; }
 const THUMB_URL = 'https://diogopqd69693.github.io/smart-insert/thumbnail.jpg';
@@ -992,24 +1031,58 @@ function setItemMode(id, modo){
   else delete db.itemModes[String(id)];
   saveDb();
 }
+/* Funcionamento e horários indisponíveis (Rodada 41): o vendedor define
+   dias/horas de funcionamento e marca os horários já ocupados; o cliente
+   vê as vagas na página e só marca horário livre. Sem funcionamento
+   preenchido, vale o dia/horário livre da Rodada 40. */
+const FUNC_INTERVALOS = [15, 30, 45, 60, 90, 120];
+function validHora(v){ return typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : ''; }
+function horaMin(v){ const p = String(v).split(':'); return Number(p[0]) * 60 + Number(p[1]); }
+function minHora(m){ return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+function validFuncionamento(f){
+  if(!f || typeof f !== 'object') return null;
+  const dias = Array.from(new Set((Array.isArray(f.dias) ? f.dias : []).map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))).sort();
+  const inicio = validHora(f.inicio), fim = validHora(f.fim);
+  let intervalo = Number(f.intervalo);
+  if(!FUNC_INTERVALOS.includes(intervalo)) intervalo = 60;
+  if(!dias.length || !inicio || !fim || horaMin(fim) <= horaMin(inicio)) return null;
+  return {dias, inicio, fim, intervalo};
+}
+function validBloqueios(list){
+  const hoje = todayISO();
+  const out = Array.from(new Set((Array.isArray(list) ? list : []).filter(x =>
+    typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(x) &&
+    isRealDateISO(x.slice(0, 10)) && x.slice(0, 10) >= hoje))).sort();
+  return out.slice(0, 300);
+}
 function servicoSettings(){
   const st = db.settings || {};
-  return {agendamento: !!st.agendamento, sinalPct: validSinalPct(st.sinalPct), observacao: String(st.observacaoCliente || '').trim().slice(0, 300)};
+  return {agendamento: !!st.agendamento, sinalPct: validSinalPct(st.sinalPct),
+    observacao: String(st.observacaoCliente || '').trim().slice(0, 300),
+    funcionamento: validFuncionamento(st.funcionamento), bloqueios: validBloqueios(st.bloqueios)};
 }
 /* Campos de serviço no payload do link: só entram quando ligados, para o
    link de quem não usa continuar byte a byte o de hoje. */
 function servicoPayload(data){
   const sv = servicoSettings();
-  if(sv.agendamento) data.ag = 1;
+  if(sv.agendamento){
+    data.ag = 1;
+    if(sv.funcionamento) data.fn = {d: sv.funcionamento.dias, i: sv.funcionamento.inicio, f: sv.funcionamento.fim, n: sv.funcionamento.intervalo};
+    if(sv.bloqueios.length) data.bl = sv.bloqueios;
+  }
   if(sv.sinalPct) data.sp = sv.sinalPct;
   if(sv.observacao) data.obs = sv.observacao;
   return data;
 }
 function decodeServico(data){
+  const fn = data && data.fn && typeof data.fn === 'object'
+    ? validFuncionamento({dias: data.fn.d, inicio: data.fn.i, fim: data.fn.f, intervalo: data.fn.n}) : null;
   return {
     agendamento: !!(data && data.ag),
     sinalPct: validSinalPct(data && data.sp),
     observacao: cleanText((data && data.obs) || '', 300),
+    funcionamento: fn,
+    bloqueios: validBloqueios(data && data.bl),
     agendamentoEscolhido: null
   };
 }
@@ -1118,7 +1191,7 @@ function defaultDb(isDiogoUser){
   if(isDiogoUser === undefined) isDiogoUser = false; /* banco novo nasce vazio: só o Diogo carrega o catálogo Festpan */
   return {
     products: isDiogoUser ? CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})) : [],
-    clients: [], cotacoes: [], catalogos: [], promocoes: [], lastPrices: {}, itemModes: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', mensagemCatalogo: '', mensagemPromocao: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(), agendamento: false, sinalPct: 0, observacaoCliente: '', supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
+    clients: [], cotacoes: [], catalogos: [], promocoes: [], lastPrices: {}, itemModes: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', mensagemCatalogo: '', mensagemPromocao: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(), agendamento: false, sinalPct: 0, observacaoCliente: '', funcionamento: null, bloqueios: [], supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
   };
 }
 /* Listas de catálogo e promoções (Rodada 32): a lista guarda só a
@@ -1186,6 +1259,8 @@ function loadDb(){
     if(typeof db.settings.agendamento !== 'boolean') db.settings.agendamento = false;
     db.settings.sinalPct = validSinalPct(db.settings.sinalPct);
     if(typeof db.settings.observacaoCliente !== 'string') db.settings.observacaoCliente = '';
+    db.settings.funcionamento = validFuncionamento(db.settings.funcionamento);
+    db.settings.bloqueios = validBloqueios(db.settings.bloqueios);
     db.itemModes = validItemModes(db.itemModes);
     /* Mescla o catálogo embutido novo com o salvo: produtos novos entram,
        foto embutida preenche produto salvo sem foto, e foto que o Diogo
@@ -1481,6 +1556,8 @@ function sbRebuildFromServer(rows){
   next.settings.agendamento = !!(db.settings && db.settings.agendamento);
   next.settings.sinalPct = validSinalPct(db.settings && db.settings.sinalPct);
   next.settings.observacaoCliente = (db.settings && db.settings.observacaoCliente) || '';
+  next.settings.funcionamento = validFuncionamento(db.settings && db.settings.funcionamento);
+  next.settings.bloqueios = validBloqueios(db.settings && db.settings.bloqueios);
   next.clients = (rows.clientes || []).map(r => ({id: String(r.local_id), nome: r.nome || '', whatsapp: r.whatsapp || ''}));
   next.cotacoes = (rows.cotacoes || []).map(r => ({id: String(r.local_id), cliente: r.cliente || '', validade: r.validade || '', itens: Array.isArray(r.itens) ? r.itens : [], url: r.url || '', criadoEm: r.criado_em || r.created_at || new Date().toISOString(), pagamentos: r.pagamentos ? normPagamentos(r.pagamentos) : null}));
   const cfg = (rows.configuracoes || [])[0];
@@ -1502,6 +1579,8 @@ function sbRebuildFromServer(rows){
       next.settings.agendamento = !!cfg.servico.agendamento;
       next.settings.sinalPct = validSinalPct(cfg.servico.sinalPct);
       next.settings.observacaoCliente = typeof cfg.servico.observacao === 'string' ? cfg.servico.observacao.slice(0, 300) : '';
+      next.settings.funcionamento = validFuncionamento(cfg.servico.funcionamento);
+      next.settings.bloqueios = validBloqueios(cfg.servico.bloqueios);
       next.itemModes = validItemModes(cfg.servico.itemModes);
     }
     /* Sem a coluna servico (migração não rodada), valem os valores deste
@@ -2706,7 +2785,7 @@ function decodeQuote(raw){
     return {id, nome: cleanText(it.nome, 300), embalagem: cleanText(it.embalagem, 200), foto: typeof it.foto === 'string' ? it.foto.slice(0, 2000) : '', preco: it.preco == null ? null : validLinkPrice(Math.round(Number(it.preco) * 100))};
   });
   if(!itens.length) throw new Error('invalid');
-  return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', criadaEm: '', vendedor: cleanText(data.vendedor, 100) || 'Festpan — Diogo', whatsapp: digits(data.whatsapp || '') || DIOGO_WHATSAPP, itens, tema: 'azul', pagamentos: null, pedido: null, agendamento: false, sinalPct: 0, observacao: '', agendamentoEscolhido: null};
+  return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', criadaEm: '', vendedor: cleanText(data.vendedor, 100) || 'Festpan — Diogo', whatsapp: digits(data.whatsapp || '') || DIOGO_WHATSAPP, itens, tema: 'azul', pagamentos: null, pedido: null, agendamento: false, sinalPct: 0, observacao: '', funcionamento: null, bloqueios: [], agendamentoEscolhido: null};
 }
 /* Prévia do link por vendedor via Cloudflare Worker (Rodada 26): com o
    interruptor ligado e o vendedor logado, o aplicativo baixa o index.html
@@ -3567,6 +3646,8 @@ function validateBackup(incoming){
       agendamento: st.agendamento === true,
       sinalPct: validSinalPct(st.sinalPct),
       observacaoCliente: typeof st.observacaoCliente === 'string' ? st.observacaoCliente.slice(0, 300) : '',
+      funcionamento: validFuncionamento(st.funcionamento),
+      bloqueios: validBloqueios(st.bloqueios),
       supabase: normSupabaseSettings(st.supabase)
     }
   };
@@ -3597,11 +3678,11 @@ function applyCustomerTheme(temaId){
 function updateCustomPreview(){
   const pv = $('#custom-preview'); if(!pv) return;
   const v = $('#custom-message').value.trim();
-  pv.textContent = (v || defaultInstrucao()) + '\n\n[link da cotação]';
+  pv.textContent = fillEmpresa(v || defaultInstrucao()) + '\n\n[link da cotação]';
 }
 function renderPersonalizar(){
   const ta = $('#custom-message'); if(!ta) return;
-  ta.value = mensagemCliente();
+  ta.value = (db.settings && db.settings.mensagem) || defaultInstrucao();
   const tc = $('#custom-message-catalogo'); if(tc) tc.value = mensagemCatalogo();
   const tp = $('#custom-message-promocao'); if(tp) tp.value = mensagemPromocao();
   const sn = $('#seller-name'); if(sn) sn.value = sellerName();
@@ -3618,6 +3699,12 @@ function renderPersonalizar(){
   const sa = $('#seller-agendamento'); if(sa) sa.checked = sv.agendamento;
   const sp = $('#seller-sinal-pct'); if(sp) sp.value = sv.sinalPct;
   const so = $('#seller-observacao'); if(so) so.value = sv.observacao;
+  const fn = sv.funcionamento;
+  document.querySelectorAll('#seller-func-dias input[type="checkbox"]').forEach(cb => { cb.checked = !!(fn && fn.dias.includes(Number(cb.value))); });
+  const fi = $('#seller-func-inicio'); if(fi) fi.value = fn ? fn.inicio : '';
+  const ff = $('#seller-func-fim'); if(ff) ff.value = fn ? fn.fim : '';
+  const fnv = $('#seller-func-intervalo'); if(fnv) fnv.value = String(fn ? fn.intervalo : 60);
+  renderBloqueios();
   updateCustomPreview();
   const tema = temaAtual();
   const grid = $('#theme-grid');
@@ -3641,8 +3728,48 @@ function saveServicoSettings(){
   db.settings.agendamento = !!(($('#seller-agendamento') || {}).checked);
   db.settings.sinalPct = validSinalPct(($('#seller-sinal-pct') || {}).value);
   db.settings.observacaoCliente = String((($('#seller-observacao') || {}).value) || '').trim().slice(0, 300);
+  const dias = [];
+  document.querySelectorAll('#seller-func-dias input[type="checkbox"]').forEach(cb => { if(cb.checked) dias.push(Number(cb.value)); });
+  const func = validFuncionamento({dias, inicio: ($('#seller-func-inicio') || {}).value || '',
+    fim: ($('#seller-func-fim') || {}).value || '', intervalo: ($('#seller-func-intervalo') || {}).value});
+  if((dias.length || ($('#seller-func-inicio') || {}).value || ($('#seller-func-fim') || {}).value) && !func){
+    toast('Confira o horário de funcionamento: marque os dias, a hora de abrir e a de fechar (fechar depois de abrir).');
+    return;
+  }
+  db.settings.funcionamento = func;
   saveDb(); renderPersonalizar();
   toast('Agendamento e sinal salvos. Os próximos links vão com essas opções.');
+}
+/* Horários já marcados (Rodada 41): o vendedor marca o que está ocupado
+   e o cliente vê riscado na página, sem marcar por cima. */
+function renderBloqueios(){
+  const box = $('#seller-bloqueios'); if(!box) return;
+  const list = validBloqueios(db.settings && db.settings.bloqueios);
+  if(db.settings) db.settings.bloqueios = list;
+  box.innerHTML = list.length ? list.map(b =>
+    '<div class="bloqueio-row"><span style="flex:1">' + fmtDate(b.slice(0, 10)) + ' às ' + b.slice(11) + ' — indisponível</span>' +
+    '<button class="btn ghost small" data-action="remove-bloqueio" data-id="' + esc(b) + '">Liberar</button></div>'
+  ).join('') : '<p class="small muted" style="margin:0">Nenhum horário marcado como indisponível.</p>';
+}
+function addBloqueio(){
+  const data = ($('#seller-bloqueio-data') || {}).value || '';
+  const hora = ($('#seller-bloqueio-hora') || {}).value || '';
+  if(!isRealDateISO(data) || !validHora(hora)){ toast('Escolha o dia e o horário que já estão marcados.'); return; }
+  if(data < todayISO()){ toast('Esse dia já passou — escolha um dia de hoje em diante.'); return; }
+  db.settings = db.settings || {};
+  const list = validBloqueios(db.settings.bloqueios);
+  const key = data + 'T' + hora;
+  if(list.includes(key)){ toast('Esse horário já está marcado como indisponível.'); return; }
+  list.push(key);
+  db.settings.bloqueios = validBloqueios(list);
+  saveDb(); renderBloqueios();
+  toast(fmtDate(data) + ' às ' + hora + ' marcado como indisponível.');
+}
+function removeBloqueio(key){
+  db.settings = db.settings || {};
+  db.settings.bloqueios = validBloqueios(db.settings.bloqueios).filter(b => b !== key);
+  saveDb(); renderBloqueios();
+  toast('Horário liberado.');
 }
 function selectTheme(id){
   if(!THEMES[id]) return;
@@ -4015,7 +4142,14 @@ function renderCustomerServico(){
   if(ag){
     ag.classList.toggle('hidden', !hasAg);
     if(hasAg){
-      const di = $('#cust-ag-data'); if(di) di.min = todayISO();
+      const di = $('#cust-ag-data');
+      if(di){ di.min = todayISO(); if(d.funcionamento && !di.value) di.value = todayISO(); }
+      const hf = $('#cust-ag-hora-field');
+      if(hf) hf.classList.toggle('hidden', !!d.funcionamento);
+      const ft = $('#cust-funcionamento');
+      if(ft) ft.textContent = d.funcionamento ? funcionamentoTexto(d.funcionamento)
+        : 'Escolha o dia e o horário que você prefere. O vendedor confirma no WhatsApp.';
+      renderSlots();
     }
   }
   if(info) info.classList.toggle('hidden', !hasInfo);
@@ -4045,8 +4179,71 @@ function updateSinalLine(){
 function onAgendamentoChange(){
   if(!customerData) return;
   const data = ($('#cust-ag-data') || {}).value || '';
+  if(customerData.funcionamento){
+    /* Com funcionamento: trocar o dia limpa o horário e mostra as vagas. */
+    if(!customerData.agendamentoEscolhido || customerData.agendamentoEscolhido.data !== data)
+      customerData.agendamentoEscolhido = null;
+    renderSlots();
+    return;
+  }
   const hora = ($('#cust-ag-hora') || {}).value || '';
   customerData.agendamentoEscolhido = (data && hora) ? {data, hora} : null;
+}
+const DIAS_SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const DIAS_CURTO = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+function funcionamentoTexto(fn){
+  if(!fn) return '';
+  const dias = fn.dias.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DIAS_CURTO[d]).join(', ');
+  return 'Funcionamento: ' + dias + ', das ' + fn.inicio.replace(':', 'h') + ' às ' + fn.fim.replace(':', 'h') + '. Escolha o dia e um horário livre:';
+}
+function slotsDoDia(data){
+  const fn = customerData && customerData.funcionamento;
+  if(!fn || !isRealDateISO(data)) return null;
+  const dow = new Date(data + 'T12:00:00').getDay();
+  if(!fn.dias.includes(dow)) return {fechado: true, slots: []};
+  const bloqueados = new Set(customerData.bloqueios || []);
+  const agora = new Date();
+  const hoje = todayISO();
+  const slots = [];
+  for(let m = horaMin(fn.inicio); m < horaMin(fn.fim); m += fn.intervalo){
+    const hora = minHora(m);
+    const ocupado = bloqueados.has(data + 'T' + hora);
+    const passado = data === hoje && m <= agora.getHours() * 60 + agora.getMinutes();
+    slots.push({hora, ocupado, passado});
+  }
+  return {fechado: false, slots};
+}
+function renderSlots(){
+  const box = $('#cust-slots'); if(!box) return;
+  const d = customerData;
+  if(!d || !d.agendamento || !d.funcionamento){ box.innerHTML = ''; return; }
+  const data = ($('#cust-ag-data') || {}).value || '';
+  if(!data){ box.innerHTML = '<p class="small muted" style="margin:10px 0 0">Escolha o dia para ver os horários livres.</p>'; return; }
+  const r = slotsDoDia(data);
+  if(!r){ box.innerHTML = ''; return; }
+  if(r.fechado){
+    const dow = new Date(data + 'T12:00:00').getDay();
+    box.innerHTML = '<p class="small" style="margin:10px 0 0">Fechado ' + (dow === 0 || dow === 6 ? 'neste dia' : 'nesta ' + DIAS_SEMANA[dow]) + ' — escolha outro dia.</p>';
+    return;
+  }
+  if(!r.slots.length || r.slots.every(x => x.ocupado || x.passado)){
+    box.innerHTML = '<p class="small" style="margin:10px 0 0">Sem horários livres neste dia — escolha outro dia.</p>' +
+      '<div class="slot-grid">' + r.slots.map(x => '<button type="button" class="slot-btn" disabled>' + x.hora + '</button>').join('') + '</div>';
+    return;
+  }
+  const sel = d.agendamentoEscolhido && d.agendamentoEscolhido.data === data ? d.agendamentoEscolhido.hora : '';
+  box.innerHTML = '<div class="slot-grid" role="group" aria-label="Horários disponíveis">' + r.slots.map(x =>
+    '<button type="button" class="slot-btn' + (x.hora === sel ? ' on' : '') + '" data-action="ag-slot" data-hora="' + x.hora + '"' +
+    ((x.ocupado || x.passado) ? ' disabled title="' + (x.ocupado ? 'Horário já marcado' : 'Horário já passou') + '"' : '') +
+    ' aria-pressed="' + (x.hora === sel) + '">' + x.hora + '</button>'
+  ).join('') + '</div>';
+}
+function pickSlot(hora){
+  if(!customerData || !validHora(hora)) return;
+  const data = ($('#cust-ag-data') || {}).value || '';
+  if(!data) return;
+  customerData.agendamentoEscolhido = {data, hora};
+  renderSlots();
 }
 function setQty(i, delta){
   const n = Math.max(0, (quantities[i] || 0) + delta);
@@ -4231,6 +4428,9 @@ document.addEventListener('click', e => {
     case 'draft-mode': setDraftMode(id, el.dataset.mode); break;
     case 'editor-mode': setEditorMode(id, el.dataset.mode); break;
     case 'save-servico': saveServicoSettings(); break;
+    case 'add-bloqueio': addBloqueio(); break;
+    case 'remove-bloqueio': removeBloqueio(id); break;
+    case 'ag-slot': pickSlot(el.dataset.hora); break;
     case 'use-client': useClient(id); break;
     case 'delete-client': deleteClient(id); break;
     case 'copy-quote-link': copyQuoteLink(id); break;
@@ -4365,7 +4565,7 @@ window.addEventListener('hashchange', () => {
     navigate('painel', {push: false});
   }
 });
-window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
+window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, validFuncionamento, validBloqueios, slotsDoDia, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
 sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
 buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes, catalogoLinkCurto, shortCode, shortUrl, saveShortLink, shortLinkFor, fetchShortLink, loadShortLink, showQuoteCustomer, showCustomerError, generateLink, quoteUrl, quoteUrlComPrevia,
