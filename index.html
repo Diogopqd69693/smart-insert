@@ -191,6 +191,9 @@ img{max-width:100%}
 .slot-btn.on{background:var(--brand);color:#fff;border-color:var(--brand)}
 .slot-btn:disabled{opacity:.45;cursor:not-allowed;text-decoration:line-through}
 .bloqueio-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line-soft);font-size:14px}
+.agenda-btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:700;cursor:pointer;min-height:44px;color:var(--ink)}
+.agenda-btn.ocupado{background:#c62828;border-color:#c62828;color:#fff;text-decoration:line-through}
+.agenda-btn:disabled{opacity:.35;cursor:default;text-decoration:line-through}
 .summary{margin-top:16px;padding:22px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);position:sticky;bottom:12px;z-index:15}
 .summary-line{display:flex;justify-content:space-between;gap:12px;margin:8px 0;color:var(--ink-soft)}
 .summary-total{border-top:1px solid var(--line);margin-top:14px;padding-top:14px;display:flex;justify-content:space-between;align-items:center;font-weight:800}
@@ -557,21 +560,20 @@ img{max-width:100%}
     <span class="small muted">Aparece na página do cliente e vai junto na mensagem do WhatsApp, para ficar registrado na conversa. Deixe em branco para não mostrar nada.</span></div>
     <div class="field" style="margin-top:14px"><span class="lbl">Horário de funcionamento</span>
       <div class="check-list" id="seller-func-dias">
-        <label><input type="checkbox" value="1"> Seg</label>
-        <label><input type="checkbox" value="2"> Ter</label>
-        <label><input type="checkbox" value="3"> Qua</label>
-        <label><input type="checkbox" value="4"> Qui</label>
-        <label><input type="checkbox" value="5"> Sex</label>
-        <label><input type="checkbox" value="6"> Sáb</label>
-        <label><input type="checkbox" value="0"> Dom</label>
+        <label><input type="checkbox" value="1" data-change="func-campo"> Seg</label>
+        <label><input type="checkbox" value="2" data-change="func-campo"> Ter</label>
+        <label><input type="checkbox" value="3" data-change="func-campo"> Qua</label>
+        <label><input type="checkbox" value="4" data-change="func-campo"> Qui</label>
+        <label><input type="checkbox" value="5" data-change="func-campo"> Sex</label>
+        <label><input type="checkbox" value="6" data-change="func-campo"> Sáb</label>
+        <label><input type="checkbox" value="0" data-change="func-campo"> Dom</label>
       </div>
       <div class="form-grid" style="margin-top:8px">
-        <div class="field"><label for="seller-func-inicio">Abre às</label><input id="seller-func-inicio" type="time"></div>
-        <div class="field"><label for="seller-func-fim">Fecha às</label><input id="seller-func-fim" type="time"></div>
+        <div class="field"><label for="seller-func-inicio">Abre às</label><input id="seller-func-inicio" type="time" data-change="func-campo"></div>
+        <div class="field"><label for="seller-func-fim">Fecha às</label><input id="seller-func-fim" type="time" data-change="func-campo"></div>
         <div class="field"><label for="seller-func-intervalo">Horários de</label>
-          <select id="seller-func-intervalo">
+          <select id="seller-func-intervalo" data-change="func-campo">
             <option value="30">30 em 30 min</option>
-            <option value="45">45 em 45 min</option>
             <option value="60" selected>1 em 1 hora</option>
             <option value="90">1h30 em 1h30</option>
             <option value="120">2 em 2 horas</option>
@@ -580,20 +582,23 @@ img{max-width:100%}
       <span class="small muted">Com o funcionamento preenchido, o cliente vê os dias e horários livres na página e só marca vaga que existe. Sem preencher, ele escolhe dia e horário livremente e você confirma.</span>
     </div>
     <div class="btn-row"><button class="btn" data-action="save-servico">Salvar agendamento e sinal</button></div>
-    <div class="field" style="margin-top:16px"><span class="lbl">Horários já marcados (indisponíveis)</span>
-      <p class="small muted" style="margin:4px 0 8px">Marque aqui os horários que já estão ocupados: eles aparecem riscados na página do cliente e ninguém marca por cima.</p>
-      <div class="form-grid">
-        <div class="field"><label for="seller-bloqueio-data">Dia</label><input id="seller-bloqueio-data" type="date"></div>
-        <div class="field"><label for="seller-bloqueio-hora">Das</label><input id="seller-bloqueio-hora" type="time" data-change="bloqueio-inicio"></div>
-        <div class="field"><label for="seller-bloqueio-fim">Até</label><input id="seller-bloqueio-fim" type="time"></div>
+    <div class="field" style="margin-top:16px"><span class="lbl">Agenda — marque os horários ocupados</span>
+      <p class="small muted" style="margin:4px 0 8px">Toque nos horários que já estão marcados: eles ficam vermelhos e o cliente não marca por cima. O que não estiver marcado está livre. Salva na hora, sem botão. Serviço longo? Toque nos horários seguidos.</p>
+      <div class="btn-row" style="align-items:center;flex-wrap:nowrap">
+        <button class="btn secondary small" data-action="agenda-dia" data-delta="-1" aria-label="Dia anterior">‹</button>
+        <input id="seller-agenda-data" type="date" data-change="agenda-data" style="flex:1;min-width:0">
+        <button class="btn secondary small" data-action="agenda-dia" data-delta="1" aria-label="Próximo dia">›</button>
       </div>
-      <span class="small muted">O serviço pode durar o tempo que for — 1h, 2h, 4h30 com a preparação. Marque das/até que todos os horários dentro do período ficam indisponíveis para o cliente.</span>
-      <div class="btn-row" style="margin-top:8px"><button class="btn secondary small" data-action="add-bloqueio">Marcar como indisponível</button></div>
-      <div class="field" style="margin-top:14px"><label for="seller-bloqueio-colar">Colar vários de uma vez (um por linha)</label>
-      <textarea id="seller-bloqueio-colar" rows="4" placeholder="Exemplo:&#10;14/12 14:00-18:30&#10;15/12 09:00-11:00&#10;19/12 19:00"></textarea>
-      <span class="small muted">Dia/mês e horário, com o fim depois do traço quando o serviço demora mais. Sem o fim, ocupa 1 hora. Dá para colar a agenda da semana inteira.</span></div>
-      <div class="btn-row"><button class="btn secondary small" data-action="add-bloqueios-colar">Adicionar todos</button><span class="small" id="bloqueio-colar-aviso" role="status"></span></div>
-      <div id="seller-bloqueios" style="margin-top:8px"></div>
+      <div id="seller-agenda"></div>
+      <details style="margin-top:12px">
+        <summary class="small" style="cursor:pointer;font-weight:600">Colar vários de uma vez (opcional)</summary>
+        <div class="field" style="margin-top:8px"><label for="seller-bloqueio-colar">Um horário ocupado por linha</label>
+        <textarea id="seller-bloqueio-colar" rows="4" placeholder="Exemplo:&#10;14/12 14:00-18:30&#10;15/12 09:00-11:00&#10;19/12 19:00"></textarea>
+        <span class="small muted">Dia/mês e horário, com o fim depois do traço quando o serviço demora mais. Sem o fim, ocupa 1 hora.</span></div>
+        <div class="btn-row"><button class="btn secondary small" data-action="add-bloqueios-colar">Adicionar todos</button><span class="small" id="bloqueio-colar-aviso" role="status"></span></div>
+      </details>
+      <span class="lbl" style="margin-top:14px;display:block">Horários ocupados (todos os dias)</span>
+      <div id="seller-bloqueios" style="margin-top:4px"></div>
     </div>
   </div>
   <div class="panel"><h2>Tema da página do cliente</h2>
@@ -3724,6 +3729,7 @@ function renderPersonalizar(){
   const fi = $('#seller-func-inicio'); if(fi) fi.value = fn ? fn.inicio : '';
   const ff = $('#seller-func-fim'); if(ff) ff.value = fn ? fn.fim : '';
   const fnv = $('#seller-func-intervalo'); if(fnv) fnv.value = String(fn ? fn.intervalo : 60);
+  renderAgenda();
   renderBloqueios();
   updateCustomPreview();
   const tema = temaAtual();
@@ -3772,29 +3778,89 @@ function renderBloqueios(){
     '<button class="btn ghost small" data-action="remove-bloqueio" data-id="' + esc(b) + '">Liberar</button></div>';
   }).join('') : '<p class="small muted" style="margin:0">Nenhum horário marcado como indisponível.</p>';
 }
-function addBloqueio(){
-  const data = ($('#seller-bloqueio-data') || {}).value || '';
-  const ini = ($('#seller-bloqueio-hora') || {}).value || '';
-  let fim = ($('#seller-bloqueio-fim') || {}).value || '';
-  if(!isRealDateISO(data) || !validHora(ini)){ toast('Escolha o dia e a hora em que o horário ocupado começa.'); return; }
-  if(data < todayISO()){ toast('Esse dia já passou — escolha um dia de hoje em diante.'); return; }
-  if(!validHora(fim)) fim = minHora(Math.min(horaMin(ini) + 60, 23 * 60 + 59));
-  if(horaMin(fim) <= horaMin(ini)){ toast('A hora de terminar precisa ser depois da hora de começar.'); return; }
-  db.settings = db.settings || {};
-  const list = validBloqueios(db.settings.bloqueios);
-  const key = data + 'T' + ini + '-' + fim;
-  if(list.includes(key)){ toast('Esse período já está marcado como indisponível.'); return; }
-  list.push(key);
-  db.settings.bloqueios = validBloqueios(list);
-  saveDb(); renderBloqueios();
-  toast(fmtDate(data) + ', ' + ini + '–' + fim + ' marcado como indisponível.');
+/* Agenda de tocar (Rodada 43): o vendedor escolhe o dia e toca nos
+   horários ocupados — o que não estiver marcado está livre. Tocar de
+   novo libera. Horários seguidos viram um período só; liberar o meio
+   de um período divide em dois. Salva na hora. */
+let agendaData = null;
+function funcFromForm(){
+  const dias = [];
+  document.querySelectorAll('#seller-func-dias input[type="checkbox"]').forEach(cb => { if(cb.checked) dias.push(Number(cb.value)); });
+  return validFuncionamento({dias, inicio: ($('#seller-func-inicio') || {}).value || '',
+    fim: ($('#seller-func-fim') || {}).value || '', intervalo: ($('#seller-func-intervalo') || {}).value})
+    || servicoSettings().funcionamento;
 }
-/* Ao escolher a hora de começar, o fim já vem preenchido com +1h —
-   o vendedor ajusta para a duração real do serviço. */
-function onBloqueioInicio(el){
-  const fimEl = $('#seller-bloqueio-fim');
-  if(fimEl && validHora(el.value) && !fimEl.value)
-    fimEl.value = minHora(Math.min(horaMin(el.value) + 60, 23 * 60 + 59));
+function renderAgenda(){
+  const box = $('#seller-agenda'); if(!box) return;
+  if(!agendaData || agendaData < todayISO()) agendaData = todayISO();
+  const di = $('#seller-agenda-data');
+  if(di){ di.min = todayISO(); if(di.value !== agendaData) di.value = agendaData; }
+  const fn = funcFromForm();
+  if(!fn){
+    box.innerHTML = '<p class="small muted" style="margin:10px 0 0">Preencha o horário de funcionamento acima (dias, abre e fecha) para a agenda aparecer aqui.</p>';
+    return;
+  }
+  const dow = new Date(agendaData + 'T12:00:00').getDay();
+  const titulo = '<p class="small" style="margin:10px 0 0;font-weight:700;text-transform:capitalize">' +
+    DIAS_SEMANA[dow] + ', ' + fmtDate(agendaData) + '</p>';
+  if(!fn.dias.includes(dow)){
+    box.innerHTML = titulo + '<p class="small muted" style="margin:6px 0 0">Fechado neste dia — avance para um dia de funcionamento.</p>';
+    return;
+  }
+  const ocupados = validBloqueios(db.settings && db.settings.bloqueios)
+    .map(bloqueioRange).filter(r => r && r.data === agendaData);
+  const agora = new Date();
+  const hoje = todayISO();
+  let html = titulo + '<div class="slot-grid" role="group" aria-label="Horários do dia">';
+  for(let m = horaMin(fn.inicio); m < horaMin(fn.fim); m += fn.intervalo){
+    const hora = minHora(m);
+    const ocupado = ocupados.some(r => m < r.fim && r.ini < m + fn.intervalo);
+    const passado = agendaData === hoje && m + fn.intervalo <= agora.getHours() * 60 + agora.getMinutes();
+    html += '<button type="button" class="agenda-btn' + (ocupado ? ' ocupado' : '') + '" data-action="agenda-toggle" data-hora="' + hora + '"' +
+      (passado ? ' disabled title="Horário já passou"' : '') +
+      ' aria-pressed="' + ocupado + '" title="' + (ocupado ? 'Ocupado — toque para liberar' : 'Livre — toque para marcar como ocupado') + '">' + hora + '</button>';
+  }
+  box.innerHTML = html + '</div>';
+}
+function toggleAgendaSlot(horaTxt){
+  const fn = funcFromForm();
+  if(!fn || !validHora(horaTxt) || !agendaData) return;
+  const a = horaMin(horaTxt), b = a + fn.intervalo;
+  db.settings = db.settings || {};
+  const todos = validBloqueios(db.settings.bloqueios);
+  const outrosDias = todos.filter(x => x.slice(0, 10) !== agendaData);
+  let ranges = todos.filter(x => x.slice(0, 10) === agendaData).map(bloqueioRange).filter(Boolean);
+  const ocupado = ranges.some(r => a < r.fim && r.ini < b);
+  if(ocupado){
+    const novos = [];
+    ranges.forEach(r => {
+      if(b <= r.ini || a >= r.fim){ novos.push(r); return; }
+      if(r.ini < a) novos.push({data: agendaData, ini: r.ini, fim: a});
+      if(b < r.fim) novos.push({data: agendaData, ini: b, fim: r.fim});
+    });
+    ranges = novos;
+  } else {
+    ranges.push({data: agendaData, ini: a, fim: b});
+  }
+  ranges.sort((x, y) => x.ini - y.ini);
+  const merged = [];
+  ranges.forEach(r => {
+    const last = merged[merged.length - 1];
+    if(last && r.ini <= last.fim) last.fim = Math.max(last.fim, r.fim);
+    else merged.push({data: agendaData, ini: r.ini, fim: r.fim});
+  });
+  db.settings.bloqueios = validBloqueios(outrosDias.concat(
+    merged.map(r => agendaData + 'T' + minHora(r.ini) + '-' + minHora(r.fim))));
+  saveDb(); renderAgenda(); renderBloqueios();
+}
+function agendaDia(delta){
+  if(!agendaData) agendaData = todayISO();
+  const d = new Date(agendaData + 'T12:00:00');
+  d.setDate(d.getDate() + delta);
+  const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  if(iso < todayISO()){ toast('A agenda começa hoje.'); return; }
+  agendaData = iso;
+  renderAgenda();
 }
 /* Colar a agenda de uma vez (Rodada 42): uma linha por horário ocupado,
    em vários dias — "14/12 14:00-18:30", "15/12/2026 9h-11h",
@@ -3845,7 +3911,7 @@ function addBloqueiosColar(){
     if(!list.includes(key)){ list.push(key); added++; }
   });
   db.settings.bloqueios = validBloqueios(list);
-  saveDb(); renderBloqueios();
+  saveDb(); renderAgenda(); renderBloqueios();
   if(field && added && !erros.length) field.value = '';
   const msg = added + ' horário(s) marcado(s) como indisponível.' +
     (erros.length ? ' Não entendi: ' + erros.join(' · ') : '');
@@ -3855,7 +3921,7 @@ function addBloqueiosColar(){
 function removeBloqueio(key){
   db.settings = db.settings || {};
   db.settings.bloqueios = validBloqueios(db.settings.bloqueios).filter(b => b !== key);
-  saveDb(); renderBloqueios();
+  saveDb(); renderAgenda(); renderBloqueios();
   toast('Horário liberado.');
 }
 function selectTheme(id){
@@ -4515,8 +4581,9 @@ document.addEventListener('click', e => {
     case 'draft-mode': setDraftMode(id, el.dataset.mode); break;
     case 'editor-mode': setEditorMode(id, el.dataset.mode); break;
     case 'save-servico': saveServicoSettings(); break;
-    case 'add-bloqueio': addBloqueio(); break;
     case 'add-bloqueios-colar': addBloqueiosColar(); break;
+    case 'agenda-toggle': toggleAgendaSlot(el.dataset.hora); break;
+    case 'agenda-dia': agendaDia(Number(el.dataset.delta) || 0); break;
     case 'remove-bloqueio': removeBloqueio(id); break;
     case 'ag-slot': pickSlot(el.dataset.hora); break;
     case 'use-client': useClient(id); break;
@@ -4586,7 +4653,8 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'price-request') setPriceRequest(Number(el.dataset.idx), el.checked);
   else if(el.dataset.change === 'service-check') setService(Number(el.dataset.idx), el.checked);
   else if(el.dataset.change === 'agendamento-data' || el.dataset.change === 'agendamento-hora') onAgendamentoChange();
-  else if(el.dataset.change === 'bloqueio-inicio') onBloqueioInicio(el);
+  else if(el.dataset.change === 'agenda-data'){ agendaData = el.value || todayISO(); renderAgenda(); }
+  else if(el.dataset.change === 'func-campo') renderAgenda();
   else if(el.dataset.change === 'catalogo-pick') onCatalogoPick(el);
   else if(el.dataset.change === 'promo-price') onPromoPrice(el);
 });
