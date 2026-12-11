@@ -584,9 +584,15 @@ img{max-width:100%}
       <p class="small muted" style="margin:4px 0 8px">Marque aqui os horários que já estão ocupados: eles aparecem riscados na página do cliente e ninguém marca por cima.</p>
       <div class="form-grid">
         <div class="field"><label for="seller-bloqueio-data">Dia</label><input id="seller-bloqueio-data" type="date"></div>
-        <div class="field"><label for="seller-bloqueio-hora">Horário</label><input id="seller-bloqueio-hora" type="time"></div>
+        <div class="field"><label for="seller-bloqueio-hora">Das</label><input id="seller-bloqueio-hora" type="time" data-change="bloqueio-inicio"></div>
+        <div class="field"><label for="seller-bloqueio-fim">Até</label><input id="seller-bloqueio-fim" type="time"></div>
       </div>
+      <span class="small muted">O serviço pode durar o tempo que for — 1h, 2h, 4h30 com a preparação. Marque das/até que todos os horários dentro do período ficam indisponíveis para o cliente.</span>
       <div class="btn-row" style="margin-top:8px"><button class="btn secondary small" data-action="add-bloqueio">Marcar como indisponível</button></div>
+      <div class="field" style="margin-top:14px"><label for="seller-bloqueio-colar">Colar vários de uma vez (um por linha)</label>
+      <textarea id="seller-bloqueio-colar" rows="4" placeholder="Exemplo:&#10;14/12 14:00-18:30&#10;15/12 09:00-11:00&#10;19/12 19:00"></textarea>
+      <span class="small muted">Dia/mês e horário, com o fim depois do traço quando o serviço demora mais. Sem o fim, ocupa 1 hora. Dá para colar a agenda da semana inteira.</span></div>
+      <div class="btn-row"><button class="btn secondary small" data-action="add-bloqueios-colar">Adicionar todos</button><span class="small" id="bloqueio-colar-aviso" role="status"></span></div>
       <div id="seller-bloqueios" style="margin-top:8px"></div>
     </div>
   </div>
@@ -1048,12 +1054,26 @@ function validFuncionamento(f){
   if(!dias.length || !inicio || !fim || horaMin(fim) <= horaMin(inicio)) return null;
   return {dias, inicio, fim, intervalo};
 }
+/* Horário indisponível (Rodadas 41/42): "AAAA-MM-DDTHH:MM-HH:MM" é um
+   período ocupado — o serviço pode durar 1h, 2h, 4h30 com preparação, e
+   todos os horários do cliente que encostam no período ficam riscados.
+   O formato antigo sem o fim ("...THH:MM") continua valendo e ocupa 1h. */
+function bloqueioRange(b){
+  if(typeof b !== 'string') return null;
+  const m = b.match(/^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)(?:-([01]\d|2[0-3]):([0-5]\d))?$/);
+  if(!m || !isRealDateISO(m[1])) return null;
+  const ini = Number(m[2]) * 60 + Number(m[3]);
+  const fim = m[4] != null ? Number(m[4]) * 60 + Number(m[5]) : ini + 60;
+  if(fim <= ini) return null;
+  return {data: m[1], ini, fim, iniTxt: minHora(ini), fimTxt: minHora(fim)};
+}
 function validBloqueios(list){
   const hoje = todayISO();
-  const out = Array.from(new Set((Array.isArray(list) ? list : []).filter(x =>
-    typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(x) &&
-    isRealDateISO(x.slice(0, 10)) && x.slice(0, 10) >= hoje))).sort();
-  return out.slice(0, 300);
+  const out = Array.from(new Set((Array.isArray(list) ? list : []).filter(x => {
+    const r = bloqueioRange(x);
+    return r && r.data >= hoje;
+  }))).sort();
+  return out.slice(0, 500);
 }
 function servicoSettings(){
   const st = db.settings || {};
@@ -3746,24 +3766,91 @@ function renderBloqueios(){
   const box = $('#seller-bloqueios'); if(!box) return;
   const list = validBloqueios(db.settings && db.settings.bloqueios);
   if(db.settings) db.settings.bloqueios = list;
-  box.innerHTML = list.length ? list.map(b =>
-    '<div class="bloqueio-row"><span style="flex:1">' + fmtDate(b.slice(0, 10)) + ' às ' + b.slice(11) + ' — indisponível</span>' +
-    '<button class="btn ghost small" data-action="remove-bloqueio" data-id="' + esc(b) + '">Liberar</button></div>'
-  ).join('') : '<p class="small muted" style="margin:0">Nenhum horário marcado como indisponível.</p>';
+  box.innerHTML = list.length ? list.map(b => {
+    const r = bloqueioRange(b);
+    return '<div class="bloqueio-row"><span style="flex:1">' + fmtDate(r.data) + ' · ' + r.iniTxt + '–' + r.fimTxt + ' — indisponível</span>' +
+    '<button class="btn ghost small" data-action="remove-bloqueio" data-id="' + esc(b) + '">Liberar</button></div>';
+  }).join('') : '<p class="small muted" style="margin:0">Nenhum horário marcado como indisponível.</p>';
 }
 function addBloqueio(){
   const data = ($('#seller-bloqueio-data') || {}).value || '';
-  const hora = ($('#seller-bloqueio-hora') || {}).value || '';
-  if(!isRealDateISO(data) || !validHora(hora)){ toast('Escolha o dia e o horário que já estão marcados.'); return; }
+  const ini = ($('#seller-bloqueio-hora') || {}).value || '';
+  let fim = ($('#seller-bloqueio-fim') || {}).value || '';
+  if(!isRealDateISO(data) || !validHora(ini)){ toast('Escolha o dia e a hora em que o horário ocupado começa.'); return; }
   if(data < todayISO()){ toast('Esse dia já passou — escolha um dia de hoje em diante.'); return; }
+  if(!validHora(fim)) fim = minHora(Math.min(horaMin(ini) + 60, 23 * 60 + 59));
+  if(horaMin(fim) <= horaMin(ini)){ toast('A hora de terminar precisa ser depois da hora de começar.'); return; }
   db.settings = db.settings || {};
   const list = validBloqueios(db.settings.bloqueios);
-  const key = data + 'T' + hora;
-  if(list.includes(key)){ toast('Esse horário já está marcado como indisponível.'); return; }
+  const key = data + 'T' + ini + '-' + fim;
+  if(list.includes(key)){ toast('Esse período já está marcado como indisponível.'); return; }
   list.push(key);
   db.settings.bloqueios = validBloqueios(list);
   saveDb(); renderBloqueios();
-  toast(fmtDate(data) + ' às ' + hora + ' marcado como indisponível.');
+  toast(fmtDate(data) + ', ' + ini + '–' + fim + ' marcado como indisponível.');
+}
+/* Ao escolher a hora de começar, o fim já vem preenchido com +1h —
+   o vendedor ajusta para a duração real do serviço. */
+function onBloqueioInicio(el){
+  const fimEl = $('#seller-bloqueio-fim');
+  if(fimEl && validHora(el.value) && !fimEl.value)
+    fimEl.value = minHora(Math.min(horaMin(el.value) + 60, 23 * 60 + 59));
+}
+/* Colar a agenda de uma vez (Rodada 42): uma linha por horário ocupado,
+   em vários dias — "14/12 14:00-18:30", "15/12/2026 9h-11h",
+   "2026-12-19 19:00". Sem o fim, ocupa 1 hora. */
+function parseBloqueioLine(line){
+  const txt = String(line || '').trim();
+  if(!txt) return null;
+  let data = null, rest = txt;
+  let m = txt.match(/^(\d{4})-(\d{2})-(\d{2})\s+(.+)$/);
+  if(m){ data = m[1] + '-' + m[2] + '-' + m[3]; rest = m[4]; }
+  else {
+    m = txt.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s+(.+)$/);
+    if(!m) return null;
+    let ano = m[3] ? Number(m[3]) : new Date().getFullYear();
+    if(ano < 100) ano += 2000;
+    data = ano + '-' + String(Number(m[2])).padStart(2, '0') + '-' + String(Number(m[1])).padStart(2, '0');
+    if(!m[3] && data < todayISO()) data = (ano + 1) + data.slice(4); /* virada do ano */
+    rest = m[4];
+  }
+  if(!isRealDateISO(data)) return null;
+  const hora = h => {
+    const hm = String(h).match(/^(\d{1,2})(?:[:h](\d{2})?)?$/i);
+    if(!hm) return null;
+    const hh = Number(hm[1]), mm = hm[2] ? Number(hm[2]) : 0;
+    if(hh > 23 || mm > 59) return null;
+    return hh * 60 + mm;
+  };
+  const partes = rest.split(/\s*(?:-|–|—|às|as|até|a)\s*/i).filter(Boolean);
+  if(partes.length < 1 || partes.length > 2) return null;
+  const ini = hora(partes[0]);
+  if(ini == null) return null;
+  let fim = partes.length === 2 ? hora(partes[1]) : ini + 60;
+  if(fim == null || fim <= ini) return null;
+  if(fim > 23 * 60 + 59) fim = 23 * 60 + 59;
+  return data + 'T' + minHora(ini) + '-' + minHora(fim);
+}
+function addBloqueiosColar(){
+  const field = $('#seller-bloqueio-colar');
+  const aviso = $('#bloqueio-colar-aviso');
+  const lines = (field ? field.value : '').split(/\r?\n/);
+  db.settings = db.settings || {};
+  const list = validBloqueios(db.settings.bloqueios);
+  let added = 0; const erros = [];
+  lines.forEach(line => {
+    if(!line.trim()) return;
+    const key = parseBloqueioLine(line);
+    if(!key || key.slice(0, 10) < todayISO()){ erros.push(line.trim()); return; }
+    if(!list.includes(key)){ list.push(key); added++; }
+  });
+  db.settings.bloqueios = validBloqueios(list);
+  saveDb(); renderBloqueios();
+  if(field && added && !erros.length) field.value = '';
+  const msg = added + ' horário(s) marcado(s) como indisponível.' +
+    (erros.length ? ' Não entendi: ' + erros.join(' · ') : '');
+  if(aviso) aviso.textContent = msg;
+  toast(msg, erros.length > 0);
 }
 function removeBloqueio(key){
   db.settings = db.settings || {};
@@ -4201,13 +4288,13 @@ function slotsDoDia(data){
   if(!fn || !isRealDateISO(data)) return null;
   const dow = new Date(data + 'T12:00:00').getDay();
   if(!fn.dias.includes(dow)) return {fechado: true, slots: []};
-  const bloqueados = new Set(customerData.bloqueios || []);
+  const ocupados = (customerData.bloqueios || []).map(bloqueioRange).filter(r => r && r.data === data);
   const agora = new Date();
   const hoje = todayISO();
   const slots = [];
   for(let m = horaMin(fn.inicio); m < horaMin(fn.fim); m += fn.intervalo){
     const hora = minHora(m);
-    const ocupado = bloqueados.has(data + 'T' + hora);
+    const ocupado = ocupados.some(r => m < r.fim && r.ini < m + fn.intervalo);
     const passado = data === hoje && m <= agora.getHours() * 60 + agora.getMinutes();
     slots.push({hora, ocupado, passado});
   }
@@ -4429,6 +4516,7 @@ document.addEventListener('click', e => {
     case 'editor-mode': setEditorMode(id, el.dataset.mode); break;
     case 'save-servico': saveServicoSettings(); break;
     case 'add-bloqueio': addBloqueio(); break;
+    case 'add-bloqueios-colar': addBloqueiosColar(); break;
     case 'remove-bloqueio': removeBloqueio(id); break;
     case 'ag-slot': pickSlot(el.dataset.hora); break;
     case 'use-client': useClient(id); break;
@@ -4498,6 +4586,7 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'price-request') setPriceRequest(Number(el.dataset.idx), el.checked);
   else if(el.dataset.change === 'service-check') setService(Number(el.dataset.idx), el.checked);
   else if(el.dataset.change === 'agendamento-data' || el.dataset.change === 'agendamento-hora') onAgendamentoChange();
+  else if(el.dataset.change === 'bloqueio-inicio') onBloqueioInicio(el);
   else if(el.dataset.change === 'catalogo-pick') onCatalogoPick(el);
   else if(el.dataset.change === 'promo-price') onPromoPrice(el);
 });
@@ -4565,7 +4654,7 @@ window.addEventListener('hashchange', () => {
     navigate('painel', {push: false});
   }
 });
-window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, validFuncionamento, validBloqueios, slotsDoDia, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
+window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, validFuncionamento, validBloqueios, slotsDoDia, parseBloqueioLine, bloqueioRange, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
 sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
 buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes, catalogoLinkCurto, shortCode, shortUrl, saveShortLink, shortLinkFor, fetchShortLink, loadShortLink, showQuoteCustomer, showCustomerError, generateLink, quoteUrl, quoteUrlComPrevia,
