@@ -180,6 +180,12 @@ img{max-width:100%}
 .qty-row input{width:64px;text-align:center;border:1px solid var(--line);border-radius:10px;padding:10px;min-height:44px}
 .subtotal{margin-left:auto;font-size:12px;font-weight:700;color:var(--ink-soft)}
 .units-line{flex-basis:100%;font-size:12px;color:var(--muted)}
+.mode-toggle{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-top:8px;background:#fff}
+.mode-toggle button{border:0;background:transparent;padding:9px 14px;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer;min-height:40px}
+.mode-toggle button.on{background:var(--brand);color:#fff}
+.service-check{display:flex;align-items:center;gap:10px;margin-top:10px;cursor:pointer;font-weight:700;font-size:15px;min-height:44px}
+.service-check input{width:26px;height:26px;accent-color:var(--brand);flex:none}
+.service-check .subtotal{margin-left:auto}
 .summary{margin-top:16px;padding:22px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-lg);position:sticky;bottom:12px;z-index:15}
 .summary-line{display:flex;justify-content:space-between;gap:12px;margin:8px 0;color:var(--ink-soft)}
 .summary-total{border-top:1px solid var(--line);margin-top:14px;padding-top:14px;display:flex;justify-content:space-between;align-items:center;font-weight:800}
@@ -281,7 +287,8 @@ img{max-width:100%}
         <label><input type="checkbox" data-change="draft-payment" value="pix"> Pix</label>
         <label><input type="checkbox" data-change="draft-payment" value="dinheiro"> Dinheiro</label>
         <label><input type="checkbox" data-change="draft-payment" value="boleto"> Boleto</label>
-        <label><input type="checkbox" data-change="draft-payment" value="cartao"> Cartão à vista</label>
+        <label><input type="checkbox" data-change="draft-payment" value="cartao"> Cartão de crédito</label>
+        <label><input type="checkbox" data-change="draft-payment" value="debito"> Cartão de débito</label>
         <label><input type="checkbox" data-change="draft-payment" value="entrega"> Pagamento na entrega</label>
       </div>
       <div class="form-grid" style="margin-top:8px">
@@ -513,7 +520,8 @@ img{max-width:100%}
         <label><input type="checkbox" data-change="seller-payment" value="pix"> Pix</label>
         <label><input type="checkbox" data-change="seller-payment" value="dinheiro"> Dinheiro</label>
         <label><input type="checkbox" data-change="seller-payment" value="boleto"> Boleto</label>
-        <label><input type="checkbox" data-change="seller-payment" value="cartao"> Cartão à vista</label>
+        <label><input type="checkbox" data-change="seller-payment" value="cartao"> Cartão de crédito</label>
+        <label><input type="checkbox" data-change="seller-payment" value="debito"> Cartão de débito</label>
         <label><input type="checkbox" data-change="seller-payment" value="entrega"> Pagamento na entrega</label>
       </div>
       <div class="form-grid" style="margin-top:8px">
@@ -529,6 +537,20 @@ img{max-width:100%}
       <div class="btn-row"><button class="btn secondary small" type="button" data-action="test-connection">Testar conexão</button><span id="sb-test-result" class="small" role="status"></span></div>
     </div>
     <div class="btn-row"><button class="btn" data-action="save-seller">Salvar meus dados</button></div>
+  </div>
+  <div class="panel"><h2>Agendamento e sinal (serviços)</h2>
+    <p class="muted small" style="margin:6px 0 12px">Para quem vende serviço (salão, barbearia, oficina...): na cotação, cada item pode ser por <strong>quantidade</strong> ou só <strong>marcar</strong> com checkbox — a escolha fica lembrada por produto. Aqui você define o agendamento, o sinal e a observação que o cliente vê na página dele.</p>
+    <div class="field"><span class="lbl">Agendamento</span>
+      <div class="check-list"><label><input type="checkbox" id="seller-agendamento"> Cliente escolhe dia e horário na página do pedido</label></div>
+      <span class="small muted">Ligado, a página do cliente pede o dia e o horário, e eles vão na mensagem do WhatsApp para você confirmar. Desligado, nada muda.</span>
+    </div>
+    <div class="form-grid" style="margin-top:8px">
+      <div class="field"><label for="seller-sinal-pct">Sinal para agendar (%)</label><input id="seller-sinal-pct" type="number" min="0" max="100" step="1" value="0"><span class="small muted">0 = sem sinal. Ex.: 50 mostra "sinal de 50%" já calculado sobre o total.</span></div>
+    </div>
+    <div class="field" style="margin-top:8px"><label for="seller-observacao">Observação para o cliente</label>
+    <textarea id="seller-observacao" rows="3" maxlength="300" placeholder="Ex.: Cancelamento com até 24h de antecedência."></textarea>
+    <span class="small muted">Aparece na página do cliente e vai junto na mensagem do WhatsApp, para ficar registrado na conversa. Deixe em branco para não mostrar nada.</span></div>
+    <div class="btn-row"><button class="btn" data-action="save-servico">Salvar agendamento e sinal</button></div>
   </div>
   <div class="panel"><h2>Tema da página do cliente</h2>
     <p class="muted small" style="margin:6px 0 12px">O tema viaja dentro do link e muda as cores da página que o cliente abre. O painel aqui continua azul.</p>
@@ -560,6 +582,21 @@ img{max-width:100%}
     <div id="cust-error" class="empty hidden">Este link está incompleto. Peça um novo link ao vendedor.</div>
     <div id="cust-products" class="customer-products"></div>
     <div style="text-align:center;margin:0 0 14px"><button class="btn secondary hidden" id="cust-load-more" data-action="cust-load-more">Carregar mais</button></div>
+    <div id="cust-agendamento" class="hidden" style="margin-bottom:14px">
+      <div class="panel"><h2>Agendamento</h2>
+        <p class="small muted" style="margin:6px 0 10px">Escolha o dia e o horário que você prefere. O vendedor confirma no WhatsApp.</p>
+        <div class="form-grid">
+          <div class="field"><label for="cust-ag-data">Dia</label><input id="cust-ag-data" type="date" data-change="agendamento-data"></div>
+          <div class="field"><label for="cust-ag-hora">Horário</label><input id="cust-ag-hora" type="time" data-change="agendamento-hora"></div>
+        </div>
+      </div>
+    </div>
+    <div id="cust-servico-info" class="hidden" style="margin-bottom:14px">
+      <div class="panel">
+        <p class="small" id="cust-sinal" style="margin:0"></p>
+        <p class="small" id="cust-observacao" style="margin:6px 0 0"></p>
+      </div>
+    </div>
     <div id="cust-payments" class="hidden" style="margin-bottom:14px">
       <div class="panel"><h2>Forma de pagamento</h2>
         <div id="cust-payment-list" class="check-list" role="radiogroup" aria-label="Forma de pagamento"></div>
@@ -914,11 +951,12 @@ const PAGAMENTOS = [
   {id: 'pix', nome: 'Pix'},
   {id: 'dinheiro', nome: 'Dinheiro'},
   {id: 'boleto', nome: 'Boleto'},
-  {id: 'cartao', nome: 'Cartão à vista'},
+  {id: 'cartao', nome: 'Cartão de crédito'},
+  {id: 'debito', nome: 'Cartão de débito'},
   {id: 'entrega', nome: 'Pagamento na entrega'}
 ];
 const PAGAMENTO_NOME = id => (PAGAMENTOS.find(p => p.id === id) || {}).nome || id;
-const PAGAMENTO_AVISTA = ['pix', 'dinheiro', 'entrega'];
+const PAGAMENTO_AVISTA = ['pix', 'dinheiro', 'debito', 'entrega'];
 const MIN_AVISTA = 250, MIN_PRAZO = 350, BOLETO_DIAS_MAX = 7;
 function defaultPagamentos(){ return {metodos: PAGAMENTOS.map(p => p.id), boletoDias: 7, descontoPix: 0}; }
 function normPagamentos(p){
@@ -928,6 +966,52 @@ function normPagamentos(p){
   let b = Number(p.boletoDias); if(!Number.isFinite(b)) b = 7; b = Math.max(1, Math.min(90, Math.round(b)));
   let dc = Number(p.descontoPix); if(!Number.isFinite(dc)) dc = 0; dc = Math.max(0, Math.min(100, dc));
   return {metodos: m, boletoDias: b, descontoPix: dc};
+}
+/* ---- serviço: marcar (checkbox) x quantidade, agendamento e sinal
+   (Rodada 40) ---- O vendedor escolhe por item, na cotação, se o cliente
+   responde por quantidade (produto/peça) ou só marcando (serviço: corte,
+   manicure — ninguém faz "dois cabelos"). A escolha fica lembrada por
+   produto, igual ao último preço. Agendamento, sinal (%) e observação
+   são definidos pelo vendedor no Personalizar e viajam no link só quando
+   ligados/preenchidos — link de quem não usa sai igual ao de hoje. */
+function validSinalPct(v){
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n > 0 && n <= 100 ? n : 0;
+}
+function validItemModes(m){
+  const out = {};
+  if(m && typeof m === 'object' && !Array.isArray(m)){
+    Object.keys(m).forEach(k => { if(m[k] === 's') out[String(k)] = 's'; });
+  }
+  return out;
+}
+function itemMode(id){ return (db.itemModes && db.itemModes[String(id)] === 's') ? 's' : 'q'; }
+function setItemMode(id, modo){
+  db.itemModes = validItemModes(db.itemModes);
+  if(modo === 's') db.itemModes[String(id)] = 's';
+  else delete db.itemModes[String(id)];
+  saveDb();
+}
+function servicoSettings(){
+  const st = db.settings || {};
+  return {agendamento: !!st.agendamento, sinalPct: validSinalPct(st.sinalPct), observacao: String(st.observacaoCliente || '').trim().slice(0, 300)};
+}
+/* Campos de serviço no payload do link: só entram quando ligados, para o
+   link de quem não usa continuar byte a byte o de hoje. */
+function servicoPayload(data){
+  const sv = servicoSettings();
+  if(sv.agendamento) data.ag = 1;
+  if(sv.sinalPct) data.sp = sv.sinalPct;
+  if(sv.observacao) data.obs = sv.observacao;
+  return data;
+}
+function decodeServico(data){
+  return {
+    agendamento: !!(data && data.ag),
+    sinalPct: validSinalPct(data && data.sp),
+    observacao: cleanText((data && data.obs) || '', 300),
+    agendamentoEscolhido: null
+  };
 }
 function normSupabaseSettings(s){
   if(!s || typeof s !== 'object') return {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY};
@@ -1034,7 +1118,7 @@ function defaultDb(isDiogoUser){
   if(isDiogoUser === undefined) isDiogoUser = false; /* banco novo nasce vazio: só o Diogo carrega o catálogo Festpan */
   return {
     products: isDiogoUser ? CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})) : [],
-    clients: [], cotacoes: [], catalogos: [], promocoes: [], lastPrices: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', mensagemCatalogo: '', mensagemPromocao: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(), supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
+    clients: [], cotacoes: [], catalogos: [], promocoes: [], lastPrices: {}, itemModes: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', mensagemCatalogo: '', mensagemPromocao: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(), agendamento: false, sinalPct: 0, observacaoCliente: '', supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
   };
 }
 /* Listas de catálogo e promoções (Rodada 32): a lista guarda só a
@@ -1096,6 +1180,13 @@ function loadDb(){
     db.settings.supabase = normSupabaseSettings(db.settings.supabase);
     if(typeof db.settings.previaMarca !== 'boolean') db.settings.previaMarca = false;
     if(typeof db.settings.workerPreviaUrl !== 'string') db.settings.workerPreviaUrl = '';
+    /* Serviço (Rodada 40): agendamento, sinal, observação e o modo
+       lembrado por produto (quantidade ou marcar). Ausente/inválido =
+       comportamento de hoje, sem mudar nada para quem vende produto. */
+    if(typeof db.settings.agendamento !== 'boolean') db.settings.agendamento = false;
+    db.settings.sinalPct = validSinalPct(db.settings.sinalPct);
+    if(typeof db.settings.observacaoCliente !== 'string') db.settings.observacaoCliente = '';
+    db.itemModes = validItemModes(db.itemModes);
     /* Mescla o catálogo embutido novo com o salvo: produtos novos entram,
        foto embutida preenche produto salvo sem foto, e foto que o Diogo
        escolheu (Google/upload) nunca é sobrescrita. Sem isso, quem já
@@ -1274,7 +1365,7 @@ function sbClientRows(){ return db.clients.map(c => ({owner_id: sbUserId(), loca
 function sbQuoteRows(){ return db.cotacoes.map(c => ({owner_id: sbUserId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
 function sbSettingsRow(){
   const st = db.settings || {};
-  const row = {owner_id: sbUserId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', mensagem_catalogo: st.mensagemCatalogo || '', mensagem_promocao: st.mensagemPromocao || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}};
+  const row = {owner_id: sbUserId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', mensagem_catalogo: st.mensagemCatalogo || '', mensagem_promocao: st.mensagemPromocao || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}, servico: {...servicoSettings(), itemModes: validItemModes(db.itemModes)}};
   /* O logo sincroniza quando cabe: URL sempre; upload comprimido só até
      50 KB — maior que isso, fica só neste aparelho e o resto do sync não
      trava (o fallback abaixo tenta sem o logo se a coluna não existir). */
@@ -1325,9 +1416,13 @@ async function sbPush(){
      supabase-migracao-listas.sql. As mensagens (Rodada 36) seguem o mesmo
      padrão. As combinações são geradas (64 no total) para tentar sem cada
      campo novo, como já era feito com os outros. */
-  const cfgFields = ['logo', 'previa_marca', 'worker_previa_url', 'listas', 'mensagem_catalogo', 'mensagem_promocao'];
+  /* Serviço (Rodada 40): a coluna `servico` (JSONB) só existe depois de
+     rodar supabase-migracao-servico.sql. Ela entra primeiro na lista para
+     a variante sem ela ser a segunda tentativa — sem a migração, o resto
+     da sincronização continua e o serviço fica só neste aparelho. */
+  const cfgFields = ['servico', 'logo', 'previa_marca', 'worker_previa_url', 'listas', 'mensagem_catalogo', 'mensagem_promocao'];
   const cfgDrops = [];
-  for(let mask = 0; mask < 64; mask++){ const drop = []; cfgFields.forEach((f, i) => { if(mask & (1 << i)) drop.push(f); }); cfgDrops.push(drop); }
+  for(let mask = 0; mask < 128; mask++){ const drop = []; cfgFields.forEach((f, i) => { if(mask & (1 << i)) drop.push(f); }); cfgDrops.push(drop); }
   for(const drop of cfgDrops){
     try{ const r = sbSettingsRow(); drop.forEach(k => delete r[k]); await sbUpsert('configuracoes', [r], 'owner_id'); cfgOk = true; break; }
     catch(e){ /* tenta a próxima variante, sem o campo novo */ }
@@ -1382,6 +1477,10 @@ function sbRebuildFromServer(rows){
      cuidado da coluna `listas` ausente, só que para a linha toda ausente. */
   next.catalogos = validCatalogos(db.catalogos);
   next.promocoes = validPromocoes(db.promocoes);
+  next.itemModes = validItemModes(db.itemModes);
+  next.settings.agendamento = !!(db.settings && db.settings.agendamento);
+  next.settings.sinalPct = validSinalPct(db.settings && db.settings.sinalPct);
+  next.settings.observacaoCliente = (db.settings && db.settings.observacaoCliente) || '';
   next.clients = (rows.clientes || []).map(r => ({id: String(r.local_id), nome: r.nome || '', whatsapp: r.whatsapp || ''}));
   next.cotacoes = (rows.cotacoes || []).map(r => ({id: String(r.local_id), cliente: r.cliente || '', validade: r.validade || '', itens: Array.isArray(r.itens) ? r.itens : [], url: r.url || '', criadoEm: r.criado_em || r.created_at || new Date().toISOString(), pagamentos: r.pagamentos ? normPagamentos(r.pagamentos) : null}));
   const cfg = (rows.configuracoes || [])[0];
@@ -1399,6 +1498,14 @@ function sbRebuildFromServer(rows){
     /* Listas (Rodada 32): vêm da coluna `listas` da linha de configurações.
        Sem a coluna (migração não rodada), preserva as listas deste aparelho
        em vez de apagá-las no pull — igual ao cache da página com a marca. */
+    if(cfg && isPlainObj(cfg.servico)){
+      next.settings.agendamento = !!cfg.servico.agendamento;
+      next.settings.sinalPct = validSinalPct(cfg.servico.sinalPct);
+      next.settings.observacaoCliente = typeof cfg.servico.observacao === 'string' ? cfg.servico.observacao.slice(0, 300) : '';
+      next.itemModes = validItemModes(cfg.servico.itemModes);
+    }
+    /* Sem a coluna servico (migração não rodada), valem os valores deste
+       aparelho, já preservados acima. */
     if(cfg && isPlainObj(cfg.listas)){
       next.catalogos = validCatalogos(cfg.listas.catalogos);
       next.promocoes = validPromocoes(cfg.listas.promocoes);
@@ -2153,8 +2260,17 @@ function addToDraft(id){
   const p = findProduct(id); if(!p) return;
   if(draft.itens.some(i => String(i.id) === String(id))){ toast('Este produto já está na cotação.'); return; }
   const last = db.lastPrices[String(id)];
-  draft.itens.push({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', preco: last != null ? last : null, qtdColagem: null, unidadesPorCaixa: p.unidadesPorCaixa || null, validadeProduto: null});
+  draft.itens.push({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', preco: last != null ? last : null, qtdColagem: null, unidadesPorCaixa: p.unidadesPorCaixa || null, validadeProduto: null, modo: itemMode(p.id)});
   saveDraft(); renderDraft(); toast(p.nome + ' adicionado à cotação.');
+}
+/* Modo do item (Rodada 40): quantidade (produto/peça) ou marcar
+   (serviço). A escolha fica lembrada por produto, igual ao último preço;
+   item avulso (novo-) guarda o modo só nesta cotação. */
+function setDraftMode(id, modo){
+  const it = draft.itens.find(i => String(i.id) === String(id)); if(!it) return;
+  it.modo = modo === 's' ? 's' : 'q';
+  if(!String(it.id).startsWith('novo-')) setItemMode(it.id, it.modo);
+  saveDraft(); renderDraft();
 }
 function removeFromDraft(id){
   draft.itens = draft.itens.filter(i => String(i.id) !== String(id));
@@ -2200,17 +2316,21 @@ function renderDraft(){
   renderDraftDate();
   const box = $('#draft-items');
   if(!draft.itens.length){ box.innerHTML = '<div class="empty">Sua cotação está vazia. Toque na foto de um produto no Catálogo ou cole a lista acima para começar.</div>'; return; }
-  box.innerHTML = draft.itens.map(it =>
-    '<div class="draft-item" data-draft-id="' + esc(it.id) + '">' +
+  box.innerHTML = draft.itens.map(it => {
+    const serv = it.modo === 's';
+    return '<div class="draft-item" data-draft-id="' + esc(it.id) + '">' +
     '<div style="cursor:zoom-in" data-action="open-lightbox" data-id="' + esc(it.id) + '">' + photoHtml(it) + '</div>' +
-    '<div><strong>' + esc(it.nome) + '</strong><span class="emb">' + esc(it.embalagem || '') + (it.qtdColagem ? ' · qtd. na colagem: ' + it.qtdColagem : '') + '</span>' +
-    (draftUnidades(it) ? '<span class="small muted" style="display:block">Caixa com ' + draftUnidades(it) + ' unidades</span>' : '') +
-    '<label class="small muted" style="display:block;margin-top:6px">Validade do lote (opcional)<input type="date" aria-label="Validade do lote de ' + esc(it.nome) + '" value="' + (draftValidade(it) || '') + '" data-change="draft-validade" data-id="' + esc(it.id) + '" style="margin-top:3px"></label>' +
-    (it.preco != null && metricPrice(it) ? '<span class="small muted" style="display:block">' + metricPrice(it) + '</span>' : '') +
+    '<div><strong>' + esc(it.nome) + '</strong><span class="emb">' + esc(it.embalagem || '') + (it.qtdColagem && !serv ? ' · qtd. na colagem: ' + it.qtdColagem : '') + '</span>' +
+    '<span class="mode-toggle" role="group" aria-label="Como o cliente responde: ' + esc(it.nome) + '">' +
+    '<button type="button" data-action="draft-mode" data-id="' + esc(it.id) + '" data-mode="q" class="' + (!serv ? 'on' : '') + '" aria-pressed="' + (!serv) + '">Quantidade</button>' +
+    '<button type="button" data-action="draft-mode" data-id="' + esc(it.id) + '" data-mode="s" class="' + (serv ? 'on' : '') + '" aria-pressed="' + serv + '">Marcar</button></span>' +
+    (!serv && draftUnidades(it) ? '<span class="small muted" style="display:block">Caixa com ' + draftUnidades(it) + ' unidades</span>' : '') +
+    (!serv ? '<label class="small muted" style="display:block;margin-top:6px">Validade do lote (opcional)<input type="date" aria-label="Validade do lote de ' + esc(it.nome) + '" value="' + (draftValidade(it) || '') + '" data-change="draft-validade" data-id="' + esc(it.id) + '" style="margin-top:3px"></label>' : '') +
+    (!serv && it.preco != null && metricPrice(it) ? '<span class="small muted" style="display:block">' + metricPrice(it) + '</span>' : '') +
     (it.preco == null ? '<span class="small" style="color:#8a6d00">Sem preço — será exibido “Vou verificar e já te passo o valor.”</span>' : '') + '</div>' +
     '<input type="text" inputmode="decimal" placeholder="Preço R$" aria-label="Preço de ' + esc(it.nome) + '" value="' + (it.preco != null ? String(it.preco).replace('.', ',') : '') + '" data-change="draft-price" data-id="' + esc(it.id) + '" data-price="' + esc(it.id) + '">' +
-    '<button class="rm" aria-label="Remover ' + esc(it.nome) + '" data-action="remove-from-draft" data-id="' + esc(it.id) + '">×</button></div>'
-  ).join('');
+    '<button class="rm" aria-label="Remover ' + esc(it.nome) + '" data-action="remove-from-draft" data-id="' + esc(it.id) + '">×</button></div>';
+  }).join('');
 }
 /* ---- colar rápido ---- */
 function findByName(name){
@@ -2271,8 +2391,8 @@ function parsePaste(text){
       continue;
     }
     const item = hit
-      ? {id: String(hit.id), nome: hit.nome, embalagem: hit.embalagem || '', foto: hit.foto || '', preco, qtdColagem: qtd, unidadesPorCaixa: hit.unidadesPorCaixa || null, validadeProduto: null}
-      : {id: 'novo-' + uid(), nome: name, embalagem: '', foto: '', preco, qtdColagem: qtd, novo: true};
+      ? {id: String(hit.id), nome: hit.nome, embalagem: hit.embalagem || '', foto: hit.foto || '', preco, qtdColagem: qtd, unidadesPorCaixa: hit.unidadesPorCaixa || null, validadeProduto: null, modo: itemMode(hit.id)}
+      : {id: 'novo-' + uid(), nome: name, embalagem: '', foto: '', preco, qtdColagem: qtd, novo: true, modo: 'q'};
     if(!hit) warnings.push('Produto novo, sem foto no catálogo: ' + name + '. Cadastre a imagem dele em Produtos.');
     if(preco == null) warnings.push('Sem preço claro na linha: ' + name + '. O preço ficou em branco.');
     items.push(item);
@@ -2397,6 +2517,9 @@ function buildQuoteDataV2(){
       const vp = draftValidade(it);
       const vs = validadeToLink(vp);
       const compactItem = () => {
+        /* Modo marcar (serviço, Rodada 40): 5º elemento = 1. Item por
+           quantidade sai no formato de sempre, sem o elemento a mais. */
+        if(it.modo === 's') return [Number(it.id), cents, u || null, vs || null, 1];
         if(u && vs) return [Number(it.id), cents, u, vs];
         if(u) return [Number(it.id), cents, u];
         if(vs) return [Number(it.id), cents, null, vs];
@@ -2422,6 +2545,7 @@ function buildQuoteDataV2(){
       const obj = {n: it.nome, e: it.embalagem || '', f: String(it.foto || '').startsWith('data:') ? '' : (it.foto || ''), p: cents};
       if(u) obj.u = u;
       if(vs) obj.v = vs;
+      if(it.modo === 's') obj.m = 1;
       return obj;
     })
   };
@@ -2442,6 +2566,7 @@ function buildQuoteDataV2(){
   /* Formas de pagamento: m com os ids separados por vírgula; b só quando o
      prazo do boleto não é 7 dias e d só quando há desconto do Pix, para não
      alongar o link à toa. */
+  servicoPayload(data);
   const pg = draftPagamentos();
   data.pg = {m: pg.metodos.join(',')};
   if(pg.boletoDias !== 7) data.pg.b = pg.boletoDias;
@@ -2553,7 +2678,7 @@ function decodeQuote(raw){
   if(data.v === 2){
     const itens = data.itens.map((it, idx) => {
       if(Array.isArray(it)){
-        if(it.length !== 2 && it.length !== 3 && it.length !== 4) throw new Error('invalid');
+        if(it.length !== 2 && it.length !== 3 && it.length !== 4 && it.length !== 5) throw new Error('invalid');
         const rawId = it[0];
         const idOk = (typeof rawId === 'number' && Number.isFinite(rawId)) || validId(String(rawId));
         if(!idOk) throw new Error('invalid');
@@ -2562,16 +2687,17 @@ function decodeQuote(raw){
         const u = it.length >= 3 ? validUnidadesCaixa(it[2]) : null;
         if(it.length === 3 && u == null) throw new Error('invalid');
         /* 4º elemento: data ISO de vencimento; valor antigo da Rodada 20
-           ("12m") ou inválido é ignorado, sem quebrar o link. */
-        const vp = it.length === 4 ? validadeFromLink(it[3]) : null;
-        return {id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: validLinkPrice(it[1]), unidadesPorCaixa: u, validadeProduto: vp};
+           ("12m") ou inválido é ignorado, sem quebrar o link. 5º elemento
+           (Rodada 40): 1 = item de serviço, o cliente só marca. */
+        const vp = it.length >= 4 ? validadeFromLink(it[3]) : null;
+        return {id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: validLinkPrice(it[1]), unidadesPorCaixa: u, validadeProduto: vp, modoItem: it.length === 5 && it[4] === 1 ? 's' : 'q'};
       }
       if(!it || typeof it !== 'object') throw new Error('invalid');
-      return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p), unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v)};
+      return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p), unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v), modoItem: it.m === 1 ? 's' : 'q'};
     }).filter(Boolean);
     if(!itens.length) throw new Error('invalid');
     /* Links antigos não trazem vendedor: todos são do Diogo. Links novos sempre trazem (generateLink exige os dados). */
-  return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg), logo: validLogo(data.l) || sellerLogo(), pedido: decodePedido(data)};
+  return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg), logo: validLogo(data.l) || sellerLogo(), pedido: decodePedido(data), ...decodeServico(data)};
   }
   /* Link v1: valida os itens do mesmo jeito; id fora do formato vira 'novo-'. */
   const itens = data.itens.map((it, idx) => {
@@ -2580,7 +2706,7 @@ function decodeQuote(raw){
     return {id, nome: cleanText(it.nome, 300), embalagem: cleanText(it.embalagem, 200), foto: typeof it.foto === 'string' ? it.foto.slice(0, 2000) : '', preco: it.preco == null ? null : validLinkPrice(Math.round(Number(it.preco) * 100))};
   });
   if(!itens.length) throw new Error('invalid');
-  return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', criadaEm: '', vendedor: cleanText(data.vendedor, 100) || 'Festpan — Diogo', whatsapp: digits(data.whatsapp || '') || DIOGO_WHATSAPP, itens, tema: 'azul', pagamentos: null, pedido: null};
+  return {v: 1, cliente: cleanText(data.cliente), validade: typeof data.validade === 'string' ? data.validade.slice(0, 10) : '', criadaEm: '', vendedor: cleanText(data.vendedor, 100) || 'Festpan — Diogo', whatsapp: digits(data.whatsapp || '') || DIOGO_WHATSAPP, itens, tema: 'azul', pagamentos: null, pedido: null, agendamento: false, sinalPct: 0, observacao: '', agendamentoEscolhido: null};
 }
 /* Prévia do link por vendedor via Cloudflare Worker (Rodada 26): com o
    interruptor ligado e o vendedor logado, o aplicativo baixa o index.html
@@ -2799,10 +2925,11 @@ function decodeSavedItens(itens){
       const preco = it[1] == null ? null : Number(it[1]) / 100;
       const u = validUnidadesCaixa(it[2]);
       const vp = it.length >= 4 ? validadeFromLink(it[3]) : null;
-      if(src) return {id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco, unidadesPorCaixa: u, validadeProduto: vp};
-      return {id: 'novo-' + idx, nome: 'Produto ' + it[0], embalagem: '', foto: '', preco, unidadesPorCaixa: u, validadeProduto: vp};
+      const modo = it.length === 5 && it[4] === 1 ? 's' : (src ? itemMode(src.id) : 'q');
+      if(src) return {id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco, unidadesPorCaixa: u, validadeProduto: vp, modo};
+      return {id: 'novo-' + idx, nome: 'Produto ' + it[0], embalagem: '', foto: '', preco, unidadesPorCaixa: u, validadeProduto: vp, modo};
     }
-    return {id: 'novo-' + idx, nome: it.n || '', embalagem: it.e || '', foto: it.f || '', preco: it.p == null ? null : Number(it.p) / 100, unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v)};
+    return {id: 'novo-' + idx, nome: it.n || '', embalagem: it.e || '', foto: it.f || '', preco: it.p == null ? null : Number(it.p) / 100, unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v), modo: it.m === 1 ? 's' : 'q'};
   });
 }
 function reopenQuote(id){
@@ -2887,6 +3014,7 @@ function buildCatalogoData(lista, tipo){
         const ov = removed.has(id) ? null : catalogoCustomOverride(id);
         if(ov){
           if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) ov.p = Math.round(pr * 100); }
+          if(itemMode(id) === 's') ov.m = 1;
           customs.push(ov);
         } else {
           ids.push(Number(id));
@@ -2897,6 +3025,7 @@ function buildCatalogoData(lista, tipo){
         const prd = findProduct(id); if(!prd) return;
         const obj = {n: prd.nome, e: prd.embalagem || '', f: String(prd.foto || '').startsWith('data:') ? '' : (prd.foto || '')};
         const u = validUnidadesCaixa(prd.unidadesPorCaixa); if(u) obj.u = u;
+        if(itemMode(id) === 's') obj.m = 1;
         if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) obj.p = Math.round(pr * 100); }
         customs.push(obj);
       }
@@ -2911,6 +3040,13 @@ function buildCatalogoData(lista, tipo){
   refs.forEach(id => { const prd = findProduct(id); const u = prd ? validUnidadesCaixa(prd.unidadesPorCaixa) : null; if(u) un[id] = u; });
   if(Object.keys(un).length) data.un = un;
   if((db.removedCatalogIds || []).length) data.rm = db.removedCatalogIds.map(String);
+  /* Modo marcar (serviço, Rodada 40): mapa id -> 1 só dos itens de
+     serviço da lista (na Geral, dos produtos lembrados como serviço).
+     Sem nenhum item de serviço, o campo nem entra no link. */
+  const md = {};
+  (lista.geral ? Object.keys(validItemModes(db.itemModes)) : refs).forEach(id => { if(itemMode(id) === 's') md[id] = 1; });
+  if(Object.keys(md).length) data.md = md;
+  servicoPayload(data);
   /* Registro do pedido (Rodada 14): igual ao link de cotação — só com login
      e Supabase configurado, para o pedido do catálogo aparecer no Painel. */
   if(sbSession && sbReady()){ const ref = sbProjectRef(); if(sbUserId() && ref){ data.o = sbUserId(); data.ak = sbConfig().anonKey; data.u = ref; } }
@@ -3127,7 +3263,8 @@ function renderCatalogoEditor(){
   const shown = items.slice(0, editorShown);
   $('#catalogo-editor-list').innerHTML = shown.map(p => {
     const checked = editorSel.has(String(p.id));
-    return '<div class="list-row"><div style="flex:1;min-width:0"><strong>' + esc(p.nome) + '</strong><div class="meta">' + esc(p.embalagem || '') + '</div></div>' +
+    return '<div class="list-row"><div style="flex:1;min-width:0"><strong>' + esc(p.nome) + '</strong><div class="meta">' + esc(p.embalagem || '') + '</div>' +
+      (checked ? modeToggleHtml(p) : '') + '</div>' +
       '<input type="checkbox" data-change="catalogo-pick" data-id="' + esc(p.id) + '"' + (checked ? ' checked' : '') + ' style="width:22px;height:22px;flex:none" aria-label="Incluir ' + esc(p.nome) + ' na lista"></div>';
   }).join('') || '<div class="empty">Nenhum produto encontrado para essa busca.</div>';
   const more = $('#catalogo-editor-more');
@@ -3145,7 +3282,7 @@ function renderPromocaoEditor(){
   let html = '<p class="small muted" style="margin:0 0 8px"><strong>Produtos da promoção (' + sel.length + ')</strong> — toque na foto para trocar ou adicionar a foto do produto ali mesmo.</p>';
   html += sel.map(p => {
     const pv = editorPrecos[String(p.id)];
-    return '<div class="list-row"><div class="editor-thumb" data-action="open-product-modal" data-id="' + esc(p.id) + '" style="cursor:pointer" title="Toque para trocar a foto">' + photoHtml(p, false) + '</div><div style="flex:1;min-width:0"><strong>' + esc(p.nome) + '</strong><div class="meta">' + esc(p.embalagem || '') + '</div></div>' +
+    return '<div class="list-row"><div class="editor-thumb" data-action="open-product-modal" data-id="' + esc(p.id) + '" style="cursor:pointer" title="Toque para trocar a foto">' + photoHtml(p, false) + '</div><div style="flex:1;min-width:0"><strong>' + esc(p.nome) + '</strong><div class="meta">' + esc(p.embalagem || '') + '</div>' + modeToggleHtml(p) + '</div>' +
       '<input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Preço R$" value="' + (pv != null ? pv : '') + '" data-change="promo-price" data-id="' + esc(p.id) + '" style="width:110px;flex:none" aria-label="Preço promocional de ' + esc(p.nome) + '">' +
       '<button class="btn ghost small" data-action="remove-promo-item" data-id="' + esc(p.id) + '" style="flex:none" aria-label="Tirar ' + esc(p.nome) + ' da promoção">\u00d7</button></div>';
   }).join('') || '<div class="empty">Nenhum produto na promoção ainda. Busque abaixo para adicionar, ou cole a lista com preços.</div>';
@@ -3166,6 +3303,19 @@ function renderPromocaoEditor(){
   }
   $('#promocao-editor-list').innerHTML = html;
 }
+/* Chavinha quantidade/marcar dos editores (Rodada 40): a escolha vale
+   para o produto em todo o aplicativo e fica lembrada. */
+function modeToggleHtml(p){
+  const serv = itemMode(p.id) === 's';
+  return '<span class="mode-toggle" role="group" aria-label="Como o cliente responde: ' + esc(p.nome) + '">' +
+    '<button type="button" data-action="editor-mode" data-id="' + esc(p.id) + '" data-mode="q" class="' + (!serv ? 'on' : '') + '" aria-pressed="' + (!serv) + '">Quantidade</button>' +
+    '<button type="button" data-action="editor-mode" data-id="' + esc(p.id) + '" data-mode="s" class="' + (serv ? 'on' : '') + '" aria-pressed="' + serv + '">Marcar</button></span>';
+}
+function setEditorMode(id, modo){
+  setItemMode(id, modo);
+  if(editorTipo === 'promocao') renderPromocaoEditor();
+  else if(editorTipo === 'catalogo') renderCatalogoEditor();
+}
 function addPromoItem(id){
   if(!findProduct(id)) return;
   editorSel.add(String(id));
@@ -3180,6 +3330,7 @@ function onCatalogoPick(el){
   const id = el.dataset.id;
   if(el.checked){ editorSel.add(id); }
   else { editorSel.delete(id); if(editorPrecos) delete editorPrecos[id]; }
+  if(editorTipo === 'catalogo') renderCatalogoEditor();
   if(editorTipo === 'promocao'){
     const row = el.closest('.list-row');
     const inp = row && row.querySelector('[data-change="promo-price"]');
@@ -3227,7 +3378,7 @@ function openProductModal(id){
   $('#modal-root').innerHTML =
     '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>' + (id ? 'Editar produto' : 'Novo produto') + '</h2>' +
     '<div class="field"><label for="m-product-name">Nome do produto</label><input id="m-product-name" value="' + esc(p.nome) + '" placeholder="Nome completo, sem cortar"></div>' +
-    '<div class="field"><label for="m-product-emb">Embalagem</label><input id="m-product-emb" value="' + esc(p.embalagem || '') + '" placeholder="Ex.: 1,01KG"></div>' +
+    '<div class="field"><label for="m-product-emb">Embalagem / descrição</label><input id="m-product-emb" value="' + esc(p.embalagem || '') + '" placeholder="Ex.: 1,01KG — ou, para serviço: 1 hora, com escova"></div>' +
     '<div class="field"><label for="m-product-caixa">Unidades por caixa (opcional)</label><input id="m-product-caixa" type="text" inputmode="numeric" value="' + (p.unidadesPorCaixa ? String(p.unidadesPorCaixa) : '') + '" placeholder="Ex.: 12"></div>' +
     '<div class="field"><label for="m-product-image">URL da imagem</label><input id="m-product-image" value="' + esc(p.foto || '') + '" placeholder="https://..." data-input="modal-image"></div>' +
     '<div class="field"><span class="lbl">Buscar a foto no Google Imagens</span><div class="btn-row"><button type="button" class="btn secondary small" data-action="open-google-images-modal">Buscar no Google Imagens</button><button type="button" class="btn secondary small" data-action="use-modal-photo" data-id="' + esc(p.id) + '">Usar esta imagem</button></div><span class="small muted">Abra a busca, toque e segure na foto (ou clique com o botão direito no computador) e escolha “Copiar endereço da imagem”. Cole o endereço no campo “URL da imagem” acima, confira a prévia e toque em “Usar esta imagem”. Use somente a foto do produto exato, com a mesma marca e a mesma embalagem. Nunca use a foto de outro produto ou uma ilustração gerada.</span></div>' +
@@ -3390,6 +3541,7 @@ function validateBackup(incoming){
       if(Number.isFinite(v) && v > 0) lastPrices[k] = v;
     });
   }
+  const itemModes = validItemModes(incoming.itemModes);
   const catalogos = validCatalogos(incoming.catalogos);
   const promocoes = validPromocoes(incoming.promocoes);
   const removedCatalogIds = (Array.isArray(incoming.removedCatalogIds) ? incoming.removedCatalogIds : []).map(String).filter(s => validId(s) || /^\d+$/.test(s));
@@ -3401,7 +3553,7 @@ function validateBackup(incoming){
   });
   const st = isPlainObj(incoming.settings) ? incoming.settings : {};
   return {
-    products, clients, cotacoes, catalogos, promocoes, lastPrices, removedCatalogIds, removedCustomProducts: removedCustom,
+    products, clients, cotacoes, catalogos, promocoes, lastPrices, itemModes, removedCatalogIds, removedCustomProducts: removedCustom,
     settings: {
       businessName: typeof st.businessName === 'string' && st.businessName.trim() ? st.businessName.slice(0, 100) : 'Festpan — Diogo',
       whatsapp: typeof st.whatsapp === 'string' && digits(st.whatsapp) ? digits(st.whatsapp).slice(0, 20) : DIOGO_WHATSAPP,
@@ -3412,6 +3564,9 @@ function validateBackup(incoming){
       previaMarca: st.previaMarca === true,
       tema: THEMES[st.tema] ? st.tema : 'azul',
       pagamentos: normPagamentos(st.pagamentos),
+      agendamento: st.agendamento === true,
+      sinalPct: validSinalPct(st.sinalPct),
+      observacaoCliente: typeof st.observacaoCliente === 'string' ? st.observacaoCliente.slice(0, 300) : '',
       supabase: normSupabaseSettings(st.supabase)
     }
   };
@@ -3459,6 +3614,10 @@ function renderPersonalizar(){
   const su = $('#sb-url'); if(su) su.value = sb.url;
   const sk = $('#sb-key'); if(sk) sk.value = sb.anonKey;
   renderSellerPayments();
+  const sv = servicoSettings();
+  const sa = $('#seller-agendamento'); if(sa) sa.checked = sv.agendamento;
+  const sp = $('#seller-sinal-pct'); if(sp) sp.value = sv.sinalPct;
+  const so = $('#seller-observacao'); if(so) so.value = sv.observacao;
   updateCustomPreview();
   const tema = temaAtual();
   const grid = $('#theme-grid');
@@ -3476,6 +3635,14 @@ function renderPersonalizar(){
     '<div class="qty-row"><button aria-label="Diminuir quantidade">−</button><input type="number" value="1" aria-label="Quantidade"><button aria-label="Aumentar quantidade">+</button><span class="subtotal">' + money(52.47) + '</span></div></div></article>' +
     '<div class="summary" style="margin-top:12px"><div class="summary-line"><span>Produtos selecionados</span><strong>1</strong></div><div class="summary-total"><span>TOTAL DO PEDIDO</span><strong>' + money(52.47) + '</strong></div>' +
     '<button class="btn success customer-send">Enviar pedido no WhatsApp</button></div></div>';
+}
+function saveServicoSettings(){
+  db.settings = db.settings || {};
+  db.settings.agendamento = !!(($('#seller-agendamento') || {}).checked);
+  db.settings.sinalPct = validSinalPct(($('#seller-sinal-pct') || {}).value);
+  db.settings.observacaoCliente = String((($('#seller-observacao') || {}).value) || '').trim().slice(0, 300);
+  saveDb(); renderPersonalizar();
+  toast('Agendamento e sinal salvos. Os próximos links vão com essas opções.');
 }
 function selectTheme(id){
   if(!THEMES[id]) return;
@@ -3541,6 +3708,7 @@ function buildOrderMessage(data, qtys, opts){
   if(data.cliente) lines.push('Cotação para ' + cleanText(data.cliente));
   if(data.modo === 'catalogo') lines.push('Catálogo: ' + cleanText(data.nome, 100));
   if(data.modo === 'promocao') lines.push('Promoção: ' + cleanText(data.nome, 100) + (data.validade ? ' · válido até ' + fmtDate(data.validade) : ''));
+  if(data.agendamentoEscolhido) lines.push('Agendamento: ' + fmtDate(data.agendamentoEscolhido.data) + ' às ' + data.agendamentoEscolhido.hora);
   if(data.pagamento) lines.push('Pagamento: ' + PAGAMENTO_NOME(data.pagamento));
   if(data.pagamento === 'boleto') lines.push('Vencimento do boleto: ' + fmtDate(addDaysISO(data.criadaEm || todayISO(), (data.pagamentos && data.pagamentos.boletoDias) || 7)));
   lines.push('');
@@ -3548,6 +3716,11 @@ function buildOrderMessage(data, qtys, opts){
   const chosen = data.itens.map((it, i) => ({...it, qty: qtys[i] || 0})).filter(it => it.qty > 0);
   const parts = chosen.map(it => {
     const up = unit(it);
+    /* Serviço marcado (Rodada 40): sem quantidade — nome e valor. Item
+       por quantidade mantém o formato aprovado, sem mudar uma vírgula. */
+    if(it.modoItem === 's'){
+      return [cleanText(it.nome, 300), up != null ? 'Valor: ' + money(up) : 'Valor: Vou verificar e já te passo o valor.'].join('\n');
+    }
     const p = [cleanText(it.nome, 300), 'Quantidade: ' + it.qty];
     if(up != null){ p.push('Preço unitário: ' + money(up)); p.push('Total: ' + money(it.qty * up)); }
     else p.push('Preço unitário: Vou verificar e já te passo o valor.');
@@ -3559,6 +3732,12 @@ function buildOrderMessage(data, qtys, opts){
   if(reqNames.length) msg += '\n\nQuero saber o preço:\n' + reqNames.join('\n');
   const total = chosen.reduce((s, it) => { const up = unit(it); return s + (up != null ? it.qty * up : 0); }, 0);
   if(!opts.hideTotal) msg += '\n\nTotal geral: ' + money(total);
+  if(!opts.hideTotal && data.sinalPct > 0 && total > 0){
+    const sinal = Math.round(total * data.sinalPct) / 100;
+    msg += '\nSinal para agendar (' + data.sinalPct + '%): ' + money(sinal);
+    msg += '\nRestante no dia: ' + money(total - sinal);
+  }
+  if(data.observacao) msg += '\nObservação: ' + cleanText(data.observacao, 300);
   msg += '\nPor favor, confirme o recebimento do pedido.';
   return msg;
 }
@@ -3572,7 +3751,11 @@ function showQuoteCustomer(data){
   $('#cust-error').classList.add('hidden');
   $('#cust-summary').classList.remove('hidden');
   $('#cust-eyebrow').textContent = 'PEDIDO / COTAÇÃO';
-  $('#cust-instruction').textContent = 'É simples: digite a quantidade de cada produto que você quer e toque em Enviar pedido no WhatsApp.';
+  $('#cust-instruction').textContent = data.agendamento
+    ? 'É simples: marque os serviços (ou digite as quantidades), escolha o dia e o horário e toque em Enviar agendamento no WhatsApp.'
+    : (data.itens.some(p => p.modoItem === 's')
+      ? 'É simples: marque os serviços que você quer, digite a quantidade dos produtos e toque em Enviar pedido no WhatsApp.'
+      : 'É simples: digite a quantidade de cada produto que você quer e toque em Enviar pedido no WhatsApp.');
   const tr = $('#cust-total-row'); if(tr) tr.classList.remove('hidden');
   const ci = $('#cust-catalogo-info'); if(ci){ ci.classList.add('hidden'); ci.textContent = ''; }
   const lm = $('#cust-load-more'); if(lm) lm.classList.add('hidden');
@@ -3587,6 +3770,7 @@ function showQuoteCustomer(data){
   }
   renderCustomerItems();
   renderCustomerPayments();
+  renderCustomerServico();
   return true;
 }
 function showCustomerError(){
@@ -3599,6 +3783,8 @@ function showCustomerError(){
   $('#cust-error').classList.remove('hidden');
   $('#cust-products').innerHTML = '';
   $('#cust-payments').classList.add('hidden');
+  const agE = $('#cust-agendamento'); if(agE) agE.classList.add('hidden');
+  const siE = $('#cust-servico-info'); if(siE) siE.classList.add('hidden');
   $('#cust-summary').classList.add('hidden');
 }
 async function loadShortLink(code){
@@ -3670,10 +3856,11 @@ function decodeCatalogo(raw, tipo){
   const pr = isPlainObj(data.pr) ? data.pr : {};
   const rm = new Set((Array.isArray(data.rm) ? data.rm : []).map(String));
   const un = isPlainObj(data.un) ? data.un : {};
+  const md = isPlainObj(data.md) ? data.md : {};
   if(data.g){
     /* Geral: todos os produtos do catálogo embutido (só o Diogo tem),
        sem os descontinuados. */
-    CATALOGO.forEach(cp => { if(rm.has(String(cp.id))) return; itens.push({id: String(cp.id), nome: cp.nome, embalagem: cp.embalagem || '', foto: cp.foto || '', preco: null, unidadesPorCaixa: validUnidadesCaixa(un[String(cp.id)])}); });
+    CATALOGO.forEach(cp => { if(rm.has(String(cp.id))) return; itens.push({id: String(cp.id), nome: cp.nome, embalagem: cp.embalagem || '', foto: cp.foto || '', preco: null, unidadesPorCaixa: validUnidadesCaixa(un[String(cp.id)]), modoItem: md[String(cp.id)] === 1 ? 's' : 'q'}); });
     /* Overrides (Rodada 34): foto nova (por URL) ou nome/embalagem
        editados viajam em `c` com o id e substituem o dado embutido. */
     (Array.isArray(data.c) ? data.c : []).forEach(obj => {
@@ -3684,6 +3871,7 @@ function decodeCatalogo(raw, tipo){
       if(typeof obj.e === 'string') it.embalagem = cleanText(obj.e, 200);
       if(typeof obj.f === 'string') it.foto = obj.f.slice(0, 2000);
       const uo = validUnidadesCaixa(obj.u); if(uo) it.unidadesPorCaixa = uo;
+      if(obj.m === 1) it.modoItem = 's';
     });
   } else {
     (Array.isArray(data.ids) ? data.ids : []).forEach(rawId => {
@@ -3691,11 +3879,11 @@ function decodeCatalogo(raw, tipo){
       if(!idOk) throw new Error('invalid');
       if(rm.has(String(rawId))) return;
       const src = CATALOGO.find(p => Number(p.id) === Number(rawId)) || findProduct(rawId) || null;
-      if(src) itens.push({id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: null, unidadesPorCaixa: validUnidadesCaixa(un[String(src.id)]) || validUnidadesCaixa(src.unidadesPorCaixa)});
+      if(src) itens.push({id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: null, unidadesPorCaixa: validUnidadesCaixa(un[String(src.id)]) || validUnidadesCaixa(src.unidadesPorCaixa), modoItem: md[String(src.id)] === 1 ? 's' : 'q'});
     });
     (Array.isArray(data.c) ? data.c : []).forEach((obj, idx) => {
       if(!obj || typeof obj !== 'object') throw new Error('invalid');
-      itens.push({id: 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: typeof obj.f === 'string' ? obj.f.slice(0, 2000) : '', preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), _promoCents: obj.p != null ? obj.p : null});
+      itens.push({id: 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: typeof obj.f === 'string' ? obj.f.slice(0, 2000) : '', preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), _promoCents: obj.p != null ? obj.p : null, modoItem: obj.m === 1 ? 's' : 'q'});
     });
   }
   /* Lista vazia (ex.: todos os produtos descontinuados) não joga erro
@@ -3710,7 +3898,7 @@ function decodeCatalogo(raw, tipo){
     });
   } else itens.forEach(it => delete it._promoCents);
   /* Links antigos não trazem vendedor: todos são do Diogo. Links novos sempre trazem. */
-  return {modo: tipo, nome, geral: !!data.g, itens, vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, tema: THEMES[data.t] ? data.t : 'azul', logo: validLogo(data.l) || sellerLogo(), validade, vencida, pedido: decodePedido(data), cliente: '', pagamentos: null};
+  return {modo: tipo, nome, geral: !!data.g, itens, vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, tema: THEMES[data.t] ? data.t : 'azul', logo: validLogo(data.l) || sellerLogo(), validade, vencida, pedido: decodePedido(data), cliente: '', pagamentos: null, ...decodeServico(data)};
 }
 function loadCatalogo(tipo, raw){
   try{
@@ -3741,6 +3929,7 @@ function loadCatalogo(tipo, raw){
     const tr = $('#cust-total-row'); if(tr) tr.classList.toggle('hidden', !isPromo || !!data.vencida);
     $('#cust-payments').classList.add('hidden');
     renderCustomerItems();
+    renderCustomerServico();
     if(!data.itens.length){
       $('#cust-instruction').textContent = isPromo ? 'Os produtos desta promoção não estão mais disponíveis.' : 'Os produtos desta lista não estão mais disponíveis.';
       $('#cust-summary').classList.add('hidden');
@@ -3769,18 +3958,26 @@ function renderCustomerItems(){
     const up = customerUnitPrice(p);
     const q = quantities[i] || 0;
     const sub = up != null ? q * up : 0;
-    const mp = metricPrice({...p, preco: up});
+    const serv = p.modoItem === 's';
+    const mp = serv ? '' : metricPrice({...p, preco: up});
+    /* Serviço (Rodada 40): o cliente só marca. No catálogo e na promoção
+       vencida (sem preço válido), marcar o serviço é pedir o preço. */
+    const servChecked = showPriceReq ? !!priceRequests[i] : q > 0;
+    const control = serv
+      ? '<label class="service-check"><input type="checkbox" data-change="service-check" data-idx="' + i + '"' + (servChecked ? ' checked' : '') + ' aria-label="Quero este serviço: ' + esc(p.nome) + '"> Quero este serviço' +
+        (up != null ? '<span class="subtotal" id="sub-' + i + '">' + money(sub) + '</span>' : '') + '</label>'
+      : '<div class="qty-row"><button aria-label="Diminuir quantidade" data-action="qty" data-idx="' + i + '" data-delta="-1">−</button>' +
+        '<input id="qty-' + i + '" type="number" min="0" step="1" value="' + q + '" aria-label="Quantidade de ' + esc(p.nome) + '" data-change="manual-qty" data-idx="' + i + '">' +
+        '<button aria-label="Aumentar quantidade" data-action="qty" data-idx="' + i + '" data-delta="1">+</button>' +
+        (up != null ? '<span class="subtotal" id="sub-' + i + '">' + money(sub) + '</span>' : '') + '<span class="units-line" id="units-' + i + '"></span></div>' +
+        (showPriceReq ? '<label class="small" style="display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer"><input type="checkbox" data-change="price-request" data-idx="' + i + '"' + (priceRequests[i] ? ' checked' : '') + ' style="width:20px;height:20px"> Quero saber o preço</label>' : '');
     return '<article class="customer-item"><div class="product-image" data-action="open-lightbox" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Ampliar foto de ' + esc(p.nome) + '">' + photoHtml(p, true) + '</div>' +
     '<div style="min-width:0;flex:1"><h3>' + esc(p.nome) + '</h3><div class="muted small">' + esc(p.embalagem || '') + '</div>' +
-    (p.unidadesPorCaixa ? '<div class="metric">Caixa com ' + p.unidadesPorCaixa + ' unidades</div>' : '') +
+    (!serv && p.unidadesPorCaixa ? '<div class="metric">Caixa com ' + p.unidadesPorCaixa + ' unidades</div>' : '') +
     (p.validadeProduto ? '<div class="metric">Validade: ' + formatValidade(p.validadeProduto) + '</div>' : '') +
     (up != null ? '<div class="price">' + money(up) + '</div>' : '<div class="price pending">Vou verificar e já te passo o valor.</div>') +
     (mp ? '<div class="metric">' + mp + '</div>' : '') +
-    '<div class="qty-row"><button aria-label="Diminuir quantidade" data-action="qty" data-idx="' + i + '" data-delta="-1">−</button>' +
-    '<input id="qty-' + i + '" type="number" min="0" step="1" value="' + q + '" aria-label="Quantidade de ' + esc(p.nome) + '" data-change="manual-qty" data-idx="' + i + '">' +
-    '<button aria-label="Aumentar quantidade" data-action="qty" data-idx="' + i + '" data-delta="1">+</button>' +
-    (up != null ? '<span class="subtotal" id="sub-' + i + '">' + money(sub) + '</span>' : '') + '<span class="units-line" id="units-' + i + '"></span></div>' +
-    (showPriceReq ? '<label class="small" style="display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer"><input type="checkbox" data-change="price-request" data-idx="' + i + '"' + (priceRequests[i] ? ' checked' : '') + ' style="width:20px;height:20px"> Quero saber o preço</label>' : '') +
+    control +
     '</div></article>';
   }).join('');
   const lm = $('#cust-load-more');
@@ -3797,6 +3994,59 @@ function setPriceRequest(i, on){
   if(on){ priceRequests[i] = true; quantities[i] = 0; const inp = document.getElementById('qty-' + i); if(inp) inp.value = 0; }
   else delete priceRequests[i];
   updateCustomerTotal();
+}
+/* Marcar serviço (Rodada 40): marcado vale 1 no total e na mensagem.
+   No catálogo/promoção vencida, marcar é pedir o preço. */
+function setService(i, on){
+  const isCat = customerData && (customerData.modo === 'catalogo' || customerData.modo === 'promocao');
+  const priceReqCtx = isCat && (customerData.modo === 'catalogo' || customerData.vencida);
+  if(priceReqCtx){ setPriceRequest(i, on); return; }
+  quantities[i] = on ? 1 : 0;
+  if(on) clearPriceRequest(i);
+  updateCustomerTotal();
+}
+/* Agendamento, sinal e observação (Rodada 40) na página do cliente:
+   só aparecem quando o vendedor ligou/preencheu no Personalizar. */
+function renderCustomerServico(){
+  const ag = $('#cust-agendamento'), info = $('#cust-servico-info');
+  const d = customerData;
+  const hasAg = !!(d && d.agendamento);
+  const hasInfo = !!(d && (d.sinalPct > 0 || d.observacao));
+  if(ag){
+    ag.classList.toggle('hidden', !hasAg);
+    if(hasAg){
+      const di = $('#cust-ag-data'); if(di) di.min = todayISO();
+    }
+  }
+  if(info) info.classList.toggle('hidden', !hasInfo);
+  const obs = $('#cust-observacao');
+  if(obs) obs.textContent = d && d.observacao ? 'Observação: ' + d.observacao : '';
+  const btn = $('#btn-send-order');
+  if(btn) btn.textContent = hasAg ? 'Enviar agendamento no WhatsApp' : 'Enviar pedido no WhatsApp';
+  updateSinalLine();
+}
+function customerTotalValue(){
+  let total = 0;
+  if(customerData) customerData.itens.forEach((p, i) => { const q = quantities[i] || 0; const up = customerUnitPrice(p); if(up != null) total += q * up; });
+  return total;
+}
+function updateSinalLine(){
+  const el = $('#cust-sinal'); if(!el) return;
+  const d = customerData;
+  if(!d || !(d.sinalPct > 0)){ el.textContent = ''; return; }
+  const total = customerTotalValue();
+  if(total > 0){
+    const sinal = Math.round(total * d.sinalPct) / 100;
+    el.innerHTML = 'Para agendar, solicitamos um sinal de <strong>' + d.sinalPct + '%</strong> (' + money(sinal) + '). Restante no dia: ' + money(total - sinal) + '.';
+  } else {
+    el.textContent = 'Para agendar, solicitamos um sinal de ' + d.sinalPct + '% do total.';
+  }
+}
+function onAgendamentoChange(){
+  if(!customerData) return;
+  const data = ($('#cust-ag-data') || {}).value || '';
+  const hora = ($('#cust-ag-hora') || {}).value || '';
+  customerData.agendamentoEscolhido = (data && hora) ? {data, hora} : null;
 }
 function setQty(i, delta){
   const n = Math.max(0, (quantities[i] || 0) + delta);
@@ -3838,6 +4088,7 @@ function updateCustomerTotal(){
   $('#cust-count').textContent = count;
   updateMinWarning();
   updateCatalogoInfo();
+  updateSinalLine();
 }
 /* ---- pagamento na visão do cliente (Rodada 12) ---- */
 let customerPayment = null;
@@ -3912,7 +4163,7 @@ function saveOrderRecord(){
   if(!itens.length) return;
   const total = Math.round(itens.reduce((s, it) => s + (it.total == null ? 0 : it.total), 0) * 100) / 100;
   const pagamento = customerData.pagamento || null;
-  const body = {owner_id: pd.owner, cotacao_id: null, cliente: cleanText(customerData.cliente, 200), cliente_whatsapp: '', itens, total, pagamento, pagamento_detalhe: pagamento === 'boleto' ? fmtDate(boletoVencimento()) : null, origem: 'link'};
+  const body = {owner_id: pd.owner, cotacao_id: null, cliente: cleanText(customerData.cliente, 200), cliente_whatsapp: '', itens, total, pagamento, pagamento_detalhe: customerData.agendamentoEscolhido ? 'Agendamento ' + fmtDate(customerData.agendamentoEscolhido.data) + ' ' + customerData.agendamentoEscolhido.hora : (pagamento === 'boleto' ? fmtDate(boletoVencimento()) : null), origem: 'link'};
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 5000);
   fetch('https://' + pd.ref + '.supabase.co/rest/v1/pedidos', {method: 'POST', headers: {'apikey': pd.key, 'Content-Type': 'application/json', 'Prefer': 'return=minimal'}, body: JSON.stringify(body), keepalive: true, signal: ctrl.signal}).catch(e => { console.warn('Pedido não registrado no banco:', e && e.message ? e.message : e); }).finally(() => clearTimeout(timer));
@@ -3922,7 +4173,8 @@ function sendWhatsApp(){
   const chosen = customerData.itens.map((p, i) => ({...p, qty: quantities[i] || 0})).filter(p => p.qty > 0);
   const isCat = customerData.modo === 'catalogo' || customerData.modo === 'promocao';
   const reqIdx = isCat ? Object.keys(priceRequests).filter(k => priceRequests[k] && !(quantities[k] > 0)).map(Number) : [];
-  if(!chosen.length && !reqIdx.length){ toast(isCat ? 'Informe a quantidade de pelo menos um produto ou marque "quero saber o preço".' : 'Informe a quantidade de pelo menos um produto.'); return; }
+  if(!chosen.length && !reqIdx.length){ toast(isCat ? 'Informe a quantidade de pelo menos um produto, marque um serviço ou marque "quero saber o preço".' : 'Informe a quantidade de pelo menos um produto ou marque um serviço.'); return; }
+  if(customerData.agendamento && !customerData.agendamentoEscolhido){ toast('Escolha o dia e o horário do agendamento.'); const di = $('#cust-ag-data'); if(di) di.focus(); return; }
   saveOrderRecord(); /* não aguarda: o WhatsApp abre mesmo se o banco falhar */
   const msg = isCat ? buildOrderMessage(customerData, quantities, {priceRequests: reqIdx, hideTotal: customerData.modo === 'catalogo' || !!customerData.vencida}) : buildOrderMessage(customerData, quantities);
   location.href = 'https://wa.me/' + (digits(customerData.whatsapp) || sellerWhatsapp()) + '?text=' + encodeURIComponent(msg);
@@ -3976,6 +4228,9 @@ document.addEventListener('click', e => {
     case 'restore-product': restoreProduct(id); break;
     case 'use-missing-photo': useMissingPhoto(id, el); break;
     case 'remove-from-draft': removeFromDraft(id); break;
+    case 'draft-mode': setDraftMode(id, el.dataset.mode); break;
+    case 'editor-mode': setEditorMode(id, el.dataset.mode); break;
+    case 'save-servico': saveServicoSettings(); break;
     case 'use-client': useClient(id); break;
     case 'delete-client': deleteClient(id); break;
     case 'copy-quote-link': copyQuoteLink(id); break;
@@ -4041,6 +4296,8 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'worker-url') onWorkerUrlChange(el);
   else if(el.dataset.change === 'customer-payment') selectCustomerPayment(el.value);
   else if(el.dataset.change === 'price-request') setPriceRequest(Number(el.dataset.idx), el.checked);
+  else if(el.dataset.change === 'service-check') setService(Number(el.dataset.idx), el.checked);
+  else if(el.dataset.change === 'agendamento-data' || el.dataset.change === 'agendamento-hora') onAgendamentoChange();
   else if(el.dataset.change === 'catalogo-pick') onCatalogoPick(el);
   else if(el.dataset.change === 'promo-price') onPromoPrice(el);
 });
@@ -4108,7 +4365,7 @@ window.addEventListener('hashchange', () => {
     navigate('painel', {push: false});
   }
 });
-window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
+window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
 sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
 buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes, catalogoLinkCurto, shortCode, shortUrl, saveShortLink, shortLinkFor, fetchShortLink, loadShortLink, showQuoteCustomer, showCustomerError, generateLink, quoteUrl, quoteUrlComPrevia,
