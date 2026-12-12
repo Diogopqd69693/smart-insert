@@ -855,3 +855,17 @@ e "Cliente agenda dia e horário" (desligado esconde sinal, dias e
 horário, almoço e agenda de ocupados). Salva na hora; padrão ligado
 para não mudar quem já usa. Teste teste-rodada57.py 4/4, regressão
 R40 verde, print em your_files/interruptores-smart-insert.png.
+
+## Auditoria total — correções P0 de código (2026-12-12)
+
+Fase 1: 65 achados (1 Crítico). Fase 2 pentest local reproduziu XSS
+via quantidade do pedido lendo a sessão, link longo adulterado,
+pedido forjado/duplicado, backup com Pix do atacante, Desativar link
+quebrado (codigo vs code). Correções: sanitizePedido em toda leitura
+de pedidos (quantidade numérica com teto, itens nulos filtrados,
+status válido), escape na renderização, aviso "total não bate",
+CSP + referrer via meta, coluna code na revogação, aviso no fallback
+curto→longo, id de pedido gerado uma vez (idempotência por PK).
+Reteste do mesmo pentest: XSS 0, item nulo sem erro. SQL P0 em
+supabase-migracao-p0.sql. Pendentes P0 de servidor: validação de
+pedido por Edge Function, bloqueio/plano no RLS, link longo assinado.
