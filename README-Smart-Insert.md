@@ -6,6 +6,9 @@ Aplicativo para vendedores de produtos e serviços: monte a cotação, gere um l
 
 Aplicativo web estático em um único `index.html`, sem bibliotecas externas e sem cobrança de hospedagem. Publicado em https://diogopqd69693.github.io/smart-insert/
 
+Referência do projeto Supabase (project ref): pfhxigwxgggonjxtxfwe
+URL do projeto: https://pfhxigwxgggonjxtxfwe.supabase.co
+
 ## O que esta versão faz
 
 - Painel responsivo para celular e computador.

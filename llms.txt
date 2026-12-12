@@ -13,6 +13,9 @@
 - Aplicativo: https://diogopqd69693.github.io/smart-insert/
 - Código-fonte: https://github.com/Diogopqd69693/smart-insert
 
+Referência do projeto Supabase (project ref): pfhxigwxgggonjxtxfwe
+URL do projeto: https://pfhxigwxgggonjxtxfwe.supabase.co
+
 ## Modelo
 - Piloto gratuito em andamento; assinatura mensal planejada.
 - Fornecedor: DIOGO SILVA BAPTISTA (Empresário Individual), CNPJ 42.906.916/0001-55.
