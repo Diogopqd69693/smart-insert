@@ -302,12 +302,11 @@ body{font-size:16px;letter-spacing:-.01em}
   <button class="tab" data-page="catalogo" data-action="navigate" data-page="catalogo">Catálogo</button>
   <button class="tab" data-page="catalogos" data-action="navigate" data-page="catalogos">Catálogos</button>
   <button class="tab" data-page="promocoes" data-action="navigate" data-page="promocoes">Promoções</button>
-  <button class="tab" data-page="fotos" data-action="navigate" data-page="fotos">Fotos faltando</button>
+  <button class="tab hidden" id="tab-fotos" data-page="fotos" data-action="navigate" data-page="fotos">Fotos faltando</button>
   <button class="tab" data-page="clientes" data-action="navigate" data-page="clientes">Clientes</button>
   <button class="tab" data-page="cotacoes" data-action="navigate" data-page="cotacoes">Minhas cotações</button>
   <button class="tab" data-page="pedidos" data-action="navigate" data-page="pedidos">Pedidos <span id="pedidos-badge" class="badge hidden">0</span></button>
   <button class="tab" data-page="relatorio" data-action="navigate" data-page="relatorio">Relatório</button>
-  <button class="tab" data-page="backup" data-action="navigate" data-page="backup">Backup</button>
   <button class="tab" data-page="personalizar" data-action="navigate" data-page="personalizar">Personalizar</button>
   <button class="tab hidden" id="tab-admin" data-page="admin" data-action="navigate" data-page="admin">Administração</button>
 </nav>
@@ -478,35 +477,6 @@ body{font-size:16px;letter-spacing:-.01em}
   <div id="relatorio-body"></div>
 </section>
 
-<section id="page-backup" class="page hidden">
-  <div class="page-head"><div class="eyebrow">Dados</div><h1>Backup e configurações</h1><p class="muted" style="margin:0">Seus dados ficam guardados neste navegador. Exporte o backup de vez em quando para não perder produtos, clientes e cotações.</p></div>
-  <div class="panel"><h2>Dados do vendedor</h2>
-    <p style="margin:6px 0"><strong id="seller-info-name">Smart Insert</strong></p>
-    <p class="muted" style="margin:6px 0" id="seller-info-wa">WhatsApp de recebimento dos pedidos: (21) 96495-1774</p>
-    <p class="muted small" style="margin:6px 0">Os pedidos dos clientes chegam nesse número. Preços, estoque, prazos, frete e descontos nunca são inventados: sem preço confirmado, a cotação mostra “Vou verificar e já te passo o valor.”</p>
-  </div>
-  <div class="panel"><h2>Backup do catálogo</h2>
-    <p class="muted">Exporte produtos, clientes, cotações e últimos preços para guardar ou transferir para outro navegador.</p>
-    <div class="btn-row">
-      <button class="btn secondary" id="btn-export" data-action="export-data">Exportar backup JSON</button>
-      <button class="btn secondary" data-action="trigger-import">Importar backup JSON</button>
-    </div>
-  </div>
-  <div class="panel"><h2>Banco de dados (Supabase)</h2>
-    <p class="muted small" id="sync-status">Sincronização: não configurada.</p>
-    <div class="btn-row">
-      <button class="btn secondary" data-action="sync-now">Sincronizar agora</button>
-      <button class="btn hidden" id="btn-migrate" data-action="migrate-to-cloud">Enviar meus dados para o banco</button>
-      <button class="btn secondary hidden" id="btn-connect" data-action="show-login">Conectar ao banco</button>
-    </div>
-    <p class="muted small" style="margin:10px 0 0">“Enviar meus dados para o banco” copia clientes, cotações, configurações e produtos deste navegador para o banco, uma única vez. Depois disso, cada alteração sincroniza sozinha. A migração não apaga nada deste navegador.</p>
-  </div>
-  <div class="panel"><h2>Sobre o armazenamento</h2>
-    <p class="muted small" id="storage-usage">Calculando uso de armazenamento…</p>
-    <p class="muted">Esta versão estática guarda os dados neste navegador (localStorage). O link individual da cotação é compacto: leva só o código de cada produto e o preço, e a página do cliente reconstrói nome, embalagem e foto do catálogo embutido — por isso abre sem servidor e sem login. Links antigos, no formato anterior, continuam funcionando. Com o banco conectado (aba Personalizar → Meus dados → Banco de dados), clientes, cotações e produtos também ficam guardados no Supabase e sincronizam entre aparelhos; sem conexão, o aplicativo continua funcionando com os dados deste navegador.</p>
-  </div>
-</section>
-
 <section id="page-personalizar" class="page hidden">
   <div class="page-head"><div class="eyebrow">Personalizar</div><h1>Mensagem e tema do link</h1><p class="muted" style="margin:0">Deixe o link com a sua cara: escolha o que o cliente recebe junto com o link e as cores da página dele.</p></div>
   <div class="panel"><h2>Mensagem que vai com o link</h2>
@@ -558,7 +528,7 @@ body{font-size:16px;letter-spacing:-.01em}
     <div class="field"><span class="lbl">Prévia do link com a minha marca</span>
       <div class="check-list"><label><input type="checkbox" id="seller-previa-marca" data-change="previa-marca"> Usar a minha marca na prévia do link</label></div>
       <div class="field" style="margin-top:8px"><label for="seller-worker-url">URL do Worker (prévia)</label><input id="seller-worker-url" type="url" autocomplete="off" placeholder="https://pedido-smart-insert.seu-subdominio.workers.dev" data-change="worker-url"></div>
-      <span class="small muted">Quando ligado e você estiver conectado ao banco, o link do pedido sai do Cloudflare Worker com o seu nome e o seu logo na prévia do WhatsApp. O Worker é a peça que entrega a página com a sua marca (o Supabase sozinho a entrega como texto). Desligado, sem login ou sem a URL do Worker, o link continua o do GitHub Pages como hoje. O link antigo continua funcionando.</span>
+      <span class="small muted">Quando ligado e você estiver conectado, o link do pedido sai com o seu nome e o seu logo na prévia do WhatsApp. Desligado ou sem login, o link continua o de sempre. O link antigo continua funcionando.</span>
     </div>
     <div class="field"><span class="lbl">Formas de pagamento aceitas (padrão das novas cotações)</span>
       <div class="check-list" id="seller-payments">
@@ -575,13 +545,11 @@ body{font-size:16px;letter-spacing:-.01em}
       </div>
       <span class="small muted">Novas cotações já nascem com estas formas marcadas; dá para mudar na hora de enviar o link.</span>
     </div>
-    <div class="field" style="margin-top:14px"><span class="lbl">Banco de dados (Supabase)</span>
-      <p class="small muted" style="margin:4px 0 8px">Ligue o painel ao banco para sincronizar entre aparelhos. A chave pública (Publishable) é pública por desenho do Supabase; a chave secreta (service_role) nunca entra aqui.</p>
-      <div class="field"><label for="sb-url">URL do projeto</label><input id="sb-url" type="url" autocomplete="off" placeholder="https://xxxx.supabase.co"></div>
-      <div class="field"><label for="sb-key">Chave pública (Publishable / anon)</label><input id="sb-key" type="text" autocomplete="off" placeholder="Copie em Settings → API → Publishable key no painel do Supabase"></div>
-      <div class="btn-row"><button class="btn secondary small" type="button" data-action="test-connection">Testar conexão</button><span id="sb-test-result" class="small" role="status"></span></div>
-    </div>
     <div class="btn-row"><button class="btn" data-action="save-seller">Salvar meus dados</button></div>
+    <div class="field" style="margin-top:16px"><span class="lbl">Meus dados</span>
+      <span class="small muted">Seus produtos, clientes e cotações são seus. Baixe uma cópia quando quiser, para guardar ou levar para outro aparelho.</span>
+      <div class="btn-row" style="margin-top:8px"><button class="btn secondary small" id="btn-export" data-action="export-data">Baixar meus dados</button></div>
+    </div>
   </div>
   <div class="panel"><h2>Agendamento e sinal (serviços)</h2>
     <p class="muted small" style="margin:6px 0 12px">Para quem vende serviço (salão, barbearia, oficina...): na cotação, cada item pode ser por <strong>quantidade</strong> ou só <strong>marcar</strong> com checkbox — a escolha fica lembrada por produto. Aqui você define o agendamento, o sinal e a observação que o cliente vê na página dele.</p>
@@ -650,6 +618,33 @@ body{font-size:16px;letter-spacing:-.01em}
   <div class="page-head"><div class="eyebrow">Administração</div><h1>Vendedores</h1><p class="muted" style="margin:0">Só o dono do Smart Insert vê esta aba. Ative ou bloqueie o acesso de cada vendedor do piloto gratuito.</p></div>
   <div class="panel">
     <div id="admin-list"></div>
+  </div>
+  <div class="panel"><h2>Banco de dados (Supabase)</h2>
+    <p class="muted small" id="sync-status">Sincronização: não configurada.</p>
+    <div class="field"><label for="sb-url">URL do projeto</label><input id="sb-url" type="url" autocomplete="off" placeholder="https://xxxx.supabase.co"></div>
+    <div class="field"><label for="sb-key">Chave pública (Publishable / anon)</label><input id="sb-key" type="text" autocomplete="off" placeholder="Copie em Settings → API → Publishable key no painel do Supabase"></div>
+    <span class="small muted">A chave pública é pública por desenho do Supabase; a chave secreta (service_role) nunca entra aqui. O vendedor não vê esta parte: ele cria a conta e sincroniza sozinho.</span>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="btn secondary small" type="button" data-action="test-connection">Testar conexão</button>
+      <button class="btn small" data-action="save-supabase">Salvar banco de dados</button>
+      <span id="sb-test-result" class="small" role="status"></span>
+    </div>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="btn secondary" data-action="sync-now">Sincronizar agora</button>
+      <button class="btn hidden" id="btn-migrate" data-action="migrate-to-cloud">Enviar meus dados para o banco</button>
+      <button class="btn secondary hidden" id="btn-connect" data-action="show-login">Conectar ao banco</button>
+    </div>
+    <p class="muted small" style="margin:10px 0 0">“Enviar meus dados para o banco” copia clientes, cotações, configurações e produtos deste navegador para o banco, uma única vez. Depois disso, cada alteração sincroniza sozinha. A migração não apaga nada deste navegador.</p>
+  </div>
+  <div class="panel"><h2>Backup</h2>
+    <p class="muted">Importar sobrescreve os dados deste aparelho, por isso fica só aqui. O vendedor baixa a cópia dele em Personalizar → Meus dados.</p>
+    <div class="btn-row">
+      <button class="btn secondary" data-action="trigger-import">Importar backup JSON</button>
+    </div>
+  </div>
+  <div class="panel"><h2>Sobre o armazenamento</h2>
+    <p class="muted small" id="storage-usage">Calculando uso de armazenamento…</p>
+    <p class="muted">Os dados ficam neste navegador e, com login, sincronizam no Supabase entre aparelhos. O link do cliente é compacto e abre sem login. Sem conexão, o aplicativo continua funcionando com os dados deste aparelho.</p>
   </div>
 </section>
 </div>
@@ -767,6 +762,14 @@ function saveSeller(){
   if(db.settings.supabase.url !== oldSb.url || db.settings.supabase.anonKey !== oldSb.anonKey){ sbClearSession(); }
   saveDb(); renderPersonalizar(); renderSellerInfo();
   toast('Dados do vendedor salvos. Os próximos links vão com esse nome e WhatsApp.');
+}
+function saveSupabase(){
+  db.settings = db.settings || {};
+  const oldSb = sbConfig();
+  db.settings.supabase = normSupabaseSettings({url: ($('#sb-url') || {}).value || '', anonKey: ($('#sb-key') || {}).value || ''});
+  if(db.settings.supabase.url !== oldSb.url || db.settings.supabase.anonKey !== oldSb.anonKey) sbClearSession();
+  saveDb(); renderPersonalizar();
+  toast('Banco de dados salvo.');
 }
 function renderSellerPayments(){
   const pg = sellerPagamentos();
@@ -2129,6 +2132,7 @@ function updateStats(){
     su.textContent = 'Uso de armazenamento neste navegador: cerca de ' + Math.round(used / 1024) + ' KB de ~5.000 KB. Fotos da galeria são comprimidas ao salvar.';
   }
   renderSellerInfo();
+  updateFotosTab();
 }
 function findProduct(id){ return db.products.find(p => String(p.id) === String(id)); }
 function photoHtml(p, zoomable){
@@ -2168,7 +2172,13 @@ function addToDraftFromLightbox(){
 /* ---- fotos faltando / Google Imagens ---- */
 function googleSearchUrl(nome){ return 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(nome || ''); }
 function missingProducts(){ return db.products.filter(function(p){ return !p.foto; }); }
+function updateFotosTab(){
+  const t = $('#tab-fotos'); if(!t) return;
+  const pend = db.products.filter(p => String(p.foto || '').indexOf('data:') === 0).length;
+  t.classList.toggle('hidden', missingProducts().length === 0 && pend === 0);
+}
 function renderMissing(){
+  updateFotosTab();
   var missing = missingProducts();
   var cc = $('#missing-count');
   if(cc) cc.textContent = missing.length + (missing.length === 1 ? ' produto sem foto' : ' produtos sem foto') + ' de ' + db.products.length + ' no catálogo';
@@ -2310,6 +2320,7 @@ function navigate(page, opts){
   opts = opts || {};
   /* Administração é só do Diogo: outro vendedor que tentar abrir cai no Painel. */
   if(page === 'admin' && !isDiogo()) page = 'painel';
+  if(page === 'backup') page = 'personalizar';
   if(page === currentPage){ showPage(page); return; }
   showPage(page);
   if(opts.push === false) return;
@@ -4595,6 +4606,7 @@ document.addEventListener('click', e => {
     case 'save-custom-message-promocao': saveCustomMessagePromocao(); break;
     case 'restore-default-message-promocao': restoreDefaultMessagePromocao(); break;
     case 'save-seller': saveSeller(); break;
+    case 'save-supabase': saveSupabase(); break;
     case 'use-logo-url': useLogoUrl(); break;
     case 'pick-logo-file': pickLogoFile(); break;
     case 'remove-logo': removeLogo(); break;
