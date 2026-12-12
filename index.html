@@ -18,15 +18,15 @@
 <title>Smart Insert — Cotações e pedidos</title>
 <style>
 :root{
-  --ink:#16283a; --ink-soft:#3d5266; --muted:#5a6b7c; --line:#d8e0e7; --line-soft:#e9eef2;
-  --bg:#f3f6f8; --card:#ffffff; --brand:#0b3d5c; --brand-dark:#082c42; --brand-soft:#e8f0f6;
-  --accent:#d96c1e; --accent-ink:#a34d0c; --accent-soft:#fdf0e4;
+  --ink:#1d1d1f; --ink-soft:#424245; --muted:#6e6e73; --line:#d2d2d7; --line-soft:#e8e8ed;
+  --bg:#f5f5f7; --card:#ffffff; --brand:#0066cc; --brand-dark:#0055aa; --brand-soft:#e8f1fc;
+  --accent:#0066cc; --accent-ink:#0066cc; --accent-soft:#e8f1fc;
   --green:#1e7a4c; --green-dark:#14603b; --green-soft:#e6f4ec;
   --red:#b3261e; --red-soft:#fdecea; --amber-soft:#fff6e0;
   --radius:14px; --radius-sm:10px; --radius-lg:20px;
   --shadow:0 1px 2px rgba(16,42,67,.07),0 4px 16px rgba(16,42,67,.06);
   --shadow-lg:0 10px 30px rgba(16,42,67,.16);
-  --ring:rgba(11,61,92,.18);
+  --ring:rgba(0,102,204,.18);
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -223,13 +223,50 @@ img{max-width:100%}
   .summary-total strong{font-size:28px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Rodada 44 — polimento visual inspirado na Apple, com regras do Hallmark:
+   cinza claro, cartão branco macio sem borda dura, letra grande e firme,
+   campo cinza arredondado, azul só na ação. Só estilo: nenhum fluxo,
+   botão, regra ou texto de funcionamento muda. */
+:root{--ink-soft:#424245;--shadow:0 2px 12px rgba(0,0,0,.06);--shadow-lg:0 8px 28px rgba(0,0,0,.12);--radius-lg:18px}
+html,body{overflow-x:clip}
+body{font-size:16px;letter-spacing:-.01em}
+.topbar{background:color-mix(in srgb,var(--card) 88%,transparent);color:var(--ink);box-shadow:none;border-bottom:1px solid var(--line-soft);backdrop-filter:saturate(180%) blur(16px)}
+.brand small{color:var(--muted);letter-spacing:0}
+.brand strong{letter-spacing:-.02em}
+.topbar .seller{color:var(--ink)}
+.topbar .seller .seller-sub{color:var(--muted)}
+.back-btn{background:var(--card);color:var(--brand);border-color:var(--line)}
+.tab{border-color:transparent;background:var(--line-soft);box-shadow:none;color:var(--ink-soft)}
+.tab.active{background:var(--ink);border-color:var(--ink);color:var(--card);box-shadow:none}
+.page-head h1{font-size:clamp(30px,6vw,40px);letter-spacing:-.025em;font-weight:700}
+.eyebrow{letter-spacing:0;font-size:14px;font-weight:600;color:var(--accent-ink)}
+.panel{border:none;box-shadow:var(--shadow);padding:24px}
+.panel h2{font-size:21px;font-weight:700;letter-spacing:-.02em}
+.btn{border-radius:99px;padding:12px 22px;box-shadow:none;font-weight:600}
+.btn.secondary{background:var(--line-soft);border-color:transparent;color:var(--brand)}
+.btn.ghost{border-color:var(--line)}
+.search,.field input,.field textarea,.field select{border-radius:12px;border-color:transparent;background:var(--bg);padding:13px 16px}
+.field input:focus,.field textarea:focus,.field select:focus,.search:focus{background:var(--card);border-color:var(--brand);box-shadow:0 0 0 4px var(--ring)}
+.search{border-radius:99px;min-height:52px;font-size:16px;padding:13px 22px}
+.check-list label{border-radius:99px;border-color:var(--line-soft);padding:8px 16px}
+.product-card{border:none;border-radius:18px;box-shadow:var(--shadow)}
+.product-card:hover{box-shadow:var(--shadow-lg);transform:translateY(-2px)}
+.product-info strong{font-size:14px}
+.draft-item{border:none;border-radius:18px;background:var(--card);box-shadow:var(--shadow)}
+.list-row{border:none;border-radius:18px;box-shadow:var(--shadow)}
+.notice{border:none;border-radius:18px}
+.summary{border:none;box-shadow:var(--shadow-lg)}
+.slot-btn,.agenda-btn{border-radius:99px;padding:10px 18px}
+.mode-toggle{border-radius:99px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <div id="login-view" class="hidden">
   <div class="login-wrap">
     <div class="panel">
-      <div class="eyebrow">SMART INSERT</div>
+      <div class="eyebrow">Smart Insert</div>
       <h1 id="login-title">Entrar no painel</h1>
       <p class="muted small" id="login-subtitle" style="margin:0 0 14px">Entre com o e-mail e a senha criados no Supabase para sincronizar clientes, cotações e produtos entre aparelhos. A página do cliente continua abrindo sem login.</p>
       <div class="field" id="login-email-field"><label for="login-email">E-mail</label><input id="login-email" type="email" autocomplete="username" placeholder="seu@email.com"></div>
@@ -276,7 +313,7 @@ img{max-width:100%}
 </nav>
 
 <section id="page-painel" class="page">
-  <div class="page-head"><div class="eyebrow">COMECE POR AQUI</div><h1>Monte a cotação</h1><p class="muted" style="margin:0">Escolha o cliente, adicione os produtos e gere o link. O cliente só digita as quantidades e devolve o pedido no WhatsApp.</p></div>
+  <div class="page-head"><div class="eyebrow">Comece por aqui</div><h1>Monte a cotação</h1><p class="muted" style="margin:0">Escolha o cliente, adicione os produtos e gere o link. O cliente só digita as quantidades e devolve o pedido no WhatsApp.</p></div>
   <div id="profile-incomplete" class="link-box hidden" style="margin-bottom:14px"><strong>Complete os dados da sua empresa em Personalizar → Meus dados</strong><div class="btn-row" style="margin-top:8px"><button class="btn small" data-action="navigate" data-page="personalizar">Completar meus dados</button></div></div>
   <div class="panel">
     <div class="panel-head"><div><h2>Cotação atual</h2><p class="muted small" style="margin:0">Toque na foto de um produto no Catálogo ou cole a lista abaixo. O preço é digitado por você em cada cotação — o catálogo não tem preço fixo.</p></div>
@@ -340,7 +377,7 @@ img{max-width:100%}
 </section>
 
 <section id="page-catalogos" class="page hidden">
-  <div class="page-head"><div class="eyebrow">CATÁLOGO RECORRENTE</div><h1>Catálogos</h1><p class="muted" style="margin:0">Listas por público — Padaria, Laticínios, Restaurante — cada uma com seu link fixo. O cliente vê os produtos com foto, sem preço, e marca a quantidade ou pede o preço no WhatsApp.</p></div>
+  <div class="page-head"><div class="eyebrow">Catálogo recorrente</div><h1>Catálogos</h1><p class="muted" style="margin:0">Listas por público — Padaria, Laticínios, Restaurante — cada uma com seu link fixo. O cliente vê os produtos com foto, sem preço, e marca a quantidade ou pede o preço no WhatsApp.</p></div>
   <div class="panel"><h2>Nova lista</h2>
     <div class="form-grid">
       <div class="field"><label for="catalogo-nome">Nome da lista</label><input id="catalogo-nome" placeholder="Ex.: Padaria"></div>
@@ -362,7 +399,7 @@ img{max-width:100%}
 </section>
 
 <section id="page-promocoes" class="page hidden">
-  <div class="page-head"><div class="eyebrow">OFERTAS</div><h1>Promoções</h1><p class="muted" style="margin:0">Listas só com os produtos em promoção, com o preço promocional e a validade. O cliente vê o preço e até quando vale — promoção vencida não vende a preço velho.</p></div>
+  <div class="page-head"><div class="eyebrow">Ofertas</div><h1>Promoções</h1><p class="muted" style="margin:0">Listas só com os produtos em promoção, com o preço promocional e a validade. O cliente vê o preço e até quando vale — promoção vencida não vende a preço velho.</p></div>
   <div class="panel"><h2>Nova promoção</h2>
     <div class="form-grid">
       <div class="field"><label for="promocao-nome">Nome da promoção</label><input id="promocao-nome" placeholder="Ex.: Promoção da semana"></div>
@@ -389,7 +426,7 @@ img{max-width:100%}
 </section>
 
 <section id="page-fotos" class="page hidden">
-  <div class="page-head"><div class="eyebrow">FOTOS FALTANDO</div><h1>Fotos faltando</h1><p class="muted" style="margin:0" id="missing-count"></p><p class="muted" style="margin:4px 0 0">Complete a foto dos produtos abaixo para o cliente ver exatamente o que vai pedir.</p></div>
+  <div class="page-head"><div class="eyebrow">Fotos faltando</div><h1>Fotos faltando</h1><p class="muted" style="margin:0" id="missing-count"></p><p class="muted" style="margin:4px 0 0">Complete a foto dos produtos abaixo para o cliente ver exatamente o que vai pedir.</p></div>
   <div class="panel">
     <h2>Como completar a foto pelo Google Imagens</h2>
     <ol class="muted" style="margin:6px 0 12px;padding-left:20px">
@@ -405,7 +442,7 @@ img{max-width:100%}
 </section>
 
 <section id="page-clientes" class="page hidden">
-  <div class="page-head"><div class="eyebrow">CARTEIRA</div><h1>Clientes</h1><p class="muted" style="margin:0">Cadastre uma vez e use sempre: ao montar a cotação, o WhatsApp já vem preenchido. Não há duplicidade por nome ou por número.</p></div>
+  <div class="page-head"><div class="eyebrow">Carteira</div><h1>Clientes</h1><p class="muted" style="margin:0">Cadastre uma vez e use sempre: ao montar a cotação, o WhatsApp já vem preenchido. Não há duplicidade por nome ou por número.</p></div>
   <div class="panel">
     <h2>Novo cliente</h2>
     <div class="form-grid">
@@ -418,12 +455,12 @@ img{max-width:100%}
 </section>
 
 <section id="page-cotacoes" class="page hidden">
-  <div class="page-head"><div class="eyebrow">HISTÓRICO</div><h1>Minhas cotações</h1><p class="muted" style="margin:0">Cada cotação tem seu próprio link individual. Precisa corrigir ou montar outra parecida? Toque em “Reabrir”.</p></div>
+  <div class="page-head"><div class="eyebrow">Histórico</div><h1>Minhas cotações</h1><p class="muted" style="margin:0">Cada cotação tem seu próprio link individual. Precisa corrigir ou montar outra parecida? Toque em “Reabrir”.</p></div>
   <div class="panel"><div id="cotacoes-list"></div></div>
 </section>
 
 <section id="page-pedidos" class="page hidden">
-  <div class="page-head"><div class="eyebrow">PEDIDOS RECEBIDOS</div><h1>Pedidos</h1><p class="muted" style="margin:0">Quando um cliente envia o pedido pelo link, ele aparece aqui. Confirme, cancele ou chame no WhatsApp.</p></div>
+  <div class="page-head"><div class="eyebrow">Pedidos recebidos</div><h1>Pedidos</h1><p class="muted" style="margin:0">Quando um cliente envia o pedido pelo link, ele aparece aqui. Confirme, cancele ou chame no WhatsApp.</p></div>
   <div class="panel">
     <div class="btn-row" id="pedidos-filtros" role="group" aria-label="Filtrar pedidos por status">
       <button class="btn small" data-action="pedido-filtro" data-id="todos">Todos</button>
@@ -437,12 +474,12 @@ img{max-width:100%}
 </section>
 
 <section id="page-relatorio" class="page hidden">
-  <div class="page-head"><div class="eyebrow">RELATÓRIO</div><h1>Relatório</h1><p class="muted" style="margin:0">O resumo do seu mês: cotações enviadas, pedidos recebidos e quem mais pede. Calculado com os dados deste navegador, funciona offline.</p></div>
+  <div class="page-head"><div class="eyebrow">Relatório</div><h1>Relatório</h1><p class="muted" style="margin:0">O resumo do seu mês: cotações enviadas, pedidos recebidos e quem mais pede. Calculado com os dados deste navegador, funciona offline.</p></div>
   <div id="relatorio-body"></div>
 </section>
 
 <section id="page-backup" class="page hidden">
-  <div class="page-head"><div class="eyebrow">DADOS</div><h1>Backup e configurações</h1><p class="muted" style="margin:0">Seus dados ficam guardados neste navegador. Exporte o backup de vez em quando para não perder produtos, clientes e cotações.</p></div>
+  <div class="page-head"><div class="eyebrow">Dados</div><h1>Backup e configurações</h1><p class="muted" style="margin:0">Seus dados ficam guardados neste navegador. Exporte o backup de vez em quando para não perder produtos, clientes e cotações.</p></div>
   <div class="panel"><h2>Dados do vendedor</h2>
     <p style="margin:6px 0"><strong id="seller-info-name">Smart Insert</strong></p>
     <p class="muted" style="margin:6px 0" id="seller-info-wa">WhatsApp de recebimento dos pedidos: (21) 96495-1774</p>
@@ -471,7 +508,7 @@ img{max-width:100%}
 </section>
 
 <section id="page-personalizar" class="page hidden">
-  <div class="page-head"><div class="eyebrow">PERSONALIZAR</div><h1>Mensagem e tema do link</h1><p class="muted" style="margin:0">Deixe o link com a sua cara: escolha o que o cliente recebe junto com o link e as cores da página dele.</p></div>
+  <div class="page-head"><div class="eyebrow">Personalizar</div><h1>Mensagem e tema do link</h1><p class="muted" style="margin:0">Deixe o link com a sua cara: escolha o que o cliente recebe junto com o link e as cores da página dele.</p></div>
   <div class="panel"><h2>Mensagem que vai com o link</h2>
     <p class="muted small" style="margin:6px 0 12px">Essa é a saudação enviada junto com o link no WhatsApp — escreva do seu jeito, com o nome do seu negócio (ex.: "Olá! Aqui é a Fulana Coiffeur, ofereço serviços e produtos. Faça seu pedido pelo link:"). Escrevendo {empresa}, entra o nome da empresa de Meus dados. Na prévia abaixo, o link entra no lugar de “[link da cotação]”.</p>
     <div class="field"><label for="custom-message">Mensagem para o cliente</label>
@@ -610,7 +647,7 @@ img{max-width:100%}
 </section>
 
 <section id="page-admin" class="page hidden">
-  <div class="page-head"><div class="eyebrow">ADMINISTRAÇÃO</div><h1>Vendedores</h1><p class="muted" style="margin:0">Só o dono do Smart Insert vê esta aba. Ative ou bloqueie o acesso de cada vendedor do piloto gratuito.</p></div>
+  <div class="page-head"><div class="eyebrow">Administração</div><h1>Vendedores</h1><p class="muted" style="margin:0">Só o dono do Smart Insert vê esta aba. Ative ou bloqueie o acesso de cada vendedor do piloto gratuito.</p></div>
   <div class="panel">
     <div id="admin-list"></div>
   </div>
@@ -934,7 +971,7 @@ function removeLogo(){
 
 const INSTRUCAO = 'Olá! Segue sua cotação. Para pedir é simples: 1) Clique no link abaixo; 2) Toque na foto de um produto para ampliar e ver melhor; 3) Digite a quantidade de cada produto que você quer; 4) Confira o total e toque em Enviar pedido no WhatsApp. Qualquer dúvida, me chama aqui.';
 const THEMES = {
-  azul: {nome: 'Azul', brand: '#0b3d5c', brandDark: '#082c42', accent: '#d96c1e', accentInk: '#a34d0c', green: '#1e7a4c', greenDark: '#14603b', bg: '#f4f6f8', card: '#ffffff', ink: '#1a2a3a', muted: '#5a6b7c', line: '#dce3e8', lineSoft: '#e9eef2'},
+  azul: {nome: 'Azul', brand: '#0066cc', brandDark: '#0055aa', accent: '#0066cc', accentInk: '#0066cc', green: '#1e7a4c', greenDark: '#14603b', bg: '#f5f5f7', card: '#ffffff', ink: '#1d1d1f', muted: '#6e6e73', line: '#d2d2d7', lineSoft: '#e8e8ed'},
   vermelho: {nome: 'Vermelho', brand: '#b3261e', brandDark: '#8f1d16', accent: '#d96c1e', accentInk: '#a34d0c', green: '#1e7a4c', greenDark: '#14603b', bg: '#fdf3f2', card: '#ffffff', ink: '#2b1a1a', muted: '#5a6b7c', line: '#e8d5d3', lineSoft: '#f0e3e1'},
   verde: {nome: 'Verde', brand: '#14603b', brandDark: '#0d4a2c', accent: '#d96c1e', accentInk: '#a34d0c', green: '#1e7a4c', greenDark: '#14603b', bg: '#f2f7f3', card: '#ffffff', ink: '#1a2a3a', muted: '#5a6b7c', line: '#d5e3da', lineSoft: '#e3ebe5'},
   escuro: {nome: 'Escuro', brand: '#2f7ea8', brandDark: '#256b8f', accent: '#e08a3c', accentInk: '#f2a65e', green: '#4caf7d', greenDark: '#3a8f66', bg: '#10181f', card: '#1b2833', ink: '#f2f6f8', muted: '#a9bcc9', line: '#33465a', lineSoft: '#2a3d4e'}
