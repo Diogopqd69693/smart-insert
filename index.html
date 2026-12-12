@@ -315,6 +315,11 @@ body{font-size:16px;letter-spacing:-.01em}
 
 <section id="page-painel" class="page">
   <div class="page-head"><div class="eyebrow">Comece por aqui</div><h1>Monte a cotação</h1><p class="muted" style="margin:0">Escolha o cliente, adicione os produtos e gere o link. O cliente só digita as quantidades e devolve o pedido no WhatsApp.</p></div>
+  <div id="primeiros-passos" class="panel hidden" style="margin-bottom:14px">
+    <h2>Primeiros passos</h2>
+    <p class="muted small" style="margin:6px 0 10px">Três passos e você já está vendendo pelo link:</p>
+    <div id="primeiros-passos-lista"></div>
+  </div>
   <div id="profile-incomplete" class="link-box hidden" style="margin-bottom:14px"><strong>Complete os dados da sua empresa em Personalizar → Meus dados</strong><div class="btn-row" style="margin-top:8px"><button class="btn small" data-action="navigate" data-page="personalizar">Completar meus dados</button></div></div>
   <div class="panel">
     <div class="panel-head"><div><h2>Cotação atual</h2><p class="muted small" style="margin:0">Toque na foto de um produto no Catálogo ou cole a lista abaixo. O preço é digitado por você em cada cotação — o catálogo não tem preço fixo.</p></div>
@@ -456,8 +461,11 @@ body{font-size:16px;letter-spacing:-.01em}
 </section>
 
 <section id="page-cotacoes" class="page hidden">
-  <div class="page-head"><div class="eyebrow">Histórico</div><h1>Minhas cotações</h1><p class="muted" style="margin:0">Cada cotação tem seu próprio link individual. Precisa corrigir ou montar outra parecida? Toque em “Reabrir”.</p></div>
-  <div class="panel"><div id="cotacoes-list"></div></div>
+  <div class="page-head"><div class="eyebrow">Histórico</div><h1>Minhas cotações</h1><p class="muted" style="margin:0">Cada cotação tem seu próprio link individual. Precisa corrigir? Toque em “Reabrir”. Outra parecida para outro cliente? Toque em “Duplicar”.</p></div>
+  <div class="panel">
+    <div class="field" style="margin-bottom:12px"><label for="cotacoes-search">Buscar cotação</label><input id="cotacoes-search" class="search" type="search" placeholder="Nome do cliente" data-input="cotacoes-search" autocomplete="off"></div>
+    <div id="cotacoes-list"></div>
+  </div>
 </section>
 
 <section id="page-pedidos" class="page hidden">
@@ -544,7 +552,10 @@ body{font-size:16px;letter-spacing:-.01em}
       <div class="form-grid" style="margin-top:8px">
         <div class="field"><label for="seller-boleto-dias">Prazo do boleto (dias)</label><input id="seller-boleto-dias" type="number" min="1" max="90" step="1" value="7"></div>
         <div class="field"><label for="seller-desconto-pix">Desconto do Pix (%)</label><input id="seller-desconto-pix" type="number" min="0" max="100" step="0.5" value="0"></div>
+        <div class="field"><label for="seller-min-avista">Pedido mínimo à vista (R$)</label><input id="seller-min-avista" type="number" min="0" step="1" value="0"></div>
+        <div class="field"><label for="seller-min-prazo">Pedido mínimo a prazo (R$)</label><input id="seller-min-prazo" type="number" min="0" step="1" value="0"></div>
       </div>
+      <span class="small muted">Pedido mínimo é opcional: 0 desliga o aviso. Preenchido, o cliente vê um aviso quando o total fica abaixo do mínimo da forma de pagamento escolhida.</span>
       <span class="small muted">Novas cotações já nascem com estas formas marcadas; dá para mudar na hora de enviar o link.</span>
     </div>
     <div class="btn-row"><button class="btn" data-action="save-seller">Salvar meus dados</button></div>
@@ -671,6 +682,9 @@ body{font-size:16px;letter-spacing:-.01em}
     <div class="field hidden" id="cust-search-field" style="margin-bottom:14px"><label for="cust-search">Buscar produto</label><input id="cust-search" class="search" type="search" placeholder="Digite o nome do produto" data-input="cust-search" autocomplete="off"></div>
     <div id="cust-products" class="customer-products"></div>
     <div style="text-align:center;margin:0 0 14px"><button class="btn secondary hidden" id="cust-load-more" data-action="cust-load-more">Carregar mais</button></div>
+    <div id="cust-nome-field" class="panel hidden" style="margin-bottom:14px">
+      <div class="field"><label for="cust-nome">Seu nome (opcional)</label><input id="cust-nome" placeholder="Como o vendedor deve te chamar" autocomplete="name"></div>
+    </div>
     <div id="cust-agendamento" class="hidden" style="margin-bottom:14px">
       <div class="panel"><h2>Agendamento</h2>
         <p class="small muted" id="cust-funcionamento" style="margin:6px 0 10px">Escolha o dia e o horário que você prefere. O vendedor confirma no WhatsApp.</p>
@@ -762,7 +776,9 @@ function saveSeller(){
   document.querySelectorAll('#seller-payments input[type="checkbox"]').forEach(cb => { if(cb.checked) sm.push(cb.value); });
   let sbd = Math.round(Number(($('#seller-boleto-dias') || {}).value) || 0); sbd = Math.max(1, Math.min(90, sbd));
   let sdc = Number(($('#seller-desconto-pix') || {}).value); if(!Number.isFinite(sdc)) sdc = 0; sdc = Math.max(0, Math.min(100, sdc));
-  db.settings.pagamentos = normPagamentos({metodos: sm, boletoDias: sbd, descontoPix: sdc});
+  const sma = Math.max(0, Number((($('#seller-min-avista') || {}).value)) || 0);
+  const smp = Math.max(0, Number((($('#seller-min-prazo') || {}).value)) || 0);
+  db.settings.pagamentos = normPagamentos({metodos: sm, boletoDias: sbd, descontoPix: sdc, minAvista: sma, minPrazo: smp});
   const oldSb = sbConfig();
   const sbUrl = ($('#sb-url') || {}).value || '';
   const sbKey = ($('#sb-key') || {}).value || '';
@@ -784,6 +800,8 @@ function renderSellerPayments(){
   document.querySelectorAll('#seller-payments input[type="checkbox"]').forEach(cb => { cb.checked = pg.metodos.includes(cb.value); });
   const bd = $('#seller-boleto-dias'); if(bd){ bd.value = pg.boletoDias; bd.disabled = !pg.metodos.includes('boleto'); }
   const dp = $('#seller-desconto-pix'); if(dp){ dp.value = pg.descontoPix; dp.disabled = !pg.metodos.includes('pix'); }
+  const ma = $('#seller-min-avista'); if(ma) ma.value = pg.minAvista || 0;
+  const mp = $('#seller-min-prazo'); if(mp) mp.value = pg.minPrazo || 0;
 }
 function onWorkerUrlChange(el){
   db.settings = db.settings || {};
@@ -1057,14 +1075,21 @@ const PAGAMENTOS = [
 const PAGAMENTO_NOME = id => (PAGAMENTOS.find(p => p.id === id) || {}).nome || id;
 const PAGAMENTO_AVISTA = ['pix', 'dinheiro', 'debito', 'entrega'];
 const MIN_AVISTA = 250, MIN_PRAZO = 350, BOLETO_DIAS_MAX = 7;
-function defaultPagamentos(){ return {metodos: PAGAMENTOS.map(p => p.id), boletoDias: 7, descontoPix: 0}; }
+function defaultPagamentos(comMinimos){ return {metodos: PAGAMENTOS.map(p => p.id), boletoDias: 7, descontoPix: 0,
+  minAvista: comMinimos ? MIN_AVISTA : 0, minPrazo: comMinimos ? MIN_PRAZO : 0}; }
 function normPagamentos(p){
   if(!p || typeof p !== 'object') return defaultPagamentos();
   let m = Array.isArray(p.metodos) ? p.metodos.filter(x => PAGAMENTOS.some(pp => pp.id === x)) : defaultPagamentos().metodos;
   m = PAGAMENTOS.map(pp => pp.id).filter(id => m.includes(id));
   let b = Number(p.boletoDias); if(!Number.isFinite(b)) b = 7; b = Math.max(1, Math.min(90, Math.round(b)));
   let dc = Number(p.descontoPix); if(!Number.isFinite(dc)) dc = 0; dc = Math.max(0, Math.min(100, dc));
-  return {metodos: m, boletoDias: b, descontoPix: dc};
+  /* Rodada 50: pedido mínimo é do vendedor. Ausente = regra antiga do
+     Diogo (250/350); 0 = sem mínimo, que é o padrão de conta nova. */
+  let ma = p.minAvista === undefined ? MIN_AVISTA : Number(p.minAvista);
+  if(!Number.isFinite(ma) || ma < 0) ma = 0;
+  let mp = p.minPrazo === undefined ? MIN_PRAZO : Number(p.minPrazo);
+  if(!Number.isFinite(mp) || mp < 0) mp = 0;
+  return {metodos: m, boletoDias: b, descontoPix: dc, minAvista: ma, minPrazo: mp};
 }
 /* ---- serviço: marcar (checkbox) x quantidade, agendamento e sinal
    (Rodada 40) ---- O vendedor escolhe por item, na cotação, se o cliente
@@ -1188,7 +1213,10 @@ function decodePagamentos(pg){
   if(!m.length) return null;
   let b = 7; if(pg.b !== undefined){ b = Number(pg.b); if(!Number.isInteger(b) || b < 1 || b > 90) return null; }
   let d = 0; if(pg.d !== undefined){ d = Number(pg.d); if(!Number.isFinite(d) || d < 0 || d > 100) return null; }
-  return {metodos: PAGAMENTOS.map(p => p.id).filter(id => m.includes(id)), boletoDias: b, descontoPix: d};
+  let ma = MIN_AVISTA, mp = MIN_PRAZO;
+  if(pg.ma !== undefined){ ma = Number(pg.ma); if(!Number.isFinite(ma) || ma < 0) return null; }
+  if(pg.mp !== undefined){ mp = Number(pg.mp); if(!Number.isFinite(mp) || mp < 0) return null; }
+  return {metodos: PAGAMENTOS.map(p => p.id).filter(id => m.includes(id)), boletoDias: b, descontoPix: d, minAvista: ma, minPrazo: mp};
 }
 function pagamentoDesconto(pg, id){ return (pg && (id === 'pix' || id === 'dinheiro') && pg.descontoPix) ? pg.descontoPix : 0; }
 function precoComDesconto(preco, desconto){ if(preco == null) return null; return Math.round(Number(preco) * (1 - desconto / 100) * 100) / 100; }
@@ -1272,7 +1300,7 @@ function defaultDb(isDiogoUser){
   if(isDiogoUser === undefined) isDiogoUser = false; /* banco novo nasce vazio: só o Diogo carrega o catálogo Festpan */
   return {
     products: isDiogoUser ? CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})) : [],
-    clients: [], cotacoes: [], catalogos: [], promocoes: [], lastPrices: {}, itemModes: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', mensagemCatalogo: '', mensagemPromocao: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(), agendamento: false, sinalPct: 0, observacaoCliente: '', funcionamento: null, bloqueios: [], supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
+    clients: [], cotacoes: [], catalogos: [], promocoes: [], lastPrices: {}, itemModes: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', mensagemCatalogo: '', mensagemPromocao: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(isDiogoUser), agendamento: false, sinalPct: 0, observacaoCliente: '', funcionamento: null, bloqueios: [], supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
   };
 }
 /* Listas de catálogo e promoções (Rodada 32): a lista guarda só a
@@ -2100,6 +2128,21 @@ async function adminToggle(id, status){
 }
 /* Aviso de cadastro incompleto: vendedor logado sem nome ou WhatsApp vê o
    banner no Painel, com atalho para Personalizar → Meus dados. */
+function renderPrimeirosPassos(){
+  const box = $('#primeiros-passos'); if(!box) return;
+  const dadosOk = !!(sellerName() && sellerWhatsapp());
+  const produtosOk = db.products.length > 0;
+  const cotacaoOk = db.cotacoes.length > 0;
+  if(dadosOk && produtosOk && cotacaoOk){ box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const passo = (ok, titulo, texto, pagina, botao) =>
+    '<div class="list-row" style="margin-bottom:8px"><div style="flex:1"><h3>' + (ok ? '✓ ' : '') + titulo + '</h3><div class="meta">' + texto + '</div></div>' +
+    (ok ? '' : '<button class="btn small" data-action="navigate" data-page="' + pagina + '">' + botao + '</button>') + '</div>';
+  $('#primeiros-passos-lista').innerHTML =
+    passo(dadosOk, '1. Dados da sua empresa', 'Nome e WhatsApp que o cliente vê no link.', 'personalizar', 'Completar') +
+    passo(produtosOk, '2. Seus produtos ou serviços', 'Cadastre um a um ou cole a lista de uma vez no Catálogo.', 'catalogo', 'Cadastrar') +
+    passo(cotacaoOk, '3. Primeira cotação', 'Monte aqui no Painel, gere o link e envie no WhatsApp.', 'painel', 'Montar');
+}
 function renderProfileBanner(){
   const b = $('#profile-incomplete'); if(!b) return;
   const st = db.settings || {};
@@ -2368,7 +2411,7 @@ function showPage(page){
   if(page === 'promocoes') renderPromocoes();
   if(page === 'pedidos') renderPedidos();
   if(page === 'relatorio') renderRelatorio();
-  if(page === 'painel'){ renderDraft(); renderProfileBanner(); }
+  if(page === 'painel'){ renderDraft(); renderProfileBanner(); renderPrimeirosPassos(); }
   if(page === 'admin') renderAdmin();
   if(page === 'personalizar') renderPersonalizar();
   updateBackButton();
@@ -2780,6 +2823,8 @@ function buildQuoteDataV2(){
   data.pg = {m: pg.metodos.join(',')};
   if(pg.boletoDias !== 7) data.pg.b = pg.boletoDias;
   if(pg.descontoPix) data.pg.d = pg.descontoPix;
+  if(pg.minAvista !== MIN_AVISTA) data.pg.ma = pg.minAvista;
+  if(pg.minPrazo !== MIN_PRAZO) data.pg.mp = pg.minPrazo;
   /* Registro do pedido (Rodada 14): só quando o vendedor está logado e
      com o Supabase configurado — o link leva o id do vendedor (o), a
      chave pública (k) e a referência do projeto (u) para a página do
@@ -3038,7 +3083,9 @@ async function generateLink(){
   const pg = draftPagamentos();
   if(!pg.metodos.length){ toast('Escolha ao menos uma forma de pagamento.'); return; }
   if(!sellerName() || !sellerWhatsapp()){ toast('Complete o nome da empresa e o WhatsApp em Personalizar → Meus dados antes de gerar o link.'); return; }
-  if(pg.metodos.includes('boleto') && pg.boletoDias > BOLETO_DIAS_MAX && !confirm('Boleto acima de 7 dias deve ser consultado. Gerar o link mesmo assim?')) return;
+  const semPreco = draft.itens.filter(it => it.preco == null).length;
+  if(semPreco && !confirm('Conferência: ' + draft.itens.length + (draft.itens.length === 1 ? ' item' : ' itens') + ', ' + semPreco + ' sem preço (o cliente vai ver "Vou verificar e já te passo o valor"). Gerar o link mesmo assim?')) return;
+  if(isDiogo() && pg.metodos.includes('boleto') && pg.boletoDias > BOLETO_DIAS_MAX && !confirm('Boleto acima de 7 dias deve ser consultado. Gerar o link mesmo assim?')) return;
   const data = buildQuoteDataV2();
   const existing = db.cotacoes.find(c => c.cliente === data.c && JSON.stringify(c.itens) === JSON.stringify(data.itens) && JSON.stringify(c.pagamentos || null) === JSON.stringify(pg));
   /* O link é sempre gerado com a data de hoje (d em buildQuoteDataV2): o
@@ -3088,17 +3135,41 @@ function shareLinkWhatsApp(){
   location.href = target;
 }
 /* ---- minhas cotações ---- */
+let cotacoesQuery = '';
+function quoteTotal(c){
+  return (c.itens || []).reduce((s, it) => {
+    const cents = Array.isArray(it) ? it[1] : it.p;
+    return s + (cents == null ? 0 : Number(cents) / 100);
+  }, 0);
+}
 function renderCotacoes(){
-  const el = $('#cotacoes-list');
+  const el = $('#cotacoes-list'); if(!el) return;
   if(!db.cotacoes.length){ el.innerHTML = '<div class="empty">Você ainda não tem cotações. Monte a primeira no Painel e toque em “Gerar link do pedido”.</div>'; return; }
-  el.innerHTML = db.cotacoes.map(c =>
-    '<div class="list-row"><div><h3>' + esc(c.cliente) + '</h3><div class="meta">' + c.itens.length + ' produtos' + (c.pagamentos && c.pagamentos.metodos && c.pagamentos.metodos.length ? ' · ' + c.pagamentos.metodos.map(PAGAMENTO_NOME).join(', ') : '') + ' · ' + new Date(c.criadoEm).toLocaleDateString('pt-BR') + '</div></div>' +
+  const term = norm(cotacoesQuery);
+  const list = db.cotacoes.filter(c => !term || norm(c.cliente).includes(term));
+  if(!list.length){ el.innerHTML = '<div class="empty">Nenhuma cotação com esse nome.</div>'; return; }
+  el.innerHTML = list.map(c =>
+    '<div class="list-row"><div><h3>' + esc(c.cliente) + '</h3><div class="meta">' + c.itens.length + ' produtos · ' + money(quoteTotal(c)) + (c.pagamentos && c.pagamentos.metodos && c.pagamentos.metodos.length ? ' · ' + c.pagamentos.metodos.map(PAGAMENTO_NOME).join(', ') : '') + ' · ' + new Date(c.criadoEm).toLocaleDateString('pt-BR') + '</div></div>' +
     '<div class="btn-row"><button class="btn small" data-action="copy-quote-link" data-id="' + esc(c.id) + '">Copiar link</button>' +
     '<button class="btn success small" data-action="share-quote-whatsapp" data-id="' + esc(c.id) + '">Enviar no WhatsApp</button>' +
     '<button class="btn secondary small" data-action="open-quote" data-id="' + esc(c.id) + '">Prévia do cliente</button>' +
     '<button class="btn secondary small" data-action="reopen-quote" data-id="' + esc(c.id) + '">Reabrir</button>' +
+    '<button class="btn secondary small" data-action="duplicate-quote" data-id="' + esc(c.id) + '">Duplicar</button>' +
     '<button class="btn danger small" data-action="delete-quote" data-id="' + esc(c.id) + '">Excluir</button></div></div>'
   ).join('');
+}
+function duplicateQuote(id){
+  const c = findQuote(id); if(!c) return;
+  if((draft.itens.length || draft.cliente) && !confirm('A cotação atual será substituída pela cópia. Continuar?')) return;
+  draft = {cliente: '', clienteWhatsapp: '', itens: decodeSavedItens(c.itens),
+    pagamentos: c.pagamentos ? normPagamentos(c.pagamentos) : sellerPagamentos()};
+  $('#draft-client').value = '';
+  $('#generated-link').textContent = '';
+  $('#link-box').classList.add('hidden');
+  saveDraft(); renderDraft(); renderDraftPayments();
+  navigate('painel');
+  toast('Cópia pronta. Informe o cliente, confira os preços e gere o link.');
+  const dc = $('#draft-client'); if(dc) dc.focus();
 }
 function findQuote(id){ return db.cotacoes.find(c => c.id === id); }
 function copyQuoteLink(id){
@@ -4321,7 +4392,8 @@ function loadCatalogo(tipo, raw){
     $('#cust-error').classList.add('hidden');
     $('#cust-summary').classList.remove('hidden');
     const isPromo = data.modo === 'promocao';
-    $('#cust-eyebrow').textContent = isPromo ? 'PROMOÇÃO' : 'CATÁLOGO';
+    $('#cust-eyebrow').textContent = isPromo ? 'Promoção' : 'Catálogo';
+    const nf = $('#cust-nome-field'); if(nf) nf.classList.remove('hidden');
     $('#cust-title').textContent = (isPromo ? 'Promoção — ' : 'Catálogo — ') + data.nome;
     $('#cust-subtitle').textContent = (data.vendedor || sellerName()) + ' · WhatsApp ' + formatPhone(data.whatsapp || sellerWhatsapp());
     $('#cust-instruction').textContent = isPromo
@@ -4625,8 +4697,8 @@ function updateMinWarning(){
   let total = 0;
   if(customerData) customerData.itens.forEach((p, i) => { const q = quantities[i] || 0; const up = customerUnitPrice(p); if(up != null) total += q * up; });
   if(!pg || !customerPayment || total <= 0){ w.classList.add('hidden'); w.textContent = ''; return; }
-  const min = PAGAMENTO_AVISTA.includes(customerPayment) ? MIN_AVISTA : MIN_PRAZO;
-  if(total < min){ w.textContent = 'Atenção: o pedido está abaixo do valor mínimo para esta forma de pagamento (' + money(min) + ').'; w.classList.remove('hidden'); }
+  const min = PAGAMENTO_AVISTA.includes(customerPayment) ? (pg.minAvista || 0) : (pg.minPrazo || 0);
+  if(min > 0 && total < min){ w.textContent = 'Atenção: o pedido está abaixo do valor mínimo para esta forma de pagamento (' + money(min) + ').'; w.classList.remove('hidden'); }
   else { w.classList.add('hidden'); w.textContent = ''; }
 }
 function selectCustomerPayment(id){
@@ -4664,6 +4736,8 @@ function saveOrderRecord(){
 }
 function sendWhatsApp(){
   if(!customerData) return;
+  const nomeEl = $('#cust-nome');
+  if(nomeEl && nomeEl.value.trim()) customerData.cliente = nomeEl.value.trim().slice(0, 100);
   const chosen = customerData.itens.map((p, i) => ({...p, qty: quantities[i] || 0})).filter(p => p.qty > 0);
   const isCat = customerData.modo === 'catalogo' || customerData.modo === 'promocao';
   const reqIdx = isCat ? Object.keys(priceRequests).filter(k => priceRequests[k] && !(quantities[k] > 0)).map(Number) : [];
@@ -4737,6 +4811,7 @@ document.addEventListener('click', e => {
     case 'share-quote-whatsapp': shareQuoteWhatsApp(id); break;
     case 'open-quote': openQuote(id); break;
     case 'reopen-quote': reopenQuote(id); break;
+    case 'duplicate-quote': duplicateQuote(id); break;
     case 'delete-quote': deleteQuote(id); break;
     case 'pedido-filtro': pedidosFilter = id; renderPedidos(); break;
     case 'pedido-confirm': pedidoSetStatus(id, 'confirmado'); break;
@@ -4815,6 +4890,7 @@ document.addEventListener('input', e => {
   else if(el.dataset.input === 'catalogo-search'){ editorQuery = el.value; editorShown = 60; renderCatalogoEditor(); }
   else if(el.dataset.input === 'promocao-search'){ editorQuery = el.value; editorShown = 60; renderPromocaoEditor(); }
   else if(el.dataset.input === 'cust-search'){ custSearchTerm = el.value; renderCustomerItems(); }
+  else if(el.dataset.input === 'cotacoes-search'){ cotacoesQuery = el.value; renderCotacoes(); }
 });
 /* ---- init ---- */
 document.addEventListener('click', e => { if(e.target && e.target.id === 'lightbox-img') e.target.classList.toggle('zoomed'); });
