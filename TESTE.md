@@ -869,3 +869,13 @@ curto→longo, id de pedido gerado uma vez (idempotência por PK).
 Reteste do mesmo pentest: XSS 0, item nulo sem erro. SQL P0 em
 supabase-migracao-p0.sql. Pendentes P0 de servidor: validação de
 pedido por Edge Function, bloqueio/plano no RLS, link longo assinado.
+
+## P0 de servidor executado (2026-12-12)
+
+supabase-migracao-p0-servidor.sql rodado no Supabase: resultado
+"p0-servidor-ok", 7 políticas restritivas de bloqueio (vendedor
+bloqueado não lê/grava pela API) e trigger validar_pedido (vendedor
+ativo, formato dos itens, total = soma dos itens, limite 30/min,
+status/data forçados pelo servidor). Rollback em
+auditoria-total/rollback-p0-servidor.sql. Pendentes: preço amarrado à
+cotação original no servidor e link curto obrigatório.
