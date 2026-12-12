@@ -563,7 +563,7 @@ body{font-size:16px;letter-spacing:-.01em}
     <div class="field" style="margin-top:8px"><label for="seller-observacao">Observação para o cliente</label>
     <textarea id="seller-observacao" rows="3" maxlength="300" placeholder="Ex.: Cancelamento com até 24h de antecedência."></textarea>
     <span class="small muted">Aparece na página do cliente e vai junto na mensagem do WhatsApp, para ficar registrado na conversa. Deixe em branco para não mostrar nada.</span></div>
-    <div class="field" style="margin-top:14px"><span class="lbl">Horário de funcionamento</span>
+    <div class="field" style="margin-top:14px"><span class="lbl">Dias e horário que você atende</span>
       <div class="check-list" id="seller-func-dias">
         <label><input type="checkbox" value="1" data-change="func-campo"> Seg</label>
         <label><input type="checkbox" value="2" data-change="func-campo"> Ter</label>
@@ -584,7 +584,7 @@ body{font-size:16px;letter-spacing:-.01em}
             <option value="120">2 em 2 horas</option>
           </select></div>
       </div>
-      <span class="small muted">Com o funcionamento preenchido, o cliente vê os dias e horários livres na página e só marca vaga que existe. Sem preencher, ele escolhe dia e horário livremente e você confirma.</span>
+      <span class="small muted">É a moldura da agenda: marque os dias que você atende, a hora que abre e a que fecha. Exemplo: segunda a sábado, das 9h às 18h, de 1 em 1 hora. A agenda abaixo é desenhada só com esses dias e horários, e o cliente só marca vaga livre dentro deles — nada de domingo às 3h da manhã. Sem preencher, ele escolhe qualquer dia e horário e você confirma no WhatsApp.</span>
     </div>
     <div class="btn-row"><button class="btn" data-action="save-servico">Salvar agendamento e sinal</button></div>
     <div class="field" style="margin-top:16px"><span class="lbl">Agenda — marque os horários ocupados</span>
@@ -3807,7 +3807,7 @@ function saveServicoSettings(){
   const func = validFuncionamento({dias, inicio: ($('#seller-func-inicio') || {}).value || '',
     fim: ($('#seller-func-fim') || {}).value || '', intervalo: ($('#seller-func-intervalo') || {}).value});
   if((dias.length || ($('#seller-func-inicio') || {}).value || ($('#seller-func-fim') || {}).value) && !func){
-    toast('Confira o horário de funcionamento: marque os dias, a hora de abrir e a de fechar (fechar depois de abrir).');
+    toast('Confira os dias e o horário que você atende: marque os dias, a hora de abrir e a de fechar (fechar depois de abrir).');
     return;
   }
   db.settings.funcionamento = func;
@@ -3845,7 +3845,7 @@ function renderAgenda(){
   if(di){ di.min = todayISO(); if(di.value !== agendaData) di.value = agendaData; }
   const fn = funcFromForm();
   if(!fn){
-    box.innerHTML = '<p class="small muted" style="margin:10px 0 0">Preencha o horário de funcionamento acima (dias, abre e fecha) para a agenda aparecer aqui.</p>';
+    box.innerHTML = '<p class="small muted" style="margin:10px 0 0">Preencha os dias e o horário que você atende, logo acima, para a agenda aparecer aqui.</p>';
     return;
   }
   const dow = new Date(agendaData + 'T12:00:00').getDay();
