@@ -893,3 +893,13 @@ Logout revoga a sessão no servidor (auth/v1/logout) antes de limpar
 o aparelho. Importar backup mostra empresa, WhatsApp e chave Pix do
 arquivo na confirmação, para o vendedor conferir se são os dele.
 Reteste pentest: XSS 0, item nulo sem erro; regressões R48/R50 verdes.
+
+## Preço conferido contra a cotação original (2026-12-12)
+
+Pedido carrega link_codigo e preco_base por item; trigger no banco
+confere contra a fotografia guardada no link curto: item fora da
+cotação ou preço diferente é recusado. Preço volátil entre cotações
+livre; dentro da cotação enviada, intocável. SQL
+supabase-migracao-preco-cotacao.sql executado ("preco-cotacao-ok").
+Limite honesto: vale para cotação por link curto; catálogo/promoção e
+links longos antigos seguem só com a validação de coerência.
