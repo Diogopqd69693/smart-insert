@@ -43,3 +43,8 @@ update storage.buckets
    set file_size_limit = 1048576,
        allowed_mime_types = array['text/html']
  where id = 'pedido';
+
+-- 4) Revogar link curto: vendedor apaga os próprios links.
+drop policy if exists "vendedor apaga proprios links curtos" on public.links_curtos;
+create policy "vendedor apaga proprios links curtos" on public.links_curtos
+  for delete to authenticated using (owner_id = auth.uid());

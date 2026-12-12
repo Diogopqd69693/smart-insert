@@ -347,6 +347,7 @@ body{font-size:16px;letter-spacing:-.01em}
         <div class="field"><label for="draft-boleto-dias">Prazo do boleto (dias)</label><input id="draft-boleto-dias" type="number" min="1" max="90" step="1" value="7" data-change="draft-boleto"></div>
         <div class="field"><label for="draft-desconto-pix">Desconto do Pix (%)</label><input id="draft-desconto-pix" type="number" min="0" max="100" step="0.5" value="0" data-change="draft-desconto"></div>
         <div class="field"><label for="draft-frete">Frete / taxa de entrega (R$, opcional)</label><input id="draft-frete" inputmode="decimal" placeholder="0,00" data-change="draft-frete"></div>
+        <div class="field"><label for="draft-validade">Preços válidos até (opcional)</label><input id="draft-validade" type="date" data-change="draft-validade"></div>
       </div>
       <span class="small muted">Só as formas marcadas vão no link. O frete, quando preenchido, entra no total que o cliente vê.</span>
     </div>
@@ -839,6 +840,7 @@ function renderDraftPayments(){
   const bd = $('#draft-boleto-dias'); if(bd){ bd.value = pg.boletoDias; bd.disabled = !pg.metodos.includes('boleto'); }
   const dp = $('#draft-desconto-pix'); if(dp){ dp.value = pg.descontoPix; dp.disabled = !pg.metodos.includes('pix'); }
   const df = $('#draft-frete'); if(df && document.activeElement !== df) df.value = draft.frete ? String(draft.frete).replace('.', ',') : '';
+  const dv = $('#draft-validade'); if(dv && document.activeElement !== dv) dv.value = draft.validade || '';
 }
 function onDraftPaymentChange(el){
   const pg = draftPagamentos();
@@ -2883,6 +2885,7 @@ function buildQuoteDataV2(){
   if(pg.chavePix) data.pg.pix = pg.chavePix;
   const frete = Number(draft.frete) || 0;
   if(frete > 0) data.fr = Math.round(frete * 100);
+  if(draft.validade && /^\d{4}-\d{2}-\d{2}$/.test(draft.validade)) data.val = draft.validade;
   /* Registro do pedido (Rodada 14): só quando o vendedor está logado e
      com o Supabase configurado — o link leva o id do vendedor (o), a
      chave pública (k) e a referência do projeto (u) para a página do
@@ -3213,8 +3216,30 @@ function renderCotacoes(){
     '<button class="btn secondary small" data-action="open-quote" data-id="' + esc(c.id) + '">Prévia do cliente</button>' +
     '<button class="btn secondary small" data-action="reopen-quote" data-id="' + esc(c.id) + '">Reabrir</button>' +
     '<button class="btn secondary small" data-action="duplicate-quote" data-id="' + esc(c.id) + '">Duplicar</button>' +
+    '<button class="btn secondary small" data-action="followup-quote" data-id="' + esc(c.id) + '">Chamar cliente</button>' +
+    (/#s=/.test(c.url || '') ? '<button class="btn danger small" data-action="revoke-quote-link" data-id="' + esc(c.id) + '">Desativar link</button>' : '') +
     '<button class="btn danger small" data-action="delete-quote" data-id="' + esc(c.id) + '">Excluir</button></div></div>'
   ).join('');
+}
+function followupQuote(id){
+  const c = findQuote(id); if(!c) return;
+  const cli = db.clients.find(x => norm(x.nome) === norm(c.cliente));
+  const wa = cli && cli.whatsapp ? digits(cli.whatsapp) : '';
+  const msg = 'Olá, ' + c.cliente + '! Passando para saber se você conseguiu ver a cotação que te enviei. Quer que eu ajuste algum item ou já posso separar o pedido?\n\n' + c.url;
+  location.href = wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent(msg) : 'https://api.whatsapp.com/send?text=' + encodeURIComponent(msg);
+}
+async function revokeQuoteLink(id){
+  const c = findQuote(id); if(!c) return;
+  const m = String(c.url || '').match(/#s=([A-Za-z0-9_-]+)/);
+  if(!m){ toast('Este link é do formato antigo e não pode ser desativado. Gere um link novo para o cliente.'); return; }
+  if(!confirm('Desativar o link da cotação de ' + c.cliente + '? Quem abrir o link enviado não vai mais ver os produtos. A cotação continua salva aqui.')) return;
+  if(!sbSession || !sbReady()){ toast('Entre na sua conta para desativar o link.', true); return; }
+  try{
+    await sbEnsureToken();
+    await sbRest('links_curtos', {method: 'DELETE', query: 'codigo=eq.' + encodeURIComponent(m[1]), prefer: 'return=minimal'});
+    c.url = ''; saveDb(); renderCotacoes();
+    toast('Link desativado. Gere um novo em Reabrir, se precisar.');
+  }catch(e){ toast('Não foi possível desativar. Rode o arquivo supabase-migracao-auditoria.sql no Supabase e tente de novo.', true); }
 }
 function duplicateQuote(id){
   const c = findQuote(id); if(!c) return;
@@ -4296,6 +4321,8 @@ function buildOrderMessage(data, qtys, opts){
 }
 function showQuoteCustomer(data){
   customerData = data; quantities = {}; priceRequests = {}; customerShown = 60;
+  const vencida = !!(data.validade && data.validade < todayISO());
+  if(vencida){ data.vencida = true; data.itens.forEach(it => { it.preco = null; }); }
   $('#login-view').classList.add('hidden');
   applyCustomerTheme(data.tema || 'azul');
   $('#admin-view').classList.add('hidden');
@@ -4304,7 +4331,9 @@ function showQuoteCustomer(data){
   $('#cust-error').classList.add('hidden');
   $('#cust-summary').classList.remove('hidden');
   $('#cust-eyebrow').textContent = 'Pedido';
-  $('#cust-instruction').textContent = data.agendamento
+  $('#cust-instruction').textContent = data.vencida
+    ? 'Os preços desta cotação venceram em ' + fmtDate(data.validade) + '. Marque o que você quer e envie — o vendedor confirma o valor atual.'
+    : data.agendamento
     ? 'É simples: marque os serviços (ou digite as quantidades), escolha o dia e o horário e toque em Enviar agendamento no WhatsApp.'
     : (data.itens.some(p => p.modoItem === 's')
       ? 'É simples: marque os serviços que você quer, digite a quantidade dos produtos e toque em Enviar pedido no WhatsApp.'
@@ -4830,7 +4859,7 @@ function sendWhatsApp(){
   if(!chosen.length && !reqIdx.length){ toast(isCat ? 'Informe a quantidade de pelo menos um produto, marque um serviço ou marque "quero saber o preço".' : 'Informe a quantidade de pelo menos um produto ou marque um serviço.'); return; }
   if(customerData.agendamento && !customerData.agendamentoEscolhido){ toast('Escolha o dia e o horário do agendamento.'); const di = $('#cust-ag-data'); if(di) di.focus(); return; }
   saveOrderRecord(); /* não aguarda: o WhatsApp abre mesmo se o banco falhar */
-  const msg = isCat ? buildOrderMessage(customerData, quantities, {priceRequests: reqIdx, hideTotal: customerData.modo === 'catalogo' || !!customerData.vencida}) : buildOrderMessage(customerData, quantities);
+  const msg = isCat ? buildOrderMessage(customerData, quantities, {priceRequests: reqIdx, hideTotal: customerData.modo === 'catalogo' || !!customerData.vencida}) : buildOrderMessage(customerData, quantities, {hideTotal: !!customerData.vencida});
   location.href = 'https://wa.me/' + (digits(customerData.whatsapp) || sellerWhatsapp()) + '?text=' + encodeURIComponent(msg);
 }
 /* ---- eventos delegados (correção C-1) ----
@@ -4900,6 +4929,8 @@ document.addEventListener('click', e => {
     case 'open-quote': openQuote(id); break;
     case 'reopen-quote': reopenQuote(id); break;
     case 'duplicate-quote': duplicateQuote(id); break;
+    case 'followup-quote': followupQuote(id); break;
+    case 'revoke-quote-link': revokeQuoteLink(id); break;
     case 'delete-quote': deleteQuote(id); break;
     case 'pedido-filtro': pedidosFilter = id; renderPedidos(); break;
     case 'pedido-confirm': pedidoSetStatus(id, 'confirmado'); break;
@@ -4955,6 +4986,7 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'draft-boleto') onDraftBoletoChange(el);
   else if(el.dataset.change === 'draft-desconto') onDraftDescontoChange(el);
   else if(el.dataset.change === 'draft-frete'){ const v = parseBRL(el.value); draft.frete = v != null && v > 0 ? v : 0; saveDraft(); }
+  else if(el.dataset.change === 'draft-validade'){ draft.validade = el.value || ''; saveDraft(); }
   else if(el.dataset.change === 'seller-payment') onSellerPaymentChange();
   else if(el.dataset.change === 'previa-marca') onPreviaMarcaChange(el);
   else if(el.dataset.change === 'worker-url') onWorkerUrlChange(el);
