@@ -346,8 +346,9 @@ body{font-size:16px;letter-spacing:-.01em}
       <div class="form-grid" style="margin-top:8px">
         <div class="field"><label for="draft-boleto-dias">Prazo do boleto (dias)</label><input id="draft-boleto-dias" type="number" min="1" max="90" step="1" value="7" data-change="draft-boleto"></div>
         <div class="field"><label for="draft-desconto-pix">Desconto do Pix (%)</label><input id="draft-desconto-pix" type="number" min="0" max="100" step="0.5" value="0" data-change="draft-desconto"></div>
+        <div class="field"><label for="draft-frete">Frete / taxa de entrega (R$, opcional)</label><input id="draft-frete" inputmode="decimal" placeholder="0,00" data-change="draft-frete"></div>
       </div>
-      <span class="small muted">Só as formas marcadas vão no link. Boleto acima de 7 dias deve ser consultado.</span>
+      <span class="small muted">Só as formas marcadas vão no link. O frete, quando preenchido, entra no total que o cliente vê.</span>
     </div>
     <div class="btn-row" style="margin-top:14px">
       <button class="btn accent" id="btn-gerar-link" data-action="generate-link">Gerar link do pedido</button>
@@ -560,7 +561,10 @@ body{font-size:16px;letter-spacing:-.01em}
         <div class="field"><label for="seller-desconto-pix">Desconto do Pix (%)</label><input id="seller-desconto-pix" type="number" min="0" max="100" step="0.5" value="0"></div>
         <div class="field"><label for="seller-min-avista">Pedido mínimo à vista (R$)</label><input id="seller-min-avista" type="number" min="0" step="1" value="0"></div>
         <div class="field"><label for="seller-min-prazo">Pedido mínimo a prazo (R$)</label><input id="seller-min-prazo" type="number" min="0" step="1" value="0"></div>
+        <div class="field"><label for="seller-chave-pix">Chave Pix (opcional)</label><input id="seller-chave-pix" placeholder="CPF, e-mail, telefone ou chave aleatória" autocomplete="off"></div>
+        <div class="field"><label for="seller-parcelas">Parcelas no cartão de crédito</label><input id="seller-parcelas" type="number" min="1" max="24" step="1" value="1"></div>
       </div>
+      <span class="small muted">Com a chave Pix preenchida, o cliente que escolher Pix vê a chave na página e ela vai na mensagem do pedido. Parcelas acima de 1 mostram "em até Nx" para quem escolher cartão de crédito.</span>
       <span class="small muted">Pedido mínimo é opcional: 0 desliga o aviso. Preenchido, o cliente vê um aviso quando o total fica abaixo do mínimo da forma de pagamento escolhida.</span>
       <span class="small muted">Novas cotações já nascem com estas formas marcadas; dá para mudar na hora de enviar o link.</span>
     </div>
@@ -716,6 +720,7 @@ body{font-size:16px;letter-spacing:-.01em}
     </div>
     <div class="summary" id="cust-summary">
       <div class="summary-line"><span>Produtos selecionados</span><strong id="cust-count">0</strong></div>
+      <div class="summary-line hidden" id="cust-frete-row"><span>Frete / entrega</span><strong id="cust-frete"></strong></div>
       <div class="summary-total" id="cust-total-row"><span>TOTAL DO PEDIDO</span><strong id="cust-total">R$ 0,00</strong></div>
       <p class="small hidden" id="cust-catalogo-info" style="margin:0 0 8px;text-align:center"></p>
       <button class="btn success customer-send" id="btn-send-order" data-action="send-order">Enviar pedido no WhatsApp</button>
@@ -784,7 +789,8 @@ function saveSeller(){
   let sdc = Number(($('#seller-desconto-pix') || {}).value); if(!Number.isFinite(sdc)) sdc = 0; sdc = Math.max(0, Math.min(100, sdc));
   const sma = Math.max(0, Number((($('#seller-min-avista') || {}).value)) || 0);
   const smp = Math.max(0, Number((($('#seller-min-prazo') || {}).value)) || 0);
-  db.settings.pagamentos = normPagamentos({metodos: sm, boletoDias: sbd, descontoPix: sdc, minAvista: sma, minPrazo: smp});
+  db.settings.pagamentos = normPagamentos({metodos: sm, boletoDias: sbd, descontoPix: sdc, minAvista: sma, minPrazo: smp,
+    chavePix: (($('#seller-chave-pix') || {}).value || ''), parcelas: Number((($('#seller-parcelas') || {}).value)) || 1});
   const oldSb = sbConfig();
   const sbUrl = ($('#sb-url') || {}).value || '';
   const sbKey = ($('#sb-key') || {}).value || '';
@@ -808,6 +814,8 @@ function renderSellerPayments(){
   const dp = $('#seller-desconto-pix'); if(dp){ dp.value = pg.descontoPix; dp.disabled = !pg.metodos.includes('pix'); }
   const ma = $('#seller-min-avista'); if(ma) ma.value = pg.minAvista || 0;
   const mp = $('#seller-min-prazo'); if(mp) mp.value = pg.minPrazo || 0;
+  const cp = $('#seller-chave-pix'); if(cp) cp.value = pg.chavePix || '';
+  const pc = $('#seller-parcelas'); if(pc) pc.value = pg.parcelas || 1;
 }
 function onWorkerUrlChange(el){
   db.settings = db.settings || {};
@@ -830,6 +838,7 @@ function renderDraftPayments(){
   document.querySelectorAll('#draft-payments input[type="checkbox"]').forEach(cb => { cb.checked = pg.metodos.includes(cb.value); });
   const bd = $('#draft-boleto-dias'); if(bd){ bd.value = pg.boletoDias; bd.disabled = !pg.metodos.includes('boleto'); }
   const dp = $('#draft-desconto-pix'); if(dp){ dp.value = pg.descontoPix; dp.disabled = !pg.metodos.includes('pix'); }
+  const df = $('#draft-frete'); if(df && document.activeElement !== df) df.value = draft.frete ? String(draft.frete).replace('.', ',') : '';
 }
 function onDraftPaymentChange(el){
   const pg = draftPagamentos();
@@ -1095,7 +1104,9 @@ function normPagamentos(p){
   if(!Number.isFinite(ma) || ma < 0) ma = 0;
   let mp = p.minPrazo === undefined ? MIN_PRAZO : Number(p.minPrazo);
   if(!Number.isFinite(mp) || mp < 0) mp = 0;
-  return {metodos: m, boletoDias: b, descontoPix: dc, minAvista: ma, minPrazo: mp};
+  let pc = Math.round(Number(p.parcelas)); if(!Number.isFinite(pc)) pc = 1; pc = Math.max(1, Math.min(24, pc));
+  const chavePix = typeof p.chavePix === 'string' ? p.chavePix.trim().slice(0, 120) : '';
+  return {metodos: m, boletoDias: b, descontoPix: dc, minAvista: ma, minPrazo: mp, parcelas: pc, chavePix};
 }
 /* ---- serviço: marcar (checkbox) x quantidade, agendamento e sinal
    (Rodada 40) ---- O vendedor escolhe por item, na cotação, se o cliente
@@ -1222,7 +1233,9 @@ function decodePagamentos(pg){
   let ma = MIN_AVISTA, mp = MIN_PRAZO;
   if(pg.ma !== undefined){ ma = Number(pg.ma); if(!Number.isFinite(ma) || ma < 0) return null; }
   if(pg.mp !== undefined){ mp = Number(pg.mp); if(!Number.isFinite(mp) || mp < 0) return null; }
-  return {metodos: PAGAMENTOS.map(p => p.id).filter(id => m.includes(id)), boletoDias: b, descontoPix: d, minAvista: ma, minPrazo: mp};
+  let pc = 1; if(pg.pc !== undefined){ pc = Number(pg.pc); if(!Number.isInteger(pc) || pc < 1 || pc > 24) return null; }
+  const chavePix = typeof pg.pix === 'string' ? pg.pix.slice(0, 120) : '';
+  return {metodos: PAGAMENTOS.map(p => p.id).filter(id => m.includes(id)), boletoDias: b, descontoPix: d, minAvista: ma, minPrazo: mp, parcelas: pc, chavePix};
 }
 function pagamentoDesconto(pg, id){ return (pg && (id === 'pix' || id === 'dinheiro') && pg.descontoPix) ? pg.descontoPix : 0; }
 function precoComDesconto(preco, desconto){ if(preco == null) return null; return Math.round(Number(preco) * (1 - desconto / 100) * 100) / 100; }
@@ -2866,6 +2879,10 @@ function buildQuoteDataV2(){
   if(pg.descontoPix) data.pg.d = pg.descontoPix;
   if(pg.minAvista !== MIN_AVISTA) data.pg.ma = pg.minAvista;
   if(pg.minPrazo !== MIN_PRAZO) data.pg.mp = pg.minPrazo;
+  if(pg.parcelas > 1) data.pg.pc = pg.parcelas;
+  if(pg.chavePix) data.pg.pix = pg.chavePix;
+  const frete = Number(draft.frete) || 0;
+  if(frete > 0) data.fr = Math.round(frete * 100);
   /* Registro do pedido (Rodada 14): só quando o vendedor está logado e
      com o Supabase configurado — o link leva o id do vendedor (o), a
      chave pública (k) e a referência do projeto (u) para a página do
@@ -2992,7 +3009,7 @@ function decodeQuote(raw){
     }).filter(Boolean);
     if(!itens.length) throw new Error('invalid');
     /* Links antigos não trazem vendedor: todos são do Diogo. Links novos sempre trazem (generateLink exige os dados). */
-  return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg), logo: validLogo(data.l) || sellerLogo(), pedido: decodePedido(data), ...decodeServico(data)};
+  return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg), frete: validLinkPrice(data.fr) || 0, logo: validLogo(data.l) || sellerLogo(), pedido: decodePedido(data), ...decodeServico(data)};
   }
   /* Link v1: valida os itens do mesmo jeito; id fora do formato vira 'novo-'. */
   const itens = data.itens.map((it, idx) => {
@@ -4263,7 +4280,11 @@ function buildOrderMessage(data, qtys, opts){
   if(reqNames.length) msg += '\n\nQuero saber o preço:\n' + reqNames.join('\n');
   const total = chosen.reduce((s, it) => { const up = unit(it); return s + (up != null ? it.qty * up : 0); }, 0);
   const semPreco = chosen.some(it => unit(it) == null);
-  if(!opts.hideTotal) msg += '\n\nTotal geral: ' + (semPreco ? (total > 0 ? money(total) + ' + itens a confirmar' : 'a confirmar') : money(total));
+  const frete = Number(data.frete) || 0;
+  if(frete > 0 && !opts.hideTotal) msg += '\n\nFrete / entrega: ' + money(frete);
+  if(!opts.hideTotal) msg += (frete > 0 ? '\n' : '\n\n') + 'Total geral: ' + (semPreco ? (total > 0 ? money(total + frete) + ' + itens a confirmar' : 'a confirmar') : money(total + frete));
+  if(data.pagamento === 'pix' && data.pagamentos && data.pagamentos.chavePix) msg += '\nChave Pix: ' + cleanText(data.pagamentos.chavePix, 120);
+  if(data.pagamento === 'cartao' && data.pagamentos && data.pagamentos.parcelas > 1 && total > 0) msg += '\nParcelamento: em até ' + data.pagamentos.parcelas + 'x de ' + money((total + frete) / data.pagamentos.parcelas);
   if(!opts.hideTotal && data.sinalPct > 0 && total > 0){
     const sinal = Math.round(total * data.sinalPct) / 100;
     msg += '\nSinal para agendar (' + data.sinalPct + '%): ' + money(sinal);
@@ -4702,7 +4723,10 @@ function updateCustomerTotal(){
       uEl.textContent = (u && q > 0) ? q + (q === 1 ? ' caixa' : ' caixas') + ' · ' + (q * u) + ' unidades' : '';
     }
   });
-  $('#cust-total').textContent = money(total);
+  const frete = Number(customerData.frete) || 0;
+  const fr = $('#cust-frete-row');
+  if(fr){ fr.classList.toggle('hidden', !(frete > 0)); const fv = $('#cust-frete'); if(fv) fv.textContent = money(frete); }
+  $('#cust-total').textContent = money(total + (count > 0 ? frete : 0));
   $('#cust-count').textContent = count;
   const sendBtn = $('#btn-send-order');
   if(sendBtn && customerData){
@@ -4747,6 +4771,8 @@ function updateCustomerPaymentInfo(){
   const d = pagamentoDesconto(pg, customerPayment);
   if(d) parts.push('Desconto de ' + String(d).replace('.', ',') + '% aplicado no total (' + PAGAMENTO_NOME(customerPayment) + ').');
   if(customerPayment === 'boleto') parts.push('Boleto com vencimento em ' + fmtDate(boletoVencimento()) + '.');
+  if(customerPayment === 'pix' && pg.chavePix) parts.push('Chave Pix: ' + pg.chavePix);
+  if(customerPayment === 'cartao' && pg.parcelas > 1) parts.push('Em até ' + pg.parcelas + 'x no cartão de crédito.');
   if(customerPayment === 'entrega') parts.push('Pagamento no ato da entrega.');
   info.textContent = parts.join(' ');
   updateMinWarning();
@@ -4928,6 +4954,7 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'draft-payment') onDraftPaymentChange(el);
   else if(el.dataset.change === 'draft-boleto') onDraftBoletoChange(el);
   else if(el.dataset.change === 'draft-desconto') onDraftDescontoChange(el);
+  else if(el.dataset.change === 'draft-frete'){ const v = parseBRL(el.value); draft.frete = v != null && v > 0 ? v : 0; saveDraft(); }
   else if(el.dataset.change === 'seller-payment') onSellerPaymentChange();
   else if(el.dataset.change === 'previa-marca') onPreviaMarcaChange(el);
   else if(el.dataset.change === 'worker-url') onWorkerUrlChange(el);
