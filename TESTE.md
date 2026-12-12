@@ -879,3 +879,10 @@ ativo, formato dos itens, total = soma dos itens, limite 30/min,
 status/data forçados pelo servidor). Rollback em
 auditoria-total/rollback-p0-servidor.sql. Pendentes: preço amarrado à
 cotação original no servidor e link curto obrigatório.
+
+## Link curto obrigatório (2026-12-12)
+
+Vendedor logado com banco: se o link curto falhar, nenhum link é
+gerado (aviso para tentar de novo) — fim do fallback silencioso para
+o link longo adulterável. Uso só neste aparelho, sem conta, mantém o
+longo com aviso. Teste R39 T6 atualizado para o novo comportamento.

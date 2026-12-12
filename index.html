@@ -3230,6 +3230,7 @@ async function generateLink(){
      data de hoje, para Minhas cotações mostrar a data certa. O link
      antigo já enviado continua abrindo normalmente. */
   const url = await quoteUrlComPrevia(data);
+  if(!url) return '';
   const hoje = new Date().toISOString();
   if(existing){ existing.url = url; existing.criadoEm = hoje; existing.atualizadoEm = hoje; }
   else db.cotacoes.unshift({id: uid(), cliente: data.c, itens: data.itens, url, criadoEm: hoje, pagamentos: pg});
@@ -3532,8 +3533,17 @@ async function saveShortLink(payload, tipo){
 async function shortLinkFor(payload, tipo, longUrl){
   let code = null;
   try{ code = await saveShortLink(payload, tipo); }catch(e){ code = null; }
-  if(!code) toast('Não foi possível gerar o link curto; o link longo foi gerado. Ele funciona, mas é maior e não pode ser desativado depois.', true);
-  return code ? shortUrl(code) : longUrl;
+  if(code) return shortUrl(code);
+  /* Link curto obrigatório para vendedor logado (P0): o longo é
+     adulterável e não pode ser desativado. Sem banco, sem link —
+     melhor tentar de novo do que enviar link inseguro. Quem usa só
+     neste aparelho, sem conta, continua com o longo e o aviso. */
+  if(sbSession && sbReady()){
+    toast('Não foi possível gerar o link seguro agora. Confira a conexão e toque em gerar de novo.', true);
+    return '';
+  }
+  toast('Link longo gerado (uso só neste aparelho, sem conta). Ele é maior e não pode ser desativado depois.', true);
+  return longUrl;
 }
 async function fetchShortLink(code){
   /* Leitura pública pelo código: a tabela não é legível direto pelo anon
