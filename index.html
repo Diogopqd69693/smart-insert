@@ -2259,7 +2259,15 @@ async function doLogin(){
     if(err){ err.textContent = 'E-mail ou senha inválidos.'; err.classList.remove('hidden'); }
   }
 }
-function doLogout(){
+async function doLogout(){
+  /* Revoga a sessão no servidor antes de limpar o aparelho (P1). */
+  try{
+    const c = sbConfig();
+    if(sbSession && sbSession.access_token && c.url){
+      await fetch(c.url + '/auth/v1/logout', {method: 'POST',
+        headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token}});
+    }
+  }catch(e){}
   sbClearSession();
   sbSetStatus('não conectado — entre para sincronizar.');
   showLogin();
@@ -4063,7 +4071,14 @@ function importData(file){
     try{
       const incoming = JSON.parse(reader.result);
       const next = validateBackup(incoming);
-      if(!confirm('Importar este backup? Os dados atuais serão substituídos. Uma cópia de segurança da base atual será guardada automaticamente.')) return;
+      const incSt = (next && next.settings) || {};
+      const incPg = (incSt.pagamentos) || {};
+      const resumo = 'Importar este backup?\n\n' +
+        'Empresa no arquivo: ' + (incSt.businessName || '(sem nome)') + '\n' +
+        'WhatsApp no arquivo: ' + (incSt.whatsapp || '(sem número)') + '\n' +
+        'Chave Pix no arquivo: ' + (incPg.chavePix || '(sem chave)') + '\n\n' +
+        'Confira se são os SEUS dados. Os dados atuais serão substituídos e a identidade acima passa a valer nos próximos links. Uma cópia de segurança da base atual será guardada automaticamente.';
+      if(!confirm(resumo)) return;
       try{ localStorage.setItem(KEY + '.bak', JSON.stringify(db)); }catch(e){}
       db = next;
       try{ localStorage.setItem(FULLRESYNC_KEY, '1'); }catch(e){}

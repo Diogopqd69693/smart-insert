@@ -886,3 +886,10 @@ Vendedor logado com banco: se o link curto falhar, nenhum link é
 gerado (aviso para tentar de novo) — fim do fallback silencioso para
 o link longo adulterável. Uso só neste aparelho, sem conta, mantém o
 longo com aviso. Teste R39 T6 atualizado para o novo comportamento.
+
+## P1 parcial (2026-12-12)
+
+Logout revoga a sessão no servidor (auth/v1/logout) antes de limpar
+o aparelho. Importar backup mostra empresa, WhatsApp e chave Pix do
+arquivo na confirmação, para o vendedor conferir se são os dele.
+Reteste pentest: XSS 0, item nulo sem erro; regressões R48/R50 verdes.
