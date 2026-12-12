@@ -1024,8 +1024,9 @@ const SYNC_KEY = KEY + '.sync';
 const DIRTY_KEY = KEY + '.dirty';
 const TOMBSTONES_KEY = KEY + '.tombstones';
 const FULLRESYNC_KEY = KEY + '.fullresync';
+const OWNER_KEY = KEY + '.owner';
 const LOCALONLY_KEY = KEY + '.localonly';
-const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-5);
+const uid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '').slice(0, 16) : Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-5));
 const $ = s => document.querySelector(s);
 /* Ids válidos: letras, dígitos, _ e -. Qualquer id vindo de link ou backup
    fora desse formato é rejeitado ou substituído (C-1). */
@@ -1254,6 +1255,7 @@ function b64url(obj){
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 function unb64url(str){
+  if(typeof str !== 'string' || str.length > 2000000) throw new Error('invalid');
   const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - str.length % 4) % 4);
   const bin = atob(padded);
   const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
@@ -1355,7 +1357,18 @@ function loadDb(){
     });
     try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){}
     return db;
-  }catch(e){ return defaultDb(); }
+  }catch(e){
+    /* Rodada 48: JSON corrompido não some em silêncio — guarda o raw em
+       quarentena, tenta a cópia .bak e avisa na tela quando abrir. */
+    try{
+      const raw = localStorage.getItem(KEY);
+      if(raw) localStorage.setItem(KEY + '.corrompido', raw);
+      const bak = localStorage.getItem(KEY + '.bak');
+      if(bak){ const restored = JSON.parse(bak); if(restored && Array.isArray(restored.products)){ window.__siDbRecovered = 'bak'; return restored; } }
+    }catch(e2){}
+    window.__siDbRecovered = 'vazio';
+    return defaultDb();
+  }
 }
 let db = loadDb();
 let draft = {cliente: '', clienteWhatsapp: '', itens: []};
@@ -1576,7 +1589,11 @@ async function sbPush(){
   for(let mask = 0; mask < 128; mask++){ const drop = []; cfgFields.forEach((f, i) => { if(mask & (1 << i)) drop.push(f); }); cfgDrops.push(drop); }
   for(const drop of cfgDrops){
     try{ const r = sbSettingsRow(); drop.forEach(k => delete r[k]); await sbUpsert('configuracoes', [r], 'owner_id'); cfgOk = true; break; }
-    catch(e){ /* tenta a próxima variante, sem o campo novo */ }
+    catch(e){
+      /* Rodada 48: só tenta sem campo quando o erro é coluna inexistente.
+         Erro de rede ou permissão não pode virar "sincronizado" calado. */
+      if(!/column|schema cache|PGRST204|42703/i.test(String(e && e.message || e))) throw e;
+    }
   }
   if(!cfgOk) throw new Error('sync configuracoes');
   /* Unidades por caixa (Rodada 19): a coluna unidades_por_caixa só existe
@@ -1591,7 +1608,7 @@ async function sbPush(){
   let produtosOk = false;
   for(const v of pushVariants){
     try{ await sbUpsert('produtos_custom', sbProductRows().map(v), 'owner_id,local_id'); produtosOk = true; break; }
-    catch(e){ /* tenta a próxima variante, sem o campo novo */ }
+    catch(e){ if(!/column|schema cache|PGRST204|42703/i.test(String(e && e.message || e))) throw e; }
   }
   if(!produtosOk) throw new Error('sync produtos_custom');
   await sbUpsert('ultimos_precos', sbLastPriceRows(), 'owner_id,produto_id');
@@ -1609,7 +1626,7 @@ async function sbPush(){
       {t: 'ultimos_precos', k: 'produto_id', have: new Set(sbLastPriceRows().map(r => r.produto_id))}
     ];
     for(const spec of specs){
-      const serverRows = await sbRest(spec.t, {query: 'select=' + spec.k + '&limit=1000'});
+      const serverRows = await sbPullTable(spec.t);
       for(const row of (serverRows || [])){
         if(!spec.have.has(String(row[spec.k]))) await sbRest(spec.t, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(sbUserId()) + '&' + spec.k + '=eq.' + encodeURIComponent(String(row[spec.k])), prefer: 'return=minimal'});
       }
@@ -1693,10 +1710,22 @@ function sbRebuildFromServer(rows){
   (rows.ultimos_precos || []).forEach(r => { const v = Number(r.preco); if(Number.isFinite(v) && v > 0) next.lastPrices[String(r.produto_id)] = v; });
   return next;
 }
+async function sbPullTable(t){
+  /* Rodada 48: pagina de 1.000 em 1.000 até esgotar — base grande não
+     volta truncada para reconstruir o aplicativo pela metade. */
+  const out = [];
+  for(let from = 0; ; from += 1000){
+    const page = await sbRest(t, {query: 'select=*&limit=1000&offset=' + from});
+    if(!Array.isArray(page) || !page.length) break;
+    out.push(...page);
+    if(page.length < 1000) break;
+  }
+  return out;
+}
 async function sbPull(){
   const rows = {};
   for(const t of ['clientes', 'cotacoes', 'configuracoes', 'produtos_custom', 'ultimos_precos']){
-    rows[t] = await sbRest(t, {query: 'select=*&limit=1000'});
+    rows[t] = await sbPullTable(t);
   }
   sbApplying = true;
   try{
@@ -1721,6 +1750,8 @@ function renderSyncUI(){
   const lb = $('#logout-btn'); if(lb) lb.classList.toggle('hidden', !hasSession);
   renderAdminTab();
 }
+function sbLocalOwner(){ try{ return localStorage.getItem(OWNER_KEY) || ''; }catch(e){ return ''; } }
+function sbStampOwner(){ const id = sbUserId(); if(id){ try{ localStorage.setItem(OWNER_KEY, id); }catch(e){} } }
 async function sbSync(){
   if(sbSyncing) return false;
   if(!sbReady() || !sbSession) return false;
@@ -1732,9 +1763,18 @@ async function sbSync(){
     if(!ok) throw new Error('Sessão expirada. Entre novamente.');
     await ensureProfile();
     if(await sbCheckBlocked()) return false;
-    if(sbIsDirty()) await sbPush();
+    /* Rodada 48: base local de outro vendedor neste aparelho não é
+       empurrada para a conta de quem entrou — guarda cópia e puxa do
+       servidor, sem misturar clientes e preços de duas pessoas. */
+    const localOwner = sbLocalOwner();
+    if(localOwner && localOwner !== sbUserId()){
+      try{ localStorage.setItem(KEY + '.bak', JSON.stringify(db)); }catch(e){}
+      sbClearDirty();
+      toast('Este aparelho tinha dados de outra conta. Eles foram guardados em cópia de segurança e os seus dados foram carregados.');
+    } else if(sbIsDirty()) await sbPush();
     await sbPull();
     await sbPullPedidos();
+    sbStampOwner();
     sbSetStatus('sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
     updateStats(); renderClients(); renderCotacoes(); renderDraft(); renderDraftPayments(); renderPersonalizar(); renderCatalog(); renderPedidos(); renderRelatorio();
     return true;
@@ -1750,10 +1790,13 @@ function schedulePush(){
   clearTimeout(sbPushTimer);
   sbPushTimer = setTimeout(async () => {
     if(!navigator.onLine) return;
+    if(sbSyncing){ schedulePush(); return; }
     try{
       const ok = await sbEnsureToken();
-      if(!ok){ sbSetStatus('sessão expirada — entre novamente em Backup'); return; }
+      if(!ok){ sbSetStatus('sessão expirada — entre novamente'); return; }
+      if(await sbCheckBlocked()) return;
       await sbPush();
+      sbStampOwner();
       sbSetStatus('sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
     }catch(e){ sbSetStatus('a sincronizar — ' + (e && e.message ? e.message : 'sem conexão')); }
   }, 800);
@@ -2147,7 +2190,7 @@ function updateStats(){
 }
 function findProduct(id){ return db.products.find(p => String(p.id) === String(id)); }
 function photoHtml(p, zoomable){
-  if(p.foto) return '<img src="' + esc(p.foto) + '" alt="' + esc(p.nome) + '" loading="lazy" decoding="async"' + (zoomable ? ' data-action="open-lightbox" data-id="' + esc(p.id) + '" style="cursor:zoom-in"' : '') + ' onerror="this.outerHTML=\'<span class=&quot;no-photo&quot;>SEM FOTO</span>\'">';
+  if(p.foto) return '<img src="' + esc(p.foto) + '" alt="' + esc(p.nome) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer"' + (zoomable ? ' data-action="open-lightbox" data-id="' + esc(p.id) + '" style="cursor:zoom-in"' : '') + ' onerror="this.outerHTML=\'<span class=&quot;no-photo&quot;>SEM FOTO</span>\'">';
   return '<span class="no-photo">SEM FOTO</span>';
 }
 /* ---- lightbox: ampliar a foto (item 2) ---- */
@@ -3339,13 +3382,13 @@ function createPromocao(){
 }
 function deleteCatalogo(id){
   const lista = findCatalogo(id); if(!lista) return;
-  if(!confirm('Excluir a lista "' + lista.nome + '"? O link dela para de funcionar.')) return;
+  if(!confirm('Excluir o catálogo "' + lista.nome + '"? Links já enviados continuam abrindo; para parar de receber pedidos, não envie o link de novo.')) return;
   db.catalogos = db.catalogos.filter(l => l.id !== id);
   saveDb(); renderCatalogos();
 }
 function deletePromocao(id){
   const lista = findPromocao(id); if(!lista) return;
-  if(!confirm('Excluir a promoção "' + lista.nome + '"? O link dela para de funcionar.')) return;
+  if(!confirm('Excluir a promoção "' + lista.nome + '"? Links já enviados continuam abrindo até a validade; para encerrar antes, avise os clientes.')) return;
   db.promocoes = db.promocoes.filter(l => l.id !== id);
   saveDb(); renderPromocoes();
 }
@@ -3652,11 +3695,12 @@ function closeModal(){
 }
 /* ---- backup ---- */
 function exportData(){
+  if(!confirm('Baixar a cópia dos seus dados? O arquivo contém nome e WhatsApp dos seus clientes — guarde em local seguro e não compartilhe.')) return;
   const blob = new Blob([JSON.stringify({...db, formatVersion: BACKUP_FORMAT_VERSION}, null, 2)], {type: 'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'smart-insert-backup.json'; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast('Backup exportado.');
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast('Cópia baixada. Guarde em local seguro.');
 }
 /* Validação do backup (A-3): o esquema é conferido por completo ANTES de
    trocar a base atual; arquivo inválido é recusado sem tocar nos dados. */
@@ -3668,6 +3712,12 @@ function validBackupId(v){
   if(typeof v === 'string' && validId(v)) return v;
   return null;
 }
+function validFotoImport(v){
+  if(typeof v !== 'string' || !v) return '';
+  if(/^https:\/\//i.test(v)) return v.slice(0, 2000);
+  if(/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(v) && v.length <= 1500000) return v;
+  return '';
+}
 function validateBackup(incoming){
   if(!isPlainObj(incoming)) throw new Error('O arquivo não é um backup válido.');
   if(incoming.formatVersion != null && incoming.formatVersion > BACKUP_FORMAT_VERSION) throw new Error('Este backup é de uma versão mais nova do aplicativo.');
@@ -3678,10 +3728,12 @@ function validateBackup(incoming){
     const id = validBackupId(p.id) || uid();
     if(seen[id]) throw new Error('O arquivo tem produtos com o mesmo id.');
     seen[id] = true;
-    const prod = {id, nome: p.nome.slice(0, 300), embalagem: typeof p.embalagem === 'string' ? p.embalagem.slice(0, 200) : '', foto: typeof (p.foto || p.imageUrl) === 'string' ? String(p.foto || p.imageUrl).slice(0, 2000) : '', fotoRemoved: !!p.fotoRemoved, editado: !!p.editado};
+    const prod = {id, nome: p.nome.slice(0, 300), embalagem: typeof p.embalagem === 'string' ? p.embalagem.slice(0, 200) : '', foto: validFotoImport(p.foto || p.imageUrl), fotoRemoved: !!p.fotoRemoved, editado: !!p.editado};
     const u = validUnidadesCaixa(p.unidadesPorCaixa); if(u) prod.unidadesPorCaixa = u;
     return prod;
   });
+  if(Array.isArray(incoming.clients) && incoming.clients.length > 10000) throw new Error('O arquivo tem clientes demais.');
+  if(Array.isArray(incoming.cotacoes) && incoming.cotacoes.length > 10000) throw new Error('O arquivo tem cotações demais.');
   const clients = (Array.isArray(incoming.clients) ? incoming.clients : []).map(c => {
     if(!isPlainObj(c) || typeof c.nome !== 'string' || !c.nome.trim()) throw new Error('O arquivo tem um cliente sem nome.');
     return {id: validBackupId(c.id) || uid(), nome: c.nome.slice(0, 200), whatsapp: typeof c.whatsapp === 'string' ? c.whatsapp.slice(0, 30) : ''};
@@ -3710,7 +3762,7 @@ function validateBackup(incoming){
   const removedCatalogIds = (Array.isArray(incoming.removedCatalogIds) ? incoming.removedCatalogIds : []).map(String).filter(s => validId(s) || /^\d+$/.test(s));
   const removedCustom = (Array.isArray(incoming.removedCustomProducts) ? incoming.removedCustomProducts : []).map(x => {
     if(!isPlainObj(x) || typeof x.nome !== 'string') throw new Error('O arquivo tem um produto removido inválido.');
-    const rem = {id: validBackupId(x.id) || uid(), nome: x.nome.slice(0, 300), embalagem: typeof x.embalagem === 'string' ? x.embalagem.slice(0, 200) : '', foto: typeof x.foto === 'string' ? x.foto.slice(0, 2000) : ''};
+    const rem = {id: validBackupId(x.id) || uid(), nome: x.nome.slice(0, 300), embalagem: typeof x.embalagem === 'string' ? x.embalagem.slice(0, 200) : '', foto: validFotoImport(x.foto)};
     const u = validUnidadesCaixa(x.unidadesPorCaixa); if(u) rem.unidadesPorCaixa = u;
     return rem;
   });
@@ -3718,8 +3770,8 @@ function validateBackup(incoming){
   return {
     products, clients, cotacoes, catalogos, promocoes, lastPrices, itemModes, removedCatalogIds, removedCustomProducts: removedCustom,
     settings: {
-      businessName: typeof st.businessName === 'string' && st.businessName.trim() ? st.businessName.slice(0, 100) : 'Festpan — Diogo',
-      whatsapp: typeof st.whatsapp === 'string' && digits(st.whatsapp) ? digits(st.whatsapp).slice(0, 20) : DIOGO_WHATSAPP,
+      businessName: typeof st.businessName === 'string' && st.businessName.trim() ? st.businessName.slice(0, 100) : '',
+      whatsapp: typeof st.whatsapp === 'string' && digits(st.whatsapp) ? digits(st.whatsapp).slice(0, 20) : '',
       mensagem: typeof st.mensagem === 'string' ? st.mensagem.slice(0, 2000) : '',
       mensagemCatalogo: typeof st.mensagemCatalogo === 'string' ? st.mensagemCatalogo.slice(0, 2000) : '',
       mensagemPromocao: typeof st.mensagemPromocao === 'string' ? st.mensagemPromocao.slice(0, 2000) : '',
@@ -3732,12 +3784,13 @@ function validateBackup(incoming){
       observacaoCliente: typeof st.observacaoCliente === 'string' ? st.observacaoCliente.slice(0, 300) : '',
       funcionamento: validFuncionamento(st.funcionamento),
       bloqueios: validBloqueios(st.bloqueios),
-      supabase: normSupabaseSettings(st.supabase)
+      supabase: sbConfig() /* Rodada 48: conexão é por aparelho; backup não aponta o aplicativo para servidor de terceiro */
     }
   };
 }
 function importData(file){
   if(!file) return;
+  if(file.size > 10 * 1024 * 1024){ toast('Arquivo grande demais para importar (máximo 10 MB).'); return; }
   const reader = new FileReader();
   reader.onload = () => {
     try{
@@ -4082,7 +4135,8 @@ function buildOrderMessage(data, qtys, opts){
   const reqNames = (opts.priceRequests || []).map(i => data.itens[i]).filter(Boolean).map(it => cleanText(it.nome, 300));
   if(reqNames.length) msg += '\n\nQuero saber o preço:\n' + reqNames.join('\n');
   const total = chosen.reduce((s, it) => { const up = unit(it); return s + (up != null ? it.qty * up : 0); }, 0);
-  if(!opts.hideTotal) msg += '\n\nTotal geral: ' + money(total);
+  const semPreco = chosen.some(it => unit(it) == null);
+  if(!opts.hideTotal) msg += '\n\nTotal geral: ' + (semPreco ? (total > 0 ? money(total) + ' + itens a confirmar' : 'a confirmar') : money(total));
   if(!opts.hideTotal && data.sinalPct > 0 && total > 0){
     const sinal = Math.round(total * data.sinalPct) / 100;
     msg += '\nSinal para agendar (' + data.sinalPct + '%): ' + money(sinal);
@@ -4473,7 +4527,7 @@ function pickSlot(hora){
   renderSlots();
 }
 function setQty(i, delta){
-  const n = Math.max(0, (quantities[i] || 0) + delta);
+  const n = Math.min(9999, Math.max(0, (quantities[i] || 0) + delta));
   quantities[i] = n;
   if(n > 0) clearPriceRequest(i);
   const inp = document.getElementById('qty-' + i); if(inp) inp.value = n;
@@ -4481,7 +4535,7 @@ function setQty(i, delta){
 }
 function manualQty(i){
   const inp = document.getElementById('qty-' + i);
-  const v = Math.max(0, Math.floor(Number(inp.value) || 0));
+  const v = Math.min(9999, Math.max(0, Math.floor(Number(inp.value) || 0)));
   quantities[i] = v; inp.value = v;
   if(v > 0) clearPriceRequest(i);
   updateCustomerTotal();
@@ -4757,11 +4811,13 @@ function init(){
   try{ const st = localStorage.getItem(KEY + '.sentToast'); if(st){ localStorage.removeItem(KEY + '.sentToast'); toast(st); } }catch(e){}
   const loginEnter = e => { if(e.key === 'Enter') loginSubmit(); };
   ['#login-email', '#login-password', '#signup-business', '#signup-whatsapp', '#recover-email', '#reset-password'].forEach(sel => { const el = $(sel); if(el) el.addEventListener('keydown', loginEnter); });
-  if(!sbReady()) sbSetStatus('não configurada — preencha a URL e a chave em Personalizar → Meus dados.');
+  if(!sbReady()) sbSetStatus('não configurada — preencha a URL e a chave na Administração.');
   else if(!sbSession) sbSetStatus('não conectado — entre para sincronizar.');
   else sbSetStatus('pronto para sincronizar.');
   renderSyncUI();
   renderAdminTab();
+  if(window.__siDbRecovered === 'bak') toast('Os dados deste aparelho estavam danificados e foram restaurados da cópia de segurança.');
+  else if(window.__siDbRecovered === 'vazio') toast('Os dados deste aparelho estavam danificados e não puderam ser restaurados. Se você sincroniza, entre para recuperar do banco.', true);
   try{ history.replaceState({siPage: 'painel'}, ''); }catch(e){}
   if(!loadCustomer()){
     /* Retorno do e-mail (confirmação de cadastro ou recuperação de senha)
@@ -4797,7 +4853,7 @@ window.addEventListener('hashchange', () => {
     navigate('painel', {push: false});
   }
 });
-window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, validFuncionamento, validBloqueios, slotsDoDia, parseBloqueioLine, bloqueioRange, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
+window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, validFuncionamento, validBloqueios, slotsDoDia, validateBackup, parseBloqueioLine, bloqueioRange, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
 sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
 buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes, catalogoLinkCurto, shortCode, shortUrl, saveShortLink, shortLinkFor, fetchShortLink, loadShortLink, showQuoteCustomer, showCustomerError, generateLink, quoteUrl, quoteUrlComPrevia,
