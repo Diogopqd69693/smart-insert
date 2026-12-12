@@ -354,6 +354,7 @@ body{font-size:16px;letter-spacing:-.01em}
     </div>
     <div class="btn-row" style="margin-top:14px">
       <button class="btn accent" id="btn-gerar-link" data-action="generate-link">Gerar link do pedido</button>
+      <button class="btn secondary" data-action="preview-draft">Ver prévia do link</button>
       <button class="btn secondary" data-action="navigate" data-page="catalogo">Adicionar pelo catálogo</button>
     </div>
     <div id="link-box" class="link-box hidden">
@@ -363,6 +364,7 @@ body{font-size:16px;letter-spacing:-.01em}
         <button class="btn small" id="btn-copy-link" data-action="copy-link">Copiar link</button>
         <button class="btn success small" id="btn-share-whatsapp" data-action="share-link-whatsapp">Enviar link no WhatsApp</button>
         <button class="btn secondary small" id="btn-copy-instruction" data-action="copy-instruction">Copiar mensagem com instrução</button>
+        <button class="btn secondary small" data-action="preview-generated">Ver prévia do link</button>
       </div>
       <p class="small" style="margin:12px 0 0"><strong>Mensagem para enviar junto com o link:</strong></p>
       <p class="small" id="link-instruction" style="margin:4px 0 0"></p>
@@ -681,6 +683,10 @@ body{font-size:16px;letter-spacing:-.01em}
 </div>
 
 <div id="customer-view" class="hidden">
+  <div id="preview-bar" class="hidden" style="position:sticky;top:0;z-index:30;background:var(--ink);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:12px">
+    <button class="btn small" data-action="preview-back" style="background:#fff;color:var(--ink)">← Voltar</button>
+    <span class="small" style="font-weight:700">Prévia — é assim que o cliente vê</span>
+  </div>
   <div class="customer-wrap">
     <div class="customer-head">
       <img id="cust-logo" class="customer-logo hidden" alt="Logo">
@@ -2481,6 +2487,8 @@ function closeOverlayFromUI(){
 }
 window.addEventListener('popstate', (e) => {
   if(suppressNextPop){ suppressNextPop = false; return; }
+  if(previewReturnPage){ closePreview(); return; }
+  if(Date.now() - previewClosedAt < 800) return; /* hashchange já fechou a prévia */
   if(overlayOpen){ closeOverlayOnPop(); return; }
   const st = e.state || {};
   if(st.siPage){
@@ -3284,8 +3292,10 @@ function shareQuoteWhatsApp(id){
   location.href = wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent(msg) : 'https://api.whatsapp.com/send?text=' + encodeURIComponent(msg);
 }
 function openQuote(id){
-  const c = findQuote(id); if(!c) return;
-  window.open(c.url, '_blank', 'noopener');
+  const c = findQuote(id); if(!c || !c.url) return;
+  const i = c.url.indexOf('#');
+  if(i < 0) return;
+  openPreview(c.url.slice(i), 'cotacoes');
 }
 function deleteQuote(id){
   if(!confirm('Excluir esta cotação? Atenção: links já enviados continuam funcionando e não podem ser cancelados nem expiram.')) return;
@@ -3589,6 +3599,7 @@ function renderCatalogos(){
     '<div class="list-row"><div><h3>' + esc(l.nome) + '</h3><div class="meta">' + (l.itens || []).length + ' produtos · link fixo</div></div>' +
     '<div class="btn-row"><button class="btn small" data-action="copy-catalogo-link" data-id="' + esc(l.id) + '">Copiar link</button>' +
     '<button class="btn success small" data-action="share-catalogo-whatsapp" data-id="' + esc(l.id) + '">Enviar no WhatsApp</button>' +
+    '<button class="btn secondary small" data-action="preview-catalogo" data-id="' + esc(l.id) + '">Ver prévia do link</button>' +
     '<button class="btn secondary small" data-action="edit-catalogo" data-id="' + esc(l.id) + '">Editar</button>' +
     '<button class="btn danger small" data-action="delete-catalogo" data-id="' + esc(l.id) + '">Excluir</button></div></div>'
   ).join('');
@@ -3603,6 +3614,7 @@ function renderPromocoes(){
     return '<div class="list-row"><div><h3>' + esc(l.nome) + '</h3><div class="meta">' + (l.itens || []).length + ' produtos · válida até ' + fmtDate(l.validade) + (vencida ? ' · <span style="color:var(--red)">vencida</span>' : '') + '</div></div>' +
     '<div class="btn-row"><button class="btn small" data-action="copy-promocao-link" data-id="' + esc(l.id) + '">Copiar link</button>' +
     '<button class="btn success small" data-action="share-promocao-whatsapp" data-id="' + esc(l.id) + '">Enviar no WhatsApp</button>' +
+    '<button class="btn secondary small" data-action="preview-promocao" data-id="' + esc(l.id) + '">Ver prévia do link</button>' +
     '<button class="btn secondary small" data-action="edit-promocao" data-id="' + esc(l.id) + '">Editar</button>' +
     '<button class="btn danger small" data-action="delete-promocao" data-id="' + esc(l.id) + '">Excluir</button></div></div>';
   }).join('');
@@ -4422,6 +4434,48 @@ async function loadShortLink(code){
     showCustomerError();
   }
 }
+/* Prévia do link (Rodada 55): abre a página do cliente dentro do
+   próprio aplicativo, com barra de voltar. O botão Voltar da tela e o
+   voltar do celular fazem a mesma coisa: retornam à página de onde a
+   prévia foi aberta, sem perder o rascunho. */
+let previewReturnPage = null, previewClosedAt = 0;
+function openPreview(hash, returnPage){
+  previewReturnPage = returnPage || currentPage || 'painel';
+  try{ history.pushState({siPreview: true, siPage: previewReturnPage}, '', hash); }catch(e){ location.hash = hash; }
+  const bar = $('#preview-bar'); if(bar) bar.classList.remove('hidden');
+  loadCustomer();
+  window.scrollTo(0, 0);
+}
+function closePreview(){
+  const page = previewReturnPage || 'painel';
+  previewReturnPage = null;
+  previewClosedAt = Date.now();
+  const bar = $('#preview-bar'); if(bar) bar.classList.add('hidden');
+  $('#customer-view').classList.add('hidden');
+  $('#admin-view').classList.remove('hidden');
+  try{ history.replaceState({siPage: page}, '', location.pathname + location.search); }catch(e){}
+  navStack = page === 'painel' ? ['painel'] : ['painel', page];
+  showPage(page);
+  updateBackButton();
+  window.scrollTo(0, 0);
+}
+function previewDraft(){
+  draft.cliente = $('#draft-client').value.trim();
+  if(!draft.itens.length){ toast('Adicione pelo menos um produto para ver a prévia.'); return; }
+  if(!sellerName() || !sellerWhatsapp()){ toast('Complete o nome da empresa e o WhatsApp em Personalizar → Meus dados para ver a prévia como o cliente.'); return; }
+  openPreview('#cotacao=' + b64url(buildQuoteDataV2()), 'painel');
+}
+function previewGenerated(){
+  const url = $('#generated-link').textContent;
+  const i = url.indexOf('#');
+  if(i < 0){ toast('Gere o link primeiro.'); return; }
+  openPreview(url.slice(i), 'painel');
+}
+function previewLista(id, tipo){
+  const lista = tipo === 'promocao' ? findPromocao(id) : findCatalogo(id);
+  if(!lista) return;
+  openPreview('#' + tipo + '=' + b64url(buildCatalogoData(lista, tipo)), tipo === 'promocao' ? 'promocoes' : 'catalogos');
+}
 function loadCustomer(){
   const h = location.hash;
   if(h.startsWith('#s=')){ const code = h.slice(3); if(code){ loadShortLink(code); return true; } return false; }
@@ -4967,6 +5021,11 @@ document.addEventListener('click', e => {
     case 'copy-quote-link': copyQuoteLink(id); break;
     case 'share-quote-whatsapp': shareQuoteWhatsApp(id); break;
     case 'open-quote': openQuote(id); break;
+    case 'preview-draft': previewDraft(); break;
+    case 'preview-generated': previewGenerated(); break;
+    case 'preview-promocao': previewLista(id, 'promocao'); break;
+    case 'preview-catalogo': previewLista(id, 'catalogo'); break;
+    case 'preview-back': history.back(); break;
     case 'reopen-quote': reopenQuote(id); break;
     case 'duplicate-quote': duplicateQuote(id); break;
     case 'followup-quote': followupQuote(id); break;
@@ -5098,6 +5157,8 @@ window.addEventListener('hashchange', () => {
   if(handleAuthHash()) return;
   if(location.hash.startsWith('#cotacao=') || location.hash.startsWith('#catalogo=') || location.hash.startsWith('#promocao=') || location.hash.startsWith('#s=')){ loadCustomer(); }
   else {
+    if(previewReturnPage){ closePreview(); return; }
+    if(Date.now() - previewClosedAt < 800) return; /* popstate já fechou a prévia */
     $('#customer-view').classList.add('hidden');
     /* Portão de login (Rodada 31): igual ao do init — sem sessão e sem
        modo local, mostra o login, independente de sbReady(). */

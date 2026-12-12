@@ -814,3 +814,21 @@ quatro rodadas com teste próprio e regressões R32–R53 verdes:
 - Fora do alcance sem decisão/conta do Diogo: cobrança e preço,
   domínio próprio, e-mail com marca. Arquivo de travas do banco
   continua pendente de rodar no Supabase.
+- **Correção (2026-12-12 ~06:56 -03):** a pedido de Diogo ("Faz para
+  mim... só executa"), Muse rodou `supabase-migracao-auditoria.sql`
+  no Supabase após o login seguro dele; resultado "Success", sem erro.
+  Valem as travas (pedido falso em massa, promoção a dono, limites de
+  fotos/logos) e o **Desativar link** está liberado. Login do Supabase
+  salvo no cofre seguro. Resta só decisão comercial: preço/cobrança
+  do plano e domínio próprio.
+
+## Rodada 55 — prévia do link (2026-12-12)
+
+Pedido de Diogo: botão de prévia na cotação do Painel e nas Promoções,
+com voltar na tela e voltar do celular funcionando igual. Botão "Ver
+prévia do link" no Painel (antes e depois de gerar), em Promoções, em
+Catálogos e "Prévia do cliente" em Minhas cotações agora abre dentro
+do aplicativo (não mais em aba nova), com barra escura "Prévia — é
+assim que o cliente vê" e botão ← Voltar. Voltar do celular retorna à
+página de origem sem perder o rascunho. Teste teste-rodada55.py 5/5;
+regressões R32, R40, R50 verdes.
