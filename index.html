@@ -606,7 +606,7 @@ body{font-size:16px;letter-spacing:-.01em}
       <span class="small muted">Termos e privacidade valem para a sua conta. Excluir a conta apaga seus dados do servidor e deste aparelho, sem volta — baixe a cópia antes, se quiser guardar.</span>
       <div class="btn-row" style="margin-top:8px">
         <button class="btn secondary small" data-action="termos">Termos de uso e privacidade</button>
-        <button class="btn danger small" data-action="delete-account">Excluir minha conta e meus dados</button>
+        ${sbUserId() === DIOGO_UUID ? '<span class="small muted">Conta administrativa principal protegida contra exclusão.</span>' : '<button class="btn danger small" data-action="delete-account">Excluir minha conta e meus dados</button>'}
       </div>
     </div>
   </div>
@@ -2617,7 +2617,7 @@ function aceiteTermosOk(){
 }
 function registrarAceiteTermos(){
   db.settings = db.settings || {};
-  db.settings.aceiteTermos = {versao: TERMOS_VERSAO, data: new Date().toISOString()};
+  db.settings.aceiteTermos = {versao: TERMOS_VERSAO, privacidadeVersao: TERMOS_VERSAO, data: new Date().toISOString(), usuario: sbUserId() || '', documento: 'termos-e-privacidade-' + TERMOS_VERSAO};
   saveDb();
 }
 function pedirAceiteTermos(){
@@ -2631,6 +2631,7 @@ function pedirAceiteTermos(){
 }
 async function excluirConta(){
   if(!sbSession || !sbUserId()){ toast('Entre na sua conta para excluir.', true); return; }
+  if(sbUserId() === DIOGO_UUID){ toast('Esta é a conta administrativa principal do Smart Insert e é protegida: ela não pode ser excluída.', true); return; }
   const conf = prompt('Excluir sua conta e TODOS os seus dados do servidor e deste aparelho, sem volta? Baixe a cópia antes, se quiser guardar. Para confirmar, digite EXCLUIR:');
   if(conf !== 'EXCLUIR') return;
   const uid_ = sbUserId();
@@ -4019,9 +4020,16 @@ function closeModal(){
   updateBackButton();
 }
 /* ---- backup ---- */
-function exportData(){
+async function exportData(){
   if(!confirm('Baixar a cópia dos seus dados? O arquivo contém nome e WhatsApp dos seus clientes — guarde em local seguro e não compartilhe.')) return;
-  const blob = new Blob([JSON.stringify({...db, formatVersion: BACKUP_FORMAT_VERSION}, null, 2)], {type: 'application/json'});
+  const copia = {...db, formatVersion: BACKUP_FORMAT_VERSION, exportadoEm: new Date().toISOString(), pedidos: pedidosCache};
+  if(sbSession && sbUserId()){
+    try{
+      copia.pedidos = await sbRest('pedidos', {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbUserId()) + '&order=criado_em.desc&limit=1000'});
+      copia.linksCurtos = await sbRest('links_curtos', {query: 'select=code,criado_em&owner_id=eq.' + encodeURIComponent(sbUserId()) + '&limit=1000'});
+    }catch(e){ toast('Não consegui buscar pedidos e links no servidor; a cópia saiu com os dados deste aparelho.', true); }
+  }
+  const blob = new Blob([JSON.stringify(copia, null, 2)], {type: 'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'smart-insert-backup.json'; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
