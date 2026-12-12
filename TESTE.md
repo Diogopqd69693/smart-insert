@@ -748,3 +748,45 @@ Servidor local `python3 -m http.server`, Playwright Chromium headless, viewport 
 - Viaja no link como fn.ai/fn.af só quando preenchido (link de quem não usa continua igual) e sincroniza dentro do JSONB servico existente. Sem migração.
 - Testes Playwright (teste-rodada47.py): 7/7, zero erros de JS — campos preenchidos do salvo, agenda com 12h riscado e vizinhos livres, almoço no payload, cliente vendo a pausa e sem marcar no almoço, validação pura. Regressões R40, R41, R42, R43 e R45 verdes.
 - Publicado: index.html commit c8339b3. Conferido ao vivo: 449.844 bytes, md5 f00c823e014b2ac9f29c391e7c15c696, byte-idêntico ao local.
+
+## Rodadas 48–50 — auditoria completa com as skills (2026-12-12)
+
+Três auditorias em paralelo (segurança/dados, UX/acessibilidade, produto
+vendável) + varredura das 11 telas em tamanho de celular. Correções
+seguras aplicadas em três rodadas publicadas e conferidas ao vivo
+(460.333 bytes, md5 1f233e77cc254414a6e520acec175f8a):
+
+- **R48 segurança/dados** (`0942da9`, teste-rodada48.py 5/5): importar
+  cópia ignora o Supabase do arquivo, identidade vazia em vez de virar
+  Diogo, foto de galeria sobrevive, tetos de arquivo/contagem; JSON
+  corrompido vai para quarentena e restaura da cópia .bak com aviso;
+  base local com dono carimbado (troca de vendedor no aparelho não
+  mistura dados); pull paginado; push respeita o cadeado e o bloqueio;
+  fallback de colunas só em erro de coluna; quantidade com teto 9.999;
+  total "a confirmar" com item sem preço; texto honesto ao excluir
+  catálogo/promoção; uid com crypto; exportar avisa sobre dados dos
+  clientes.
+- **R49 experiência** (`3fd7c43`, teste-rodada49.py 4/4): busca na
+  página do cliente em lista grande (quantidades preservadas); botão
+  de enviar espera a primeira escolha; jargão fora (login, Pedidos,
+  Relatório, prévia); marca fixa fora (ENCARTES, CATÁLOGO FESTPAN,
+  Diogo no rodapé do cliente); campo do Worker escondido; aria com
+  nome do produto; alvos de toque 44px; texto de apoio 13px;
+  theme-color novo; manifest para adicionar à tela inicial.
+- **R50 produto** (`c1d45c8`, teste-rodada50.py 7/7): pedido mínimo
+  configurável por vendedor (Diogo mantém 250/350, conta nova nasce
+  sem mínimo; viaja no link, links antigos mantêm a regra); aviso de
+  boleto acima de 7 dias só para o Diogo; conferência ao gerar link
+  com item sem preço; Minhas cotações com busca, total e **Duplicar**;
+  nome opcional do cliente no catálogo/promoção; cartão Primeiros
+  passos para vendedor novo (some quando completa).
+- Regressões R32, R39, R40, R43, R44, R45, R47, R48, R49 verdes
+  (teste da R40 ajustado ao botão que espera escolha).
+- **Pendente de rodar no Supabase:** `supabase-migracao-auditoria.sql`
+  (trava insert anônimo de pedidos, perfil novo só piloto, limites
+  nos buckets). Sem rodar, o aplicativo funciona igual; a trava é do
+  banco.
+- Decisões que ficaram para o Diogo: importar catálogo em massa
+  (colar lista/CSV), categorias, frete/taxa, parcelamento, validade
+  e revogação de link, chave Pix no pedido, follow-up de cotação,
+  duração por serviço, "esgotado", cobrança/termos/domínio próprio.
