@@ -151,6 +151,16 @@ img{max-width:100%}
 #customer-view{background:var(--bg);color:var(--ink);min-height:100vh}
 #customer-view .qty-row button{background:var(--card);color:var(--ink)}
 #customer-view .qty-row input{background:var(--card);color:var(--ink)}
+.switch-row{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid var(--line-soft);cursor:pointer}
+.switch-row .sw-text{flex:1;min-width:0}
+.switch-row strong{display:block;font-size:16px}
+.switch{position:relative;width:52px;height:32px;flex:none}
+.switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.switch .track{position:absolute;inset:0;border-radius:99px;background:#c7c7cc;transition:background .2s;pointer-events:none}
+.switch .track::after{content:'';position:absolute;top:2px;left:2px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:transform .2s}
+.switch input:checked + .track{background:#34c759}
+.switch input:checked + .track::after{transform:translateX(20px)}
+.switch input:focus-visible + .track{box-shadow:0 0 0 3px var(--ring)}
 .theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .theme-grid{grid-template-columns:repeat(auto-fill,minmax(142px,1fr))}
 .theme-card{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:12px;background:var(--card);border:2px solid var(--line);border-radius:18px;text-align:left;min-height:44px;cursor:pointer;transition:border-color .15s,box-shadow .15s}
@@ -588,18 +598,24 @@ body{font-size:16px;letter-spacing:-.01em}
       <div class="btn-row" style="margin-top:8px"><button class="btn secondary small" id="btn-export" data-action="export-data">Baixar meus dados</button></div>
     </div>
   </div>
-  <div class="panel"><h2>Agendamento e sinal (serviços)</h2>
-    <p class="muted small" style="margin:6px 0 12px">Para quem vende serviço (salão, barbearia, oficina...): na cotação, cada item pode ser por <strong>quantidade</strong> ou só <strong>marcar</strong> com checkbox — a escolha fica lembrada por produto. Aqui você define o agendamento, o sinal e a observação que o cliente vê na página dele.</p>
-    <div class="field"><span class="lbl">Agendamento</span>
-      <div class="check-list"><label><input type="checkbox" id="seller-agendamento"> Cliente escolhe dia e horário na página do pedido</label></div>
-      <span class="small muted">Ligado, a página do cliente pede o dia e o horário, e eles vão na mensagem do WhatsApp para você confirmar. Desligado, nada muda.</span>
-    </div>
+  <div class="panel"><h2>Serviços e agendamento</h2>
+    <p class="muted small" style="margin:6px 0 4px">Só para quem vende serviço (salão, barbearia, oficina...). Quem só vende produto deixa desligado e nem vê esses campos.</p>
+    <label class="switch-row"><span class="sw-text"><strong>Trabalho com serviços</strong>
+      <span class="small muted">Na cotação, cada item pode ser por quantidade ou só marcar com checkbox — a escolha fica lembrada por produto.</span></span>
+      <span class="switch"><input type="checkbox" id="seller-usa-servicos" data-change="usa-servicos"><span class="track"></span></span></label>
+    <div id="servico-campos">
+    <label class="switch-row"><span class="sw-text"><strong>Cliente agenda dia e horário</strong>
+      <span class="small muted">A página do cliente pede o dia e o horário, e eles vão na mensagem do WhatsApp para você confirmar.</span></span>
+      <span class="switch"><input type="checkbox" id="seller-agendamento" data-change="usa-agendamento"><span class="track"></span></span></label>
+    <div id="agenda-campos">
     <div class="form-grid" style="margin-top:8px">
       <div class="field"><label for="seller-sinal-pct">Sinal para agendar (%)</label><input id="seller-sinal-pct" type="number" min="0" max="100" step="1" value="0"><span class="small muted">0 = sem sinal. Ex.: 50 mostra "sinal de 50%" já calculado sobre o total.</span></div>
+    </div>
     </div>
     <div class="field" style="margin-top:8px"><label for="seller-observacao">Observação para o cliente</label>
     <textarea id="seller-observacao" rows="3" maxlength="300" placeholder="Ex.: Cancelamento com até 24h de antecedência."></textarea>
     <span class="small muted">Aparece na página do cliente e vai junto na mensagem do WhatsApp, para ficar registrado na conversa. Deixe em branco para não mostrar nada.</span></div>
+    <div id="agenda-campos-2">
     <div class="field" style="margin-top:14px"><span class="lbl">Dias e horário que você atende</span>
       <div class="check-list" id="seller-func-dias">
         <label><input type="checkbox" value="1" data-change="func-campo"> Seg</label>
@@ -647,6 +663,8 @@ body{font-size:16px;letter-spacing:-.01em}
       <span class="lbl" style="margin-top:14px;display:block">Horários ocupados (todos os dias)</span>
       <div id="seller-bloqueios" style="margin-top:4px"></div>
     </div>
+  </div>
+  </div>
   </div>
   <div class="panel"><h2>Tema da página do cliente</h2>
     <p class="muted small" style="margin:6px 0 12px">Toque num tema para aplicar. Ele viaja dentro do link e muda as cores da página que o cliente abre — a prévia abaixo mostra na hora. Seu painel continua como está.</p>
@@ -1151,7 +1169,8 @@ function validItemModes(m){
   }
   return out;
 }
-function itemMode(id){ return (db.itemModes && db.itemModes[String(id)] === 's') ? 's' : 'q'; }
+function usaServicos(){ return !db.settings || db.settings.usaServicos !== false; }
+function itemMode(id){ return (usaServicos() && db.itemModes && db.itemModes[String(id)] === 's') ? 's' : 'q'; }
 function setItemMode(id, modo){
   db.itemModes = validItemModes(db.itemModes);
   if(modo === 's') db.itemModes[String(id)] = 's';
@@ -1201,7 +1220,7 @@ function validBloqueios(list){
 }
 function servicoSettings(){
   const st = db.settings || {};
-  return {agendamento: !!st.agendamento, sinalPct: validSinalPct(st.sinalPct),
+  return {agendamento: usaServicos() && !!st.agendamento, sinalPct: validSinalPct(st.sinalPct),
     observacao: String(st.observacaoCliente || '').trim().slice(0, 300),
     funcionamento: validFuncionamento(st.funcionamento), bloqueios: validBloqueios(st.bloqueios)};
 }
@@ -2662,13 +2681,13 @@ function renderDraft(){
   const box = $('#draft-items');
   if(!draft.itens.length){ box.innerHTML = '<div class="empty">Sua cotação está vazia. Toque na foto de um produto no Catálogo ou cole a lista acima para começar.</div>'; return; }
   box.innerHTML = draft.itens.map(it => {
-    const serv = it.modo === 's';
+    const serv = usaServicos() && it.modo === 's';
     return '<div class="draft-item" data-draft-id="' + esc(it.id) + '">' +
     '<div style="cursor:zoom-in" data-action="open-lightbox" data-id="' + esc(it.id) + '">' + photoHtml(it) + '</div>' +
     '<div><strong>' + esc(it.nome) + '</strong><span class="emb">' + esc(it.embalagem || '') + (it.qtdColagem && !serv ? ' · qtd. na colagem: ' + it.qtdColagem : '') + '</span>' +
-    '<span class="mode-toggle" role="group" aria-label="Como o cliente responde: ' + esc(it.nome) + '">' +
+    (usaServicos() ? '<span class="mode-toggle" role="group" aria-label="Como o cliente responde: ' + esc(it.nome) + '">' +
     '<button type="button" data-action="draft-mode" data-id="' + esc(it.id) + '" data-mode="q" class="' + (!serv ? 'on' : '') + '" aria-pressed="' + (!serv) + '">Quantidade</button>' +
-    '<button type="button" data-action="draft-mode" data-id="' + esc(it.id) + '" data-mode="s" class="' + (serv ? 'on' : '') + '" aria-pressed="' + serv + '">Marcar</button></span>' +
+    '<button type="button" data-action="draft-mode" data-id="' + esc(it.id) + '" data-mode="s" class="' + (serv ? 'on' : '') + '" aria-pressed="' + serv + '">Marcar</button></span>' : '') +
     (!serv && draftUnidades(it) ? '<span class="small muted" style="display:block">Caixa com ' + draftUnidades(it) + ' unidades</span>' : '') +
     (!serv ? '<label class="small muted" style="display:block;margin-top:6px">Validade do lote (opcional)<input type="date" aria-label="Validade do lote de ' + esc(it.nome) + '" value="' + (draftValidade(it) || '') + '" data-change="draft-validade" data-id="' + esc(it.id) + '" style="margin-top:3px"></label>' : '') +
     (!serv && it.preco != null && metricPrice(it) ? '<span class="small muted" style="display:block">' + metricPrice(it) + '</span>' : '') +
@@ -3719,6 +3738,7 @@ function renderPromocaoEditor(){
 /* Chavinha quantidade/marcar dos editores (Rodada 40): a escolha vale
    para o produto em todo o aplicativo e fica lembrada. */
 function modeToggleHtml(p){
+  if(!usaServicos()) return '';
   const serv = itemMode(p.id) === 's';
   return '<span class="mode-toggle" role="group" aria-label="Como o cliente responde: ' + esc(p.nome) + '">' +
     '<button type="button" data-action="editor-mode" data-id="' + esc(p.id) + '" data-mode="q" class="' + (!serv ? 'on' : '') + '" aria-pressed="' + (!serv) + '">Quantidade</button>' +
@@ -4054,6 +4074,8 @@ function renderPersonalizar(){
   renderSellerPayments();
   const sv = servicoSettings();
   const sa = $('#seller-agendamento'); if(sa) sa.checked = sv.agendamento;
+  const us = $('#seller-usa-servicos'); if(us) us.checked = usaServicos();
+  updateServicoCampos();
   const sp = $('#seller-sinal-pct'); if(sp) sp.value = sv.sinalPct;
   const so = $('#seller-observacao'); if(so) so.value = sv.observacao;
   const fn = sv.funcionamento;
@@ -4091,6 +4113,12 @@ function renderPersonalizar(){
     '<div class="qty-row"><button aria-label="Diminuir quantidade">−</button><input type="number" value="1" aria-label="Quantidade"><button aria-label="Aumentar quantidade">+</button><span class="subtotal">' + money(52.47) + '</span></div></div></article>' +
     '<div class="summary" style="margin-top:12px"><div class="summary-line"><span>Produtos selecionados</span><strong>1</strong></div><div class="summary-total"><span>TOTAL DO PEDIDO</span><strong>' + money(52.47) + '</strong></div>' +
     '<button class="btn success customer-send">Enviar pedido no WhatsApp</button></div></div>';
+}
+function updateServicoCampos(){
+  const on = usaServicos();
+  const sc = $('#servico-campos'); if(sc) sc.classList.toggle('hidden', !on);
+  const agendaOn = on && !!(($('#seller-agendamento') || {}).checked);
+  ['agenda-campos', 'agenda-campos-2'].forEach(id => { const el = document.getElementById(id); if(el) el.classList.toggle('hidden', !agendaOn); });
 }
 function saveServicoSettings(){
   db.settings = db.settings || {};
@@ -5101,7 +5129,15 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target.closest('[data-change]');
   if(!el) return;
-  if(el.dataset.change === 'draft-price') setDraftPrice(el.dataset.id, el.value);
+  if(el.dataset.change === 'usa-servicos'){
+    db.settings = db.settings || {};
+    db.settings.usaServicos = !!el.checked;
+    if(!el.checked) db.settings.agendamento = false;
+    saveDb(); renderPersonalizar(); renderDraft();
+    toast(el.checked ? 'Serviços ligados. A chavinha Quantidade/Marcar aparece nos itens.' : 'Serviços desligados. O aplicativo fica só para produtos.');
+  }
+  else if(el.dataset.change === 'usa-agendamento') updateServicoCampos();
+  else if(el.dataset.change === 'draft-price') setDraftPrice(el.dataset.id, el.value);
   else if(el.dataset.change === 'draft-validade') setDraftValidade(el.dataset.id, el.value);
   else if(el.dataset.change === 'manual-qty') manualQty(Number(el.dataset.idx));
   else if(el.dataset.change === 'missing-file') useMissingFile(el, el.dataset.id);

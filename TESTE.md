@@ -844,3 +844,14 @@ selecionado; prévia usa produto do próprio vendedor (antes mostrava
 produto do catálogo Festpan para qualquer vendedor). Ids antigos
 preservados: links já enviados abrem igual. Teste
 teste-rodada56.py 3/3, print em your_files/temas-smart-insert.png.
+
+## Rodada 57 — interruptores de serviços e agendamento (2026-12-12)
+
+Pedido de Diogo: quem só vende produto não deve preencher agenda.
+Painel "Serviços e agendamento" com dois interruptores: "Trabalho com
+serviços" (desligado esconde todos os campos e a chavinha
+Quantidade/Marcar no rascunho e nos editores; itens viram quantidade)
+e "Cliente agenda dia e horário" (desligado esconde sinal, dias e
+horário, almoço e agenda de ocupados). Salva na hora; padrão ligado
+para não mudar quem já usa. Teste teste-rodada57.py 4/4, regressão
+R40 verde, print em your_files/interruptores-smart-insert.png.
