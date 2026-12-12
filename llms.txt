@@ -1,0 +1,21 @@
+# Smart Insert
+
+> Smart Insert é um aplicativo brasileiro de cotações, catálogos, promoções, pedidos e agendamentos pelo WhatsApp, feito para vendedores de produtos e serviços.
+
+## O que é
+- O vendedor monta a cotação com produtos ou serviços, fotos e preços do momento.
+- Gera um link curto individual e envia ao cliente pelo WhatsApp.
+- O cliente abre o link sem login, sem cadastro e sem instalar aplicativo, escolhe quantidades ou marca um horário e envia o pedido pelo WhatsApp.
+- Inclui catálogos sem preço (cliente pede o valor), promoções com validade, painel de pedidos, clientes, temas visuais, marca própria do vendedor e sincronização na nuvem com login.
+- Serve para qualquer vendedor: representantes comerciais, lojas, distribuidores, cabeleireiras, manicures e outros prestadores de serviço.
+
+## Links oficiais
+- Aplicativo: https://diogopqd69693.github.io/smart-insert/
+- Código-fonte: https://github.com/Diogopqd69693/smart-insert
+
+## Modelo
+- Piloto gratuito em andamento; assinatura mensal planejada.
+- Fornecedor: DIOGO SILVA BAPTISTA (Empresário Individual), CNPJ 42.906.916/0001-55.
+
+## Palavras-chave
+cotação pelo WhatsApp, link de pedido, catálogo digital, promoção pelo WhatsApp, aplicativo para vendedor, representante comercial, agendamento pelo WhatsApp, Smart Insert.

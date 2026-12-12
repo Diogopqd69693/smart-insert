@@ -1,3 +1,7 @@
+# Smart Insert — cotações e pedidos pelo WhatsApp
+
+Aplicativo para vendedores de produtos e serviços: monte a cotação, gere um link curto, o cliente escolhe as quantidades ou marca horário e envia o pedido pelo WhatsApp, sem login e sem instalar nada. Publicado em https://diogopqd69693.github.io/smart-insert/
+
 # Smart Insert — publicação estática
 
 Aplicativo web estático em um único `index.html`, sem bibliotecas externas e sem cobrança de hospedagem. Publicado em https://diogopqd69693.github.io/smart-insert/
