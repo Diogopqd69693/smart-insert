@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b3d5c">
+<meta name="theme-color" content="#f5f5f7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="thumbnail.jpg">
 <meta property="og:title" content="Faça seu pedido">
 <meta property="og:description" content="Clique aqui para verificar os valores e fazer seu pedido.">
 <meta property="og:type" content="website">
@@ -61,7 +63,7 @@ img{max-width:100%}
 .page-head h1{font-size:clamp(24px,4vw,32px);margin:3px 0 5px;line-height:1.15;letter-spacing:-.01em}
 .eyebrow{font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--accent-ink)}
 .muted{color:var(--muted)}
-.small{font-size:12px}
+.small{font-size:13px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow);padding:20px;margin-bottom:16px}
 .panel h2{font-size:18px;margin:0 0 4px;letter-spacing:-.01em}
 .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
@@ -181,7 +183,7 @@ img{max-width:100%}
 .subtotal{margin-left:auto;font-size:12px;font-weight:700;color:var(--ink-soft)}
 .units-line{flex-basis:100%;font-size:12px;color:var(--muted)}
 .mode-toggle{display:flex;width:fit-content;max-width:100%;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-top:8px;background:#fff}
-.mode-toggle button{border:0;background:transparent;padding:9px 14px;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer;min-height:40px}
+.mode-toggle button{border:0;background:transparent;padding:9px 14px;font-size:13px;font-weight:700;color:var(--muted);cursor:pointer;min-height:44px}
 .mode-toggle button.on{background:var(--brand);color:#fff}
 .service-check{display:flex;align-items:center;gap:10px;margin-top:10px;cursor:pointer;font-weight:700;font-size:15px;min-height:44px}
 .service-check input{width:26px;height:26px;accent-color:var(--brand);flex:none}
@@ -268,7 +270,7 @@ body{font-size:16px;letter-spacing:-.01em}
     <div class="panel">
       <div class="eyebrow">Smart Insert</div>
       <h1 id="login-title">Entrar no painel</h1>
-      <p class="muted small" id="login-subtitle" style="margin:0 0 14px">Entre com o e-mail e a senha criados no Supabase para sincronizar clientes, cotações e produtos entre aparelhos. A página do cliente continua abrindo sem login.</p>
+      <p class="muted small" id="login-subtitle" style="margin:0 0 14px">Entre com seu e-mail e senha. Seus clientes, cotações e produtos ficam salvos e sincronizam entre aparelhos. A página do cliente continua abrindo sem login.</p>
       <div class="field" id="login-email-field"><label for="login-email">E-mail</label><input id="login-email" type="email" autocomplete="username" placeholder="seu@email.com"></div>
       <div class="field" id="login-password-field"><label for="login-password">Senha</label><input id="login-password" type="password" autocomplete="current-password" placeholder="Sua senha"></div>
       <div id="signup-fields" class="hidden">
@@ -292,7 +294,7 @@ body{font-size:16px;letter-spacing:-.01em}
 <header class="topbar"><div class="topbar-inner">
   <button id="back-btn" class="back-btn hidden" data-action="go-back" aria-label="Voltar para a página anterior">← Voltar</button>
   <div class="brand"><img id="brand-logo" class="brand-logo hidden" alt="Logo">
-  <div><strong>SMART INSERT</strong><small>ENCARTES E COTAÇÕES</small></div></div>
+  <div><strong>SMART INSERT</strong><small>Cotações e pedidos</small></div></div>
   <div class="seller" id="seller-line"><strong>Olá, Diogo</strong><br><span class="seller-sub">WhatsApp (21) 96495-1774</span></div>
   <button id="logout-btn" class="back-btn hidden" data-action="logout">Sair</button>
 </div></header>
@@ -362,7 +364,7 @@ body{font-size:16px;letter-spacing:-.01em}
 </section>
 
 <section id="page-catalogo" class="page hidden">
-  <div class="page-head"><div class="eyebrow" id="catalog-eyebrow">CATÁLOGO FESTPAN</div><h1>Produtos</h1><p class="muted" style="margin:0" id="catalog-count">669 produtos, 657 com foto</p></div>
+  <div class="page-head"><div class="eyebrow" id="catalog-eyebrow">Catálogo</div><h1>Produtos</h1><p class="muted" style="margin:0" id="catalog-count"></p></div>
   <div class="panel">
     <div class="toolbar" style="margin-bottom:14px">
       <input id="catalog-search" class="search" type="search" placeholder="Buscar produto pelo nome..." aria-label="Buscar produto pelo nome">
@@ -467,13 +469,13 @@ body{font-size:16px;letter-spacing:-.01em}
       <button class="btn small" data-action="pedido-filtro" data-id="confirmado">Confirmados</button>
       <button class="btn small" data-action="pedido-filtro" data-id="cancelado">Cancelados</button>
     </div>
-    <div id="pedidos-missing" class="empty hidden">Rode o código da tabela de pedidos no Supabase para ativar o painel.</div>
+    <div id="pedidos-missing" class="empty hidden">Os pedidos aparecem aqui quando o cliente enviar pelo link.</div>
     <div id="pedidos-list"></div>
   </div>
 </section>
 
 <section id="page-relatorio" class="page hidden">
-  <div class="page-head"><div class="eyebrow">Relatório</div><h1>Relatório</h1><p class="muted" style="margin:0">O resumo do seu mês: cotações enviadas, pedidos recebidos e quem mais pede. Calculado com os dados deste navegador, funciona offline.</p></div>
+  <div class="page-head"><div class="eyebrow">Relatório</div><h1>Relatório</h1><p class="muted" style="margin:0">O resumo do seu mês: cotações enviadas, pedidos recebidos e quem mais pede.</p></div>
   <div id="relatorio-body"></div>
 </section>
 
@@ -527,7 +529,7 @@ body{font-size:16px;letter-spacing:-.01em}
     </div>
     <div class="field"><span class="lbl">Prévia do link com a minha marca</span>
       <div class="check-list"><label><input type="checkbox" id="seller-previa-marca" data-change="previa-marca"> Usar a minha marca na prévia do link</label></div>
-      <div class="field" style="margin-top:8px"><label for="seller-worker-url">URL do Worker (prévia)</label><input id="seller-worker-url" type="url" autocomplete="off" placeholder="https://pedido-smart-insert.seu-subdominio.workers.dev" data-change="worker-url"></div>
+      <div class="field hidden" style="margin-top:8px"><label for="seller-worker-url">URL do Worker (prévia)</label><input id="seller-worker-url" type="url" autocomplete="off" placeholder="https://pedido-smart-insert.seu-subdominio.workers.dev" data-change="worker-url"></div>
       <span class="small muted">Quando ligado e você estiver conectado, o link do pedido sai com o seu nome e o seu logo na prévia do WhatsApp. Desligado ou sem login, o link continua o de sempre. O link antigo continua funcionando.</span>
     </div>
     <div class="field"><span class="lbl">Formas de pagamento aceitas (padrão das novas cotações)</span>
@@ -659,13 +661,14 @@ body{font-size:16px;letter-spacing:-.01em}
   <div class="customer-wrap">
     <div class="customer-head">
       <img id="cust-logo" class="customer-logo hidden" alt="Logo">
-      <div class="eyebrow" id="cust-eyebrow">PEDIDO / COTAÇÃO</div>
+      <div class="eyebrow" id="cust-eyebrow">Pedido</div>
       <h1 id="cust-title">Faça seu pedido</h1>
-      <p id="cust-subtitle" class="muted">Diogo · WhatsApp (21) 96495-1774</p>
+      <p id="cust-subtitle" class="muted"></p>
       <p class="muted" id="cust-instruction">É simples: digite a quantidade de cada produto que você quer e toque em Enviar pedido no WhatsApp.</p>
       <p class="small" style="margin:6px 0 0">Toque na foto de um produto para ampliar e ver melhor.</p>
     </div>
     <div id="cust-error" class="empty hidden">Este link está incompleto. Peça um novo link ao vendedor.</div>
+    <div class="field hidden" id="cust-search-field" style="margin-bottom:14px"><label for="cust-search">Buscar produto</label><input id="cust-search" class="search" type="search" placeholder="Digite o nome do produto" data-input="cust-search" autocomplete="off"></div>
     <div id="cust-products" class="customer-products"></div>
     <div style="text-align:center;margin:0 0 14px"><button class="btn secondary hidden" id="cust-load-more" data-action="cust-load-more">Carregar mais</button></div>
     <div id="cust-agendamento" class="hidden" style="margin-bottom:14px">
@@ -696,9 +699,9 @@ body{font-size:16px;letter-spacing:-.01em}
       <div class="summary-total" id="cust-total-row"><span>TOTAL DO PEDIDO</span><strong id="cust-total">R$ 0,00</strong></div>
       <p class="small hidden" id="cust-catalogo-info" style="margin:0 0 8px;text-align:center"></p>
       <button class="btn success customer-send" id="btn-send-order" data-action="send-order">Enviar pedido no WhatsApp</button>
-      <p class="small muted" style="margin:12px 0 0;text-align:center">O pedido abre no WhatsApp pronto para enviar ao Diogo.</p>
+      <p class="small muted" style="margin:12px 0 0;text-align:center">O pedido abre no WhatsApp pronto para enviar.</p>
     </div>
-    <div class="customer-footer" id="cust-footer">Cotação · Diogo</div>
+    <div class="customer-footer" id="cust-footer"></div>
   </div>
 </div>
 
@@ -791,8 +794,8 @@ function onPreviaMarcaChange(el){
   db.settings = db.settings || {};
   db.settings.previaMarca = !!el.checked;
   saveDb();
-  if(el.checked && !(sbSession && sbReady())) toast('Prévia com a sua marca ligada — ela só vale quando você estiver conectado ao banco. Sem login, o link continua o do GitHub Pages.');
-  else toast(el.checked ? 'Prévia do link com a sua marca ligada. Os próximos links saem com o seu nome e logo na prévia.' : 'Prévia do link com a sua marca desligada. Os próximos links voltam a ser os do GitHub Pages.');
+  if(el.checked && !(sbSession && sbReady())) toast('Prévia com a sua marca ligada — ela só vale quando você estiver conectado. Sem login, o link continua o de sempre.');
+  else toast(el.checked ? 'Prévia do link com a sua marca ligada. Os próximos links saem com o seu nome e logo na prévia.' : 'Prévia do link com a sua marca desligada. Os próximos links voltam a ser os de sempre.');
 }
 function onSellerPaymentChange() {
   const bd = $('#seller-boleto-dias'); if(bd) bd.disabled = !document.querySelector('#seller-payments input[value="boleto"]').checked;
@@ -1962,7 +1965,7 @@ function setLoginMode(mode){
   show('#recover-fields', mode === 'recover');
   show('#reset-fields', mode === 'reset');
   const texts = {
-    login: ['Entrar no painel', 'Entre com o e-mail e a senha criados no Supabase para sincronizar clientes, cotações e produtos entre aparelhos. A página do cliente continua abrindo sem login.', 'Entrar'],
+    login: ['Entrar no painel', 'Entre com seu e-mail e senha. Seus clientes, cotações e produtos ficam salvos e sincronizam entre aparelhos. A página do cliente continua abrindo sem login.', 'Entrar'],
     signup: ['Criar conta', 'Crie a sua conta para sincronizar clientes, cotações e produtos entre aparelhos. Você começa com o catálogo vazio e monta o seu.', 'Criar conta'],
     recover: ['Recuperar senha', 'Informe o e-mail da conta. Você vai receber um link para definir uma nova senha.', 'Enviar link de recuperação'],
     reset: ['Nova senha', 'Defina a nova senha da sua conta. Ela precisa ter pelo menos 6 caracteres.', 'Salvar nova senha']
@@ -4155,7 +4158,7 @@ function showQuoteCustomer(data){
   const chOk = document.querySelector('.customer-head'); if(chOk) chOk.classList.remove('hidden');
   $('#cust-error').classList.add('hidden');
   $('#cust-summary').classList.remove('hidden');
-  $('#cust-eyebrow').textContent = 'PEDIDO / COTAÇÃO';
+  $('#cust-eyebrow').textContent = 'Pedido';
   $('#cust-instruction').textContent = data.agendamento
     ? 'É simples: marque os serviços (ou digite as quantidades), escolha o dia e o horário e toque em Enviar agendamento no WhatsApp.'
     : (data.itens.some(p => p.modoItem === 's')
@@ -4353,13 +4356,18 @@ function loadCatalogo(tipo, raw){
     return false;
   }
 }
+let custSearchTerm = '';
 function renderCustomerItems(){
   const el = $('#cust-products');
   const isCat = customerData.modo === 'catalogo' || customerData.modo === 'promocao';
   const all = customerData.itens;
-  const shown = isCat ? all.slice(0, customerShown) : all;
+  const sf = $('#cust-search-field');
+  if(sf) sf.classList.toggle('hidden', all.length <= 30);
+  const term = norm(custSearchTerm);
+  const indexed = all.map((p, i) => ({p, i})).filter(x => !term || norm(x.p.nome + ' ' + (x.p.embalagem || '')).includes(term));
+  const shownIdx = isCat && !term ? indexed.slice(0, customerShown) : indexed;
   const showPriceReq = isCat && (customerData.modo === 'catalogo' || customerData.vencida);
-  el.innerHTML = shown.map((p, i) => {
+  el.innerHTML = shownIdx.map(({p, i}) => {
     const up = customerUnitPrice(p);
     const q = quantities[i] || 0;
     const sub = up != null ? q * up : 0;
@@ -4371,11 +4379,11 @@ function renderCustomerItems(){
     const control = serv
       ? '<label class="service-check"><input type="checkbox" data-change="service-check" data-idx="' + i + '"' + (servChecked ? ' checked' : '') + ' aria-label="Quero este serviço: ' + esc(p.nome) + '"> Quero este serviço' +
         (up != null ? '<span class="subtotal" id="sub-' + i + '">' + money(sub) + '</span>' : '') + '</label>'
-      : '<div class="qty-row"><button aria-label="Diminuir quantidade" data-action="qty" data-idx="' + i + '" data-delta="-1">−</button>' +
+      : '<div class="qty-row"><button aria-label="Diminuir quantidade de ' + esc(p.nome) + '" data-action="qty" data-idx="' + i + '" data-delta="-1">−</button>' +
         '<input id="qty-' + i + '" type="number" min="0" step="1" value="' + q + '" aria-label="Quantidade de ' + esc(p.nome) + '" data-change="manual-qty" data-idx="' + i + '">' +
-        '<button aria-label="Aumentar quantidade" data-action="qty" data-idx="' + i + '" data-delta="1">+</button>' +
+        '<button aria-label="Aumentar quantidade de ' + esc(p.nome) + '" data-action="qty" data-idx="' + i + '" data-delta="1">+</button>' +
         (up != null ? '<span class="subtotal" id="sub-' + i + '">' + money(sub) + '</span>' : '') + '<span class="units-line" id="units-' + i + '"></span></div>' +
-        (showPriceReq ? '<label class="small" style="display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer"><input type="checkbox" data-change="price-request" data-idx="' + i + '"' + (priceRequests[i] ? ' checked' : '') + ' style="width:20px;height:20px"> Quero saber o preço</label>' : '');
+        (showPriceReq ? '<label class="small" style="display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer;min-height:44px"><input type="checkbox" data-change="price-request" data-idx="' + i + '"' + (priceRequests[i] ? ' checked' : '') + ' style="width:24px;height:24px"> Quero saber o preço</label>' : '');
     return '<article class="customer-item"><div class="product-image" data-action="open-lightbox" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Ampliar foto de ' + esc(p.nome) + '">' + photoHtml(p, true) + '</div>' +
     '<div style="min-width:0;flex:1"><h3>' + esc(p.nome) + '</h3><div class="muted small">' + esc(p.embalagem || '') + '</div>' +
     (!serv && p.unidadesPorCaixa ? '<div class="metric">Caixa com ' + p.unidadesPorCaixa + ' unidades</div>' : '') +
@@ -4385,8 +4393,9 @@ function renderCustomerItems(){
     control +
     '</div></article>';
   }).join('');
+  if(term && !shownIdx.length) el.innerHTML = '<div class="empty">Nenhum produto com esse nome. Confira a escrita ou limpe a busca.</div>';
   const lm = $('#cust-load-more');
-  if(lm){ const more = isCat && all.length > customerShown; lm.classList.toggle('hidden', !more); if(more) lm.textContent = 'Carregar mais (' + (all.length - customerShown) + ' restantes)'; }
+  if(lm){ const more = isCat && !term && all.length > customerShown; lm.classList.toggle('hidden', !more); if(more) lm.textContent = 'Carregar mais (' + (all.length - customerShown) + ' restantes)'; }
   updateCustomerTotal();
 }
 function clearPriceRequest(i){
@@ -4433,9 +4442,8 @@ function renderCustomerServico(){
   if(info) info.classList.toggle('hidden', !hasInfo);
   const obs = $('#cust-observacao');
   if(obs) obs.textContent = d && d.observacao ? 'Observação: ' + d.observacao : '';
-  const btn = $('#btn-send-order');
-  if(btn) btn.textContent = hasAg ? 'Enviar agendamento no WhatsApp' : 'Enviar pedido no WhatsApp';
   updateSinalLine();
+  updateCustomerTotal(); /* o texto do botão reflete se já há escolha (Rodada 49) */
 }
 function customerTotalValue(){
   let total = 0;
@@ -4564,6 +4572,14 @@ function updateCustomerTotal(){
   });
   $('#cust-total').textContent = money(total);
   $('#cust-count').textContent = count;
+  const sendBtn = $('#btn-send-order');
+  if(sendBtn && customerData){
+    const reqs = Object.keys(priceRequests).filter(k => priceRequests[k]).length;
+    const pronto = count > 0 || reqs > 0;
+    sendBtn.disabled = !pronto;
+    sendBtn.textContent = !pronto ? 'Escolha pelo menos um produto'
+      : (customerData.agendamento ? 'Enviar agendamento no WhatsApp' : 'Enviar pedido no WhatsApp');
+  }
   updateMinWarning();
   updateCatalogoInfo();
   updateSinalLine();
@@ -4798,6 +4814,7 @@ document.addEventListener('input', e => {
   else if(el.dataset.input === 'custom-preview-promocao') updateCustomPreviewPromocao();
   else if(el.dataset.input === 'catalogo-search'){ editorQuery = el.value; editorShown = 60; renderCatalogoEditor(); }
   else if(el.dataset.input === 'promocao-search'){ editorQuery = el.value; editorShown = 60; renderPromocaoEditor(); }
+  else if(el.dataset.input === 'cust-search'){ custSearchTerm = el.value; renderCustomerItems(); }
 });
 /* ---- init ---- */
 document.addEventListener('click', e => { if(e.target && e.target.id === 'lightbox-img') e.target.classList.toggle('zoomed'); });
