@@ -737,3 +737,8 @@ Servidor local `python3 -m http.server`, Playwright Chromium headless, viewport 
 - Testes Playwright (teste-rodada45.py): 9/9 passaram, zero erros de JS — Diogo sem aba Backup, com Fotos faltando (há sem foto) e Administração completa; Personalizar com exportar e sem banco/importar; salvar preserva banco; backup antigo cai no Personalizar; vendedor novo sem Administração/Backup/Fotos faltando, baixa os dados dele e não vê a palavra Supabase no Personalizar.
 - Regressões R32–R44 verdes (87/87, 23/23, 16/16, 14/14, 16/16, 16/16, 18/18, 20/20, 27/27, 19/19, 12/12, 12/12, 10/10).
 - Publicado: index.html commit faebae9 (push-files, aprovado). Conferido ao vivo: 447.286 bytes, md5 0aa2de5120b806a225527b72a7c31ce1, byte-idêntico ao local. Sem migração nesta rodada.
+
+## Rodada 46 — "Dias e horário que você atende" (2026-12-12 ~01:38 -03)
+- Diogo não entendeu a função do campo "Horário de funcionamento"; Muse explicou que é a moldura da agenda (dias/abre/fecha/intervalo desenham a grade de tocar e limitam o cliente) e ofereceu renomear. Diogo aprovou.
+- Só texto: rótulo virou "Dias e horário que você atende", explicação na tela com exemplo (segunda a sábado, 9h às 18h, de 1 em 1 hora) e o aviso de que sem preencher o cliente escolhe qualquer dia/horário; toast de erro e texto da agenda vazia acompanharam o nome novo. Nenhuma regra mudou; página do cliente mantém "Funcionamento: ...".
+- Regressões R41, R43 e R45 verdes. Publicado: index.html commit 0dacec7. Conferido ao vivo: 447.489 bytes, md5 3d1ee5ddf38630b1d8812ebbca92fe96, byte-idêntico ao local. Sem migração.
