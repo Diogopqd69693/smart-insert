@@ -161,6 +161,7 @@ img{max-width:100%}
 .customer-logo{height:56px;max-width:240px;object-fit:contain;margin:0 auto 12px;display:block}
 .customer-head h1{font-size:clamp(24px,5vw,34px);margin:0 0 5px;letter-spacing:-.01em}
 .customer-products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cust-cat-head{grid-column:1/-1;font-size:18px;margin:10px 0 0}
 .customer-item{display:flex;gap:12px;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:16px;min-width:0;box-shadow:var(--shadow)}
 .customer-item .product-image{width:104px;height:104px;flex:none;border-radius:12px;cursor:zoom-in}
 .customer-item .product-image img{border-radius:12px}
@@ -375,6 +376,11 @@ body{font-size:16px;letter-spacing:-.01em}
       <input id="catalog-search" class="search" type="search" placeholder="Buscar produto pelo nome..." aria-label="Buscar produto pelo nome">
       <button class="btn" data-action="open-product-modal">Novo produto</button>
     </div>
+    <details style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Importar vários produtos de uma vez</summary>
+      <p class="small muted">Cole sua lista, um produto por linha. Para incluir embalagem e categoria, separe com ponto e vírgula: <strong>Nome do produto; embalagem; categoria</strong>. Também aceita planilha colada (colunas separadas por tabulação). Produtos que já existem não duplicam. A foto você adiciona depois, produto a produto.</p>
+      <div class="field"><label for="import-products-text">Lista de produtos</label><textarea id="import-products-text" rows="6" placeholder="Corte feminino; 1 hora; Cabelo&#10;Escova; 40 minutos; Cabelo&#10;Shampoo profissional; 500ml; Produtos"></textarea></div>
+      <button class="btn" data-action="import-products">Importar produtos</button>
+    </details>
     <p class="small muted" style="margin-top:0">Toque na foto de um produto para adicionar à cotação. Para ver a embalagem de perto, toque em “Ampliar foto”. O nome é exibido completo, como vem do catálogo. Para tirar um produto descontinuado, toque em “Excluir produto” no cartão dele; para acrescentar um produto novo, toque em “Novo produto” acima.</p>
     <div id="catalog-grid" class="grid-products"></div>
     <div style="text-align:center;margin-top:16px"><button class="btn secondary" id="load-more" data-action="load-more">Carregar mais</button></div>
@@ -2481,7 +2487,7 @@ function filteredCatalog(){
   return db.products.filter(p => norm(p.nome).includes(q) || norm(p.embalagem).includes(q));
 }
 function renderCatalog(){
-  const eb = $('#catalog-eyebrow'); if(eb) eb.textContent = (sbHasUser() && !isDiogo()) ? 'CATÁLOGO' : 'CATÁLOGO FESTPAN';
+  const eb = $('#catalog-eyebrow'); if(eb) eb.textContent = 'Catálogo';
   const items = filteredCatalog();
   const grid = $('#catalog-grid');
   const shown = items.slice(0, catalogShown);
@@ -2489,6 +2495,8 @@ function renderCatalog(){
     '<article class="product-card" data-product-id="' + esc(p.id) + '">' +
     '<div class="product-image" data-action="add-to-draft" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Adicionar ' + esc(p.nome) + ' à cotação">' + photoHtml(p) + '</div>' +
     '<div class="product-info"><strong>' + esc(p.nome) + '</strong><span class="emb">' + esc(p.embalagem || '') + '</span>' +
+    (p.categoria ? '<span class="small muted" style="display:block">' + esc(p.categoria) + '</span>' : '') +
+    (p.esgotado ? '<span class="small" style="display:block;color:var(--red);font-weight:700">Esgotado</span>' : '') +
     (p.unidadesPorCaixa ? '<span class="small muted" style="display:block">Caixa com ' + p.unidadesPorCaixa + ' unidades</span>' : '') +
     '<button class="btn secondary small add" data-add="' + esc(p.id) + '" data-action="add-to-draft" data-id="' + esc(p.id) + '">Adicionar à cotação</button>' +
     '<div class="card-actions">' +
@@ -2497,6 +2505,7 @@ function renderCatalog(){
     '<button class="btn ghost small" data-action="open-product-modal" data-id="' + esc(p.id) + '">Unidades por caixa</button>' +
     (p.unidadesPorCaixa ? '<button class="btn ghost small" style="color:var(--red)" data-action="remove-unidades-caixa" data-id="' + esc(p.id) + '">Remover unidades</button>' : '') +
     (p.foto ? '<button class="btn ghost small" style="color:var(--red)" data-action="remove-product-photo" data-id="' + esc(p.id) + '">Remover imagem</button>' : '<a class="btn ghost small" href="' + googleSearchUrl(p.nome) + '" target="_blank" rel="noopener">Buscar foto no Google</a>') +
+    '<button class="btn ghost small" data-action="toggle-esgotado" data-id="' + esc(p.id) + '">' + (p.esgotado ? 'Voltou a ter' : 'Marcar esgotado') + '</button>' +
     '<button class="btn danger small full" data-action="delete-product" data-id="' + esc(p.id) + '">Excluir produto</button></div></div></article>'
   ).join('') || '<div class="empty">Nenhum produto encontrado para essa busca. Confira a grafia ou tente outro termo.</div>';
   const lm = $('#load-more');
@@ -2507,12 +2516,42 @@ function renderCatalog(){
   renderRemoved();
 }
 function loadMore(){ catalogShown += BATCH; renderCatalog(); }
+function importProducts(){
+  const ta = $('#import-products-text'); if(!ta) return;
+  const lines = ta.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if(!lines.length){ toast('Cole a lista de produtos primeiro.'); ta.focus(); return; }
+  if(lines.length > 2000){ toast('Lista grande demais (máximo 2.000 produtos por vez).'); return; }
+  const seen = new Set(db.products.map(p => norm(p.nome) + '|' + norm(p.embalagem || '')));
+  let added = 0, skipped = 0;
+  lines.forEach(line => {
+    const parts = line.split(/\t|;/).map(x => x.trim());
+    const nome = (parts[0] || '').slice(0, 300);
+    if(!nome){ skipped++; return; }
+    const embalagem = (parts[1] || '').slice(0, 200);
+    const categoria = (parts[2] || '').slice(0, 60);
+    const key = norm(nome) + '|' + norm(embalagem);
+    if(seen.has(key)){ skipped++; return; }
+    seen.add(key);
+    const np = {id: 'x' + uid(), nome, embalagem, foto: ''};
+    if(categoria) np.categoria = categoria;
+    db.products.push(np); added++;
+  });
+  ta.value = '';
+  saveDb(); renderCatalog(); renderMissing();
+  toast(added + (added === 1 ? ' produto importado' : ' produtos importados') + (skipped ? ' · ' + skipped + ' já existiam ou estavam vazios' : '') + '. Adicione as fotos quando puder.');
+}
+function toggleEsgotado(id){
+  const p = findProduct(id); if(!p) return;
+  p.esgotado = !p.esgotado; p.editado = true;
+  saveDb(); renderCatalog(); renderDraft();
+  toast(p.esgotado ? p.nome + ' marcado como esgotado.' : p.nome + ' voltou a ficar disponível.');
+}
 /* ---- cotação atual (rascunho) ---- */
 function addToDraft(id){
   const p = findProduct(id); if(!p) return;
   if(draft.itens.some(i => String(i.id) === String(id))){ toast('Este produto já está na cotação.'); return; }
   const last = db.lastPrices[String(id)];
-  draft.itens.push({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', preco: last != null ? last : null, qtdColagem: null, unidadesPorCaixa: p.unidadesPorCaixa || null, validadeProduto: null, modo: itemMode(p.id)});
+  draft.itens.push({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', preco: last != null ? last : null, qtdColagem: null, unidadesPorCaixa: p.unidadesPorCaixa || null, validadeProduto: null, modo: itemMode(p.id), categoria: p.categoria || '', esgotado: !!p.esgotado});
   saveDraft(); renderDraft(); toast(p.nome + ' adicionado à cotação.');
 }
 /* Modo do item (Rodada 40): quantidade (produto/peça) ou marcar
@@ -2795,6 +2834,8 @@ function buildQuoteDataV2(){
       /* Item avulso ou com nome/embalagem editados: leva os dados junto,
          mas sem foto em data URL, pelo mesmo motivo do link longo. */
       const obj = {n: it.nome, e: it.embalagem || '', f: String(it.foto || '').startsWith('data:') ? '' : (it.foto || ''), p: cents};
+      if(it.categoria) obj.g = it.categoria;
+      if(it.esgotado) obj.x = 1;
       if(u) obj.u = u;
       if(vs) obj.v = vs;
       if(it.modo === 's') obj.m = 1;
@@ -2947,7 +2988,7 @@ function decodeQuote(raw){
         return {id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: validLinkPrice(it[1]), unidadesPorCaixa: u, validadeProduto: vp, modoItem: it.length === 5 && it[4] === 1 ? 's' : 'q'};
       }
       if(!it || typeof it !== 'object') throw new Error('invalid');
-      return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p), unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v), modoItem: it.m === 1 ? 's' : 'q'};
+      return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p), unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v), modoItem: it.m === 1 ? 's' : 'q', categoria: cleanText(it.g, 60), esgotado: it.x === 1};
     }).filter(Boolean);
     if(!itens.length) throw new Error('invalid');
     /* Links antigos não trazem vendedor: todos são do Diogo. Links novos sempre trazem (generateLink exige os dados). */
@@ -3258,9 +3299,11 @@ function catalogoCustomOverride(id){
   const cat = CATALOGO.find(cp => String(cp.id) === String(id));
   const saved = findProduct(id);
   if(!cat || !saved) return null;
-  if((saved.nome || '') === (cat.nome || '') && (saved.embalagem || '') === (cat.embalagem || '') && (saved.foto || '') === (cat.foto || '')) return null;
+  if(!saved.categoria && !saved.esgotado && (saved.nome || '') === (cat.nome || '') && (saved.embalagem || '') === (cat.embalagem || '') && (saved.foto || '') === (cat.foto || '')) return null;
   if(String(saved.foto || '').startsWith('data:') && (saved.nome || '') === (cat.nome || '') && (saved.embalagem || '') === (cat.embalagem || '')) return null;
   const obj = {n: saved.nome, e: saved.embalagem || '', f: String(saved.foto || '').startsWith('data:') ? '' : (saved.foto || '')};
+  if(saved.categoria) obj.g = saved.categoria;
+  if(saved.esgotado) obj.x = 1;
   const u = validUnidadesCaixa(saved.unidadesPorCaixa); if(u) obj.u = u;
   return obj;
 }
@@ -3304,6 +3347,8 @@ function buildCatalogoData(lista, tipo){
       else {
         const prd = findProduct(id); if(!prd) return;
         const obj = {n: prd.nome, e: prd.embalagem || '', f: String(prd.foto || '').startsWith('data:') ? '' : (prd.foto || '')};
+        if(prd.categoria) obj.g = prd.categoria;
+        if(prd.esgotado) obj.x = 1;
         const u = validUnidadesCaixa(prd.unidadesPorCaixa); if(u) obj.u = u;
         if(itemMode(id) === 's') obj.m = 1;
         if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) obj.p = Math.round(pr * 100); }
@@ -3659,6 +3704,8 @@ function openProductModal(id){
     '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>' + (id ? 'Editar produto' : 'Novo produto') + '</h2>' +
     '<div class="field"><label for="m-product-name">Nome do produto</label><input id="m-product-name" value="' + esc(p.nome) + '" placeholder="Nome completo, sem cortar"></div>' +
     '<div class="field"><label for="m-product-emb">Embalagem / descrição</label><input id="m-product-emb" value="' + esc(p.embalagem || '') + '" placeholder="Ex.: 1,01KG — ou, para serviço: 1 hora, com escova"></div>' +
+    '<div class="field"><label for="m-product-categoria">Categoria (opcional)</label><input id="m-product-categoria" value="' + esc(p.categoria || '') + '" placeholder="Ex.: Cabelo, Padaria, Bebidas"></div>' +
+    '<div class="field"><label style="display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer"><input type="checkbox" id="m-product-esgotado" style="width:24px;height:24px"' + (p.esgotado ? ' checked' : '') + '> Esgotado no momento (cliente vê, mas não pede)</label></div>' +
     '<div class="field"><label for="m-product-caixa">Unidades por caixa (opcional)</label><input id="m-product-caixa" type="text" inputmode="numeric" value="' + (p.unidadesPorCaixa ? String(p.unidadesPorCaixa) : '') + '" placeholder="Ex.: 12"></div>' +
     '<div class="field"><label for="m-product-image">URL da imagem</label><input id="m-product-image" value="' + esc(p.foto || '') + '" placeholder="https://..." data-input="modal-image"></div>' +
     '<div class="field"><span class="lbl">Buscar a foto no Google Imagens</span><div class="btn-row"><button type="button" class="btn secondary small" data-action="open-google-images-modal">Buscar no Google Imagens</button><button type="button" class="btn secondary small" data-action="use-modal-photo" data-id="' + esc(p.id) + '">Usar esta imagem</button></div><span class="small muted">Abra a busca, toque e segure na foto (ou clique com o botão direito no computador) e escolha “Copiar endereço da imagem”. Cole o endereço no campo “URL da imagem” acima, confira a prévia e toque em “Usar esta imagem”. Use somente a foto do produto exato, com a mesma marca e a mesma embalagem. Nunca use a foto de outro produto ou uma ilustração gerada.</span></div>' +
@@ -3676,6 +3723,8 @@ function openProductModal(id){
 async function saveProduct(id){
   const nome = $('#m-product-name').value.trim();
   const embalagem = $('#m-product-emb').value.trim();
+  const categoria = ($('#m-product-categoria') || {}).value ? $('#m-product-categoria').value.trim().slice(0, 60) : '';
+  const esgotado = !!(($('#m-product-esgotado') || {}).checked);
   let foto = $('#m-product-image').value.trim();
   if(pendingImage) foto = pendingImage;
   if(!nome){ toast('Informe o nome do produto.'); return; }
@@ -3696,9 +3745,13 @@ async function saveProduct(id){
     const p = findProduct(id); if(!p) return;
     p.nome = nome; p.embalagem = embalagem; p.foto = foto;
     p.fotoRemoved = !foto; p.editado = true;
+    if(categoria) p.categoria = categoria; else delete p.categoria;
+    if(esgotado) p.esgotado = true; else delete p.esgotado;
     if(caixa) p.unidadesPorCaixa = caixa; else delete p.unidadesPorCaixa;
   } else {
     const np = {id: pid, nome, embalagem, foto};
+    if(categoria) np.categoria = categoria;
+    if(esgotado) np.esgotado = true;
     if(caixa) np.unidadesPorCaixa = caixa;
     db.products.push(np);
   }
@@ -4351,6 +4404,8 @@ function decodeCatalogo(raw, tipo){
       if(typeof obj.f === 'string') it.foto = obj.f.slice(0, 2000);
       const uo = validUnidadesCaixa(obj.u); if(uo) it.unidadesPorCaixa = uo;
       if(obj.m === 1) it.modoItem = 's';
+      if(typeof obj.g === 'string') it.categoria = cleanText(obj.g, 60);
+      if(obj.x === 1) it.esgotado = true;
     });
   } else {
     (Array.isArray(data.ids) ? data.ids : []).forEach(rawId => {
@@ -4362,7 +4417,7 @@ function decodeCatalogo(raw, tipo){
     });
     (Array.isArray(data.c) ? data.c : []).forEach((obj, idx) => {
       if(!obj || typeof obj !== 'object') throw new Error('invalid');
-      itens.push({id: 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: typeof obj.f === 'string' ? obj.f.slice(0, 2000) : '', preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), _promoCents: obj.p != null ? obj.p : null, modoItem: obj.m === 1 ? 's' : 'q'});
+      itens.push({id: 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: typeof obj.f === 'string' ? obj.f.slice(0, 2000) : '', preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), _promoCents: obj.p != null ? obj.p : null, modoItem: obj.m === 1 ? 's' : 'q', categoria: cleanText(obj.g, 60), esgotado: obj.x === 1});
     });
   }
   /* Lista vazia (ex.: todos os produtos descontinuados) não joga erro
@@ -4439,7 +4494,10 @@ function renderCustomerItems(){
   const indexed = all.map((p, i) => ({p, i})).filter(x => !term || norm(x.p.nome + ' ' + (x.p.embalagem || '')).includes(term));
   const shownIdx = isCat && !term ? indexed.slice(0, customerShown) : indexed;
   const showPriceReq = isCat && (customerData.modo === 'catalogo' || customerData.vencida);
+  let lastCat = null;
   el.innerHTML = shownIdx.map(({p, i}) => {
+    const catHead = (p.categoria && p.categoria !== lastCat) ? '<h2 class="cust-cat-head">' + esc(p.categoria) + '</h2>' : '';
+    lastCat = p.categoria || lastCat;
     const up = customerUnitPrice(p);
     const q = quantities[i] || 0;
     const sub = up != null ? q * up : 0;
@@ -4448,7 +4506,9 @@ function renderCustomerItems(){
     /* Serviço (Rodada 40): o cliente só marca. No catálogo e na promoção
        vencida (sem preço válido), marcar o serviço é pedir o preço. */
     const servChecked = showPriceReq ? !!priceRequests[i] : q > 0;
-    const control = serv
+    const control = p.esgotado
+      ? '<div class="small" style="color:var(--red);font-weight:700;margin-top:8px">Esgotado no momento</div>'
+      : serv
       ? '<label class="service-check"><input type="checkbox" data-change="service-check" data-idx="' + i + '"' + (servChecked ? ' checked' : '') + ' aria-label="Quero este serviço: ' + esc(p.nome) + '"> Quero este serviço' +
         (up != null ? '<span class="subtotal" id="sub-' + i + '">' + money(sub) + '</span>' : '') + '</label>'
       : '<div class="qty-row"><button aria-label="Diminuir quantidade de ' + esc(p.nome) + '" data-action="qty" data-idx="' + i + '" data-delta="-1">−</button>' +
@@ -4456,7 +4516,7 @@ function renderCustomerItems(){
         '<button aria-label="Aumentar quantidade de ' + esc(p.nome) + '" data-action="qty" data-idx="' + i + '" data-delta="1">+</button>' +
         (up != null ? '<span class="subtotal" id="sub-' + i + '">' + money(sub) + '</span>' : '') + '<span class="units-line" id="units-' + i + '"></span></div>' +
         (showPriceReq ? '<label class="small" style="display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer;min-height:44px"><input type="checkbox" data-change="price-request" data-idx="' + i + '"' + (priceRequests[i] ? ' checked' : '') + ' style="width:24px;height:24px"> Quero saber o preço</label>' : '');
-    return '<article class="customer-item"><div class="product-image" data-action="open-lightbox" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Ampliar foto de ' + esc(p.nome) + '">' + photoHtml(p, true) + '</div>' +
+    return catHead + '<article class="customer-item"><div class="product-image" data-action="open-lightbox" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Ampliar foto de ' + esc(p.nome) + '">' + photoHtml(p, true) + '</div>' +
     '<div style="min-width:0;flex:1"><h3>' + esc(p.nome) + '</h3><div class="muted small">' + esc(p.embalagem || '') + '</div>' +
     (!serv && p.unidadesPorCaixa ? '<div class="metric">Caixa com ' + p.unidadesPorCaixa + ' unidades</div>' : '') +
     (p.validadeProduto ? '<div class="metric">Validade: ' + formatValidade(p.validadeProduto) + '</div>' : '') +
@@ -4766,6 +4826,8 @@ document.addEventListener('click', e => {
     case 'copy-instruction': copyInstruction(); break;
     case 'open-product-modal': openProductModal(id || undefined); break;
     case 'load-more': loadMore(); break;
+    case 'import-products': importProducts(); break;
+    case 'toggle-esgotado': toggleEsgotado(id); break;
     case 'add-client': addClient(); break;
     case 'export-data': exportData(); break;
     case 'trigger-import': document.getElementById('import-file').click(); break;
