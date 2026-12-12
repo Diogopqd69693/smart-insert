@@ -832,3 +832,15 @@ do aplicativo (não mais em aba nova), com barra escura "Prévia — é
 assim que o cliente vê" e botão ← Voltar. Voltar do celular retorna à
 página de origem sem perder o rascunho. Teste teste-rodada55.py 5/5;
 regressões R32, R40, R50 verdes.
+
+## Rodada 56 — temas (2026-12-12)
+
+Pedido de Diogo: temas mais bonitos, mais opções, intuitivos. De 4
+para 10 temas com nome amigável e descrição de uso (Azul Confiança,
+Vermelho Apetite, Verde Frescor, Roxo Criativo, Rosa Delicado, Laranja
+Energia, Turquesa Calma, Preto e Dourado, Grafite Sério, Noite
+Elegante); cartão com miniatura da página do cliente e selo de
+selecionado; prévia usa produto do próprio vendedor (antes mostrava
+produto do catálogo Festpan para qualquer vendedor). Ids antigos
+preservados: links já enviados abrem igual. Teste
+teste-rodada56.py 3/3, print em your_files/temas-smart-insert.png.
