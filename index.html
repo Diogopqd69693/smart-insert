@@ -288,6 +288,7 @@ body{font-size:16px;letter-spacing:-.01em}
       <div class="btn-row"><button class="btn" id="login-submit" data-action="login-submit">Entrar</button></div>
       <p class="small muted" style="margin:16px 0 0"><span id="login-mode-signup">Ainda não tem conta? <button type="button" class="btn ghost small" data-action="show-signup">Criar conta</button></span> <span id="login-mode-login" class="hidden">Já tem conta? <button type="button" class="btn ghost small" data-action="show-login-form">Entrar</button></span> <span id="login-forgot"><button type="button" class="btn ghost small" data-action="show-recover">Esqueci a senha</button></span></p>
       <p class="small muted" style="margin:16px 0 0">Sem internet ou sem acesso ao banco? <button type="button" class="btn ghost small" data-action="local-only">Continuar só neste aparelho, sem sincronizar</button></p>
+      <p class="small muted" style="margin:8px 0 0">Ao criar a conta, você concorda com os <button type="button" class="btn ghost small" data-action="termos">Termos de uso e privacidade</button>.</p>
     </div>
   </div>
 </div>
@@ -2531,6 +2532,20 @@ function renderCatalog(){
   renderRemoved();
 }
 function loadMore(){ catalogShown += BATCH; renderCatalog(); }
+function showTermos(){
+  $('#modal-root').innerHTML =
+    '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Termos de uso e privacidade</h2>' +
+    '<div class="small" style="display:grid;gap:10px">' +
+    '<p><strong>O que é:</strong> o Smart Insert ajuda vendedores a montar cotações, catálogos e promoções e receber pedidos e agendamentos pelo WhatsApp. O pedido é fechado entre vendedor e cliente no WhatsApp; o aplicativo não vende, não entrega e não processa pagamentos.</p>' +
+    '<p><strong>Responsabilidade do vendedor:</strong> preços, estoque, prazos, frete e condições anunciados nos links são de responsabilidade de quem os cadastra. Confira sempre antes de gerar o link.</p>' +
+    '<p><strong>Dados guardados:</strong> nome e WhatsApp da empresa, produtos, clientes cadastrados pelo vendedor, cotações e pedidos recebidos pelo link. Esses dados servem só para o funcionamento da conta e sincronizam entre os aparelhos do vendedor.</p>' +
+    '<p><strong>Dados dos clientes do vendedor:</strong> nome e WhatsApp que o vendedor cadastra, e o nome que o cliente informa na página do pedido, ficam na conta do vendedor. O vendedor é responsável por usar esses dados conforme a LGPD.</p>' +
+    '<p><strong>Compartilhamento:</strong> dados não são vendidos. A página do cliente abre sem login para quem tem o link; trate o link como documento da cotação.</p>' +
+    '<p><strong>Cópia e exclusão:</strong> em Personalizar, "Baixar meus dados" exporta tudo. Para excluir a conta e os dados, fale com o suporte pelo WhatsApp informado na venda.</p>' +
+    '<p><strong>Disponibilidade:</strong> o serviço pode passar por manutenção e ajustes. Links antigos podem deixar de abrir se forem desativados pelo vendedor.</p>' +
+    '</div><div class="modal-actions"><button class="btn" data-action="close-modal">Entendi</button></div></div></div>';
+  if(!overlayOpen) pushOverlayState('modal');
+}
 function importProducts(){
   const ta = $('#import-products-text'); if(!ta) return;
   const lines = ta.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -2566,7 +2581,7 @@ function addToDraft(id){
   const p = findProduct(id); if(!p) return;
   if(draft.itens.some(i => String(i.id) === String(id))){ toast('Este produto já está na cotação.'); return; }
   const last = db.lastPrices[String(id)];
-  draft.itens.push({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', preco: last != null ? last : null, qtdColagem: null, unidadesPorCaixa: p.unidadesPorCaixa || null, validadeProduto: null, modo: itemMode(p.id), categoria: p.categoria || '', esgotado: !!p.esgotado});
+  draft.itens.push({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', preco: last != null ? last : null, qtdColagem: null, unidadesPorCaixa: p.unidadesPorCaixa || null, validadeProduto: null, modo: itemMode(p.id), categoria: p.categoria || '', esgotado: !!p.esgotado, duracaoMin: p.duracaoMin || 0});
   saveDraft(); renderDraft(); toast(p.nome + ' adicionado à cotação.');
 }
 /* Modo do item (Rodada 40): quantidade (produto/peça) ou marcar
@@ -2851,6 +2866,7 @@ function buildQuoteDataV2(){
       const obj = {n: it.nome, e: it.embalagem || '', f: String(it.foto || '').startsWith('data:') ? '' : (it.foto || ''), p: cents};
       if(it.categoria) obj.g = it.categoria;
       if(it.esgotado) obj.x = 1;
+      if(it.duracaoMin) obj.du = it.duracaoMin;
       if(u) obj.u = u;
       if(vs) obj.v = vs;
       if(it.modo === 's') obj.m = 1;
@@ -3008,7 +3024,7 @@ function decodeQuote(raw){
         return {id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: validLinkPrice(it[1]), unidadesPorCaixa: u, validadeProduto: vp, modoItem: it.length === 5 && it[4] === 1 ? 's' : 'q'};
       }
       if(!it || typeof it !== 'object') throw new Error('invalid');
-      return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p), unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v), modoItem: it.m === 1 ? 's' : 'q', categoria: cleanText(it.g, 60), esgotado: it.x === 1};
+      return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p), unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v), modoItem: it.m === 1 ? 's' : 'q', categoria: cleanText(it.g, 60), esgotado: it.x === 1, duracaoMin: validDuracao(it.du)};
     }).filter(Boolean);
     if(!itens.length) throw new Error('invalid');
     /* Links antigos não trazem vendedor: todos são do Diogo. Links novos sempre trazem (generateLink exige os dados). */
@@ -3346,6 +3362,7 @@ function catalogoCustomOverride(id){
   const obj = {n: saved.nome, e: saved.embalagem || '', f: String(saved.foto || '').startsWith('data:') ? '' : (saved.foto || '')};
   if(saved.categoria) obj.g = saved.categoria;
   if(saved.esgotado) obj.x = 1;
+  if(saved.duracaoMin) obj.du = saved.duracaoMin;
   const u = validUnidadesCaixa(saved.unidadesPorCaixa); if(u) obj.u = u;
   return obj;
 }
@@ -3391,6 +3408,7 @@ function buildCatalogoData(lista, tipo){
         const obj = {n: prd.nome, e: prd.embalagem || '', f: String(prd.foto || '').startsWith('data:') ? '' : (prd.foto || '')};
         if(prd.categoria) obj.g = prd.categoria;
         if(prd.esgotado) obj.x = 1;
+        if(prd.duracaoMin) obj.du = prd.duracaoMin;
         const u = validUnidadesCaixa(prd.unidadesPorCaixa); if(u) obj.u = u;
         if(itemMode(id) === 's') obj.m = 1;
         if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) obj.p = Math.round(pr * 100); }
@@ -3746,6 +3764,7 @@ function openProductModal(id){
     '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>' + (id ? 'Editar produto' : 'Novo produto') + '</h2>' +
     '<div class="field"><label for="m-product-name">Nome do produto</label><input id="m-product-name" value="' + esc(p.nome) + '" placeholder="Nome completo, sem cortar"></div>' +
     '<div class="field"><label for="m-product-emb">Embalagem / descrição</label><input id="m-product-emb" value="' + esc(p.embalagem || '') + '" placeholder="Ex.: 1,01KG — ou, para serviço: 1 hora, com escova"></div>' +
+    '<div class="field"><label for="m-product-duracao">Duração do serviço em minutos (opcional)</label><input id="m-product-duracao" type="number" min="5" max="720" step="5" value="' + (p.duracaoMin || '') + '" placeholder="Ex.: 30 para corte, 120 para coloração"></div>' +
     '<div class="field"><label for="m-product-categoria">Categoria (opcional)</label><input id="m-product-categoria" value="' + esc(p.categoria || '') + '" placeholder="Ex.: Cabelo, Padaria, Bebidas"></div>' +
     '<div class="field"><label style="display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer"><input type="checkbox" id="m-product-esgotado" style="width:24px;height:24px"' + (p.esgotado ? ' checked' : '') + '> Esgotado no momento (cliente vê, mas não pede)</label></div>' +
     '<div class="field"><label for="m-product-caixa">Unidades por caixa (opcional)</label><input id="m-product-caixa" type="text" inputmode="numeric" value="' + (p.unidadesPorCaixa ? String(p.unidadesPorCaixa) : '') + '" placeholder="Ex.: 12"></div>' +
@@ -3767,6 +3786,8 @@ async function saveProduct(id){
   const embalagem = $('#m-product-emb').value.trim();
   const categoria = ($('#m-product-categoria') || {}).value ? $('#m-product-categoria').value.trim().slice(0, 60) : '';
   const esgotado = !!(($('#m-product-esgotado') || {}).checked);
+  let duracaoMin = Math.round(Number((($('#m-product-duracao') || {}).value)) || 0);
+  if(duracaoMin && (duracaoMin < 5 || duracaoMin > 720)){ toast('Duração inválida. Informe entre 5 e 720 minutos, ou deixe em branco.'); return; }
   let foto = $('#m-product-image').value.trim();
   if(pendingImage) foto = pendingImage;
   if(!nome){ toast('Informe o nome do produto.'); return; }
@@ -3789,11 +3810,13 @@ async function saveProduct(id){
     p.fotoRemoved = !foto; p.editado = true;
     if(categoria) p.categoria = categoria; else delete p.categoria;
     if(esgotado) p.esgotado = true; else delete p.esgotado;
+    if(duracaoMin) p.duracaoMin = duracaoMin; else delete p.duracaoMin;
     if(caixa) p.unidadesPorCaixa = caixa; else delete p.unidadesPorCaixa;
   } else {
     const np = {id: pid, nome, embalagem, foto};
     if(categoria) np.categoria = categoria;
     if(esgotado) np.esgotado = true;
+    if(duracaoMin) np.duracaoMin = duracaoMin;
     if(caixa) np.unidadesPorCaixa = caixa;
     db.products.push(np);
   }
@@ -4467,7 +4490,7 @@ function decodeCatalogo(raw, tipo){
     });
     (Array.isArray(data.c) ? data.c : []).forEach((obj, idx) => {
       if(!obj || typeof obj !== 'object') throw new Error('invalid');
-      itens.push({id: 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: typeof obj.f === 'string' ? obj.f.slice(0, 2000) : '', preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), _promoCents: obj.p != null ? obj.p : null, modoItem: obj.m === 1 ? 's' : 'q', categoria: cleanText(obj.g, 60), esgotado: obj.x === 1});
+      itens.push({id: 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: typeof obj.f === 'string' ? obj.f.slice(0, 2000) : '', preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), _promoCents: obj.p != null ? obj.p : null, modoItem: obj.m === 1 ? 's' : 'q', categoria: cleanText(obj.g, 60), esgotado: obj.x === 1, duracaoMin: validDuracao(obj.du)});
     });
   }
   /* Lista vazia (ex.: todos os produtos descontinuados) não joga erro
@@ -4600,6 +4623,7 @@ function setService(i, on){
   quantities[i] = on ? 1 : 0;
   if(on) clearPriceRequest(i);
   updateCustomerTotal();
+  renderSlots();
 }
 /* Agendamento, sinal e observação (Rodada 40) na página do cliente:
    só aparecem quando o vendedor ligou/preencheu no Personalizar. */
@@ -4666,6 +4690,11 @@ function funcionamentoTexto(fn){
     (fn.almocoInicio ? ', com pausa para almoço das ' + fn.almocoInicio.replace(':', 'h') + ' às ' + fn.almocoFim.replace(':', 'h') : '') +
     '. Escolha o dia e um horário livre:';
 }
+function validDuracao(v){ const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 5 && n <= 720 ? n : 0; }
+function duracaoNecessaria(){
+  if(!customerData) return 0;
+  return customerData.itens.reduce((s, p, i) => s + ((quantities[i] || 0) > 0 && p.modoItem === 's' ? (p.duracaoMin || 0) : 0), 0);
+}
 function slotsDoDia(data){
   const fn = customerData && customerData.funcionamento;
   if(!fn || !isRealDateISO(data)) return null;
@@ -4680,7 +4709,17 @@ function slotsDoDia(data){
     const ocupado = ocupados.some(r => m < r.fim && r.ini < m + fn.intervalo);
     const almoco = !!(fn.almocoInicio && m < horaMin(fn.almocoFim) && horaMin(fn.almocoInicio) < m + fn.intervalo);
     const passado = data === hoje && m <= agora.getHours() * 60 + agora.getMinutes();
-    slots.push({hora, ocupado, passado, almoco});
+    /* Duração do serviço (Rodada 54): o horário só serve se houver
+       tempo livre seguido para todos os serviços marcados. */
+    const precisa = duracaoNecessaria();
+    let semTempo = false;
+    if(precisa > fn.intervalo){
+      const fimPrecisa = m + precisa;
+      if(fimPrecisa > horaMin(fn.fim)) semTempo = true;
+      else if(ocupados.some(r => m < r.fim && r.ini < fimPrecisa)) semTempo = true;
+      else if(fn.almocoInicio && m < horaMin(fn.almocoFim) && horaMin(fn.almocoInicio) < fimPrecisa) semTempo = true;
+    }
+    slots.push({hora, ocupado: ocupado || semTempo, passado, almoco, semTempo});
   }
   return {fechado: false, slots};
 }
@@ -4882,6 +4921,7 @@ document.addEventListener('click', e => {
     case 'open-product-modal': openProductModal(id || undefined); break;
     case 'load-more': loadMore(); break;
     case 'import-products': importProducts(); break;
+    case 'termos': showTermos(); break;
     case 'toggle-esgotado': toggleEsgotado(id); break;
     case 'add-client': addClient(); break;
     case 'export-data': exportData(); break;

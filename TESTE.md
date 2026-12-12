@@ -790,3 +790,27 @@ seguras aplicadas em três rodadas publicadas e conferidas ao vivo
   (colar lista/CSV), categorias, frete/taxa, parcelamento, validade
   e revogação de link, chave Pix no pedido, follow-up de cotação,
   duração por serviço, "esgotado", cobrança/termos/domínio próprio.
+
+## Rodadas 51–54 — melhorias autorizadas por Diogo (2026-12-12)
+
+Diogo autorizou todas as alterações julgadas necessárias. Publicadas em
+quatro rodadas com teste próprio e regressões R32–R53 verdes:
+
+- **R51** (`1eab3b1`): importar produtos em massa colando lista
+  (nome; embalagem; categoria, aceita planilha colada, sem duplicar);
+  categoria por produto com título na página do cliente; "Esgotado"
+  por produto (cliente vê, não pede).
+- **R52** (`4f9fc4b`): chave Pix do vendedor (cliente vê ao escolher
+  Pix e vai na mensagem); frete/taxa por cotação entrando no total e
+  na mensagem; parcelamento no cartão de crédito ("em até Nx").
+- **R53** (`c9446eac`): Desativar link curto em Minhas cotações
+  (precisa da política nova no `supabase-migracao-auditoria.sql`);
+  Chamar cliente (follow-up com mensagem pronta); validade opcional
+  dos preços da cotação (vencida esconde preço, cliente pede valor
+  atual).
+- **R54**: duração por serviço em minutos — horário só é oferecido se
+  houver tempo livre seguido para os serviços marcados; Termos de uso
+  e privacidade na tela de entrada.
+- Fora do alcance sem decisão/conta do Diogo: cobrança e preço,
+  domínio próprio, e-mail com marca. Arquivo de travas do banco
+  continua pendente de rodar no Supabase.
