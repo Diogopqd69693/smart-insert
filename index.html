@@ -584,7 +584,12 @@ body{font-size:16px;letter-spacing:-.01em}
             <option value="120">2 em 2 horas</option>
           </select></div>
       </div>
-      <span class="small muted">É a moldura da agenda: marque os dias que você atende, a hora que abre e a que fecha. Exemplo: segunda a sábado, das 9h às 18h, de 1 em 1 hora. A agenda abaixo é desenhada só com esses dias e horários, e o cliente só marca vaga livre dentro deles — nada de domingo às 3h da manhã. Sem preencher, ele escolhe qualquer dia e horário e você confirma no WhatsApp.</span>
+      <div class="form-grid" style="margin-top:8px">
+        <div class="field"><label for="seller-func-almoco-inicio">Almoço das</label><input id="seller-func-almoco-inicio" type="time" data-change="func-campo"></div>
+        <div class="field"><label for="seller-func-almoco-fim">Almoço até às</label><input id="seller-func-almoco-fim" type="time" data-change="func-campo"></div>
+      </div>
+      <span class="small muted">Horário de almoço é opcional: preenchido, ninguém marca nesse intervalo — na sua agenda ele aparece riscado e o cliente nem consegue tocar. Deixe em branco se você não para para almoçar.</span>
+      <span class="small muted" style="display:block;margin-top:6px">É a moldura da agenda: marque os dias que você atende, a hora que abre e a que fecha. Exemplo: segunda a sábado, das 9h às 18h, de 1 em 1 hora. A agenda abaixo é desenhada só com esses dias e horários, e o cliente só marca vaga livre dentro deles — nada de domingo às 3h da manhã. Sem preencher, ele escolhe qualquer dia e horário e você confirma no WhatsApp.</span>
     </div>
     <div class="btn-row"><button class="btn" data-action="save-servico">Salvar agendamento e sinal</button></div>
     <div class="field" style="margin-top:16px"><span class="lbl">Agenda — marque os horários ocupados</span>
@@ -1097,7 +1102,10 @@ function validFuncionamento(f){
   let intervalo = Number(f.intervalo);
   if(!FUNC_INTERVALOS.includes(intervalo)) intervalo = 60;
   if(!dias.length || !inicio || !fim || horaMin(fim) <= horaMin(inicio)) return null;
-  return {dias, inicio, fim, intervalo};
+  const out = {dias, inicio, fim, intervalo};
+  const ai = validHora(f.almocoInicio), af = validHora(f.almocoFim);
+  if(ai && af && horaMin(af) > horaMin(ai)){ out.almocoInicio = ai; out.almocoFim = af; }
+  return out;
 }
 /* Horário indisponível (Rodadas 41/42): "AAAA-MM-DDTHH:MM-HH:MM" é um
    período ocupado — o serviço pode durar 1h, 2h, 4h30 com preparação, e
@@ -1132,7 +1140,10 @@ function servicoPayload(data){
   const sv = servicoSettings();
   if(sv.agendamento){
     data.ag = 1;
-    if(sv.funcionamento) data.fn = {d: sv.funcionamento.dias, i: sv.funcionamento.inicio, f: sv.funcionamento.fim, n: sv.funcionamento.intervalo};
+    if(sv.funcionamento){
+      data.fn = {d: sv.funcionamento.dias, i: sv.funcionamento.inicio, f: sv.funcionamento.fim, n: sv.funcionamento.intervalo};
+      if(sv.funcionamento.almocoInicio){ data.fn.ai = sv.funcionamento.almocoInicio; data.fn.af = sv.funcionamento.almocoFim; }
+    }
     if(sv.bloqueios.length) data.bl = sv.bloqueios;
   }
   if(sv.sinalPct) data.sp = sv.sinalPct;
@@ -1141,7 +1152,7 @@ function servicoPayload(data){
 }
 function decodeServico(data){
   const fn = data && data.fn && typeof data.fn === 'object'
-    ? validFuncionamento({dias: data.fn.d, inicio: data.fn.i, fim: data.fn.f, intervalo: data.fn.n}) : null;
+    ? validFuncionamento({dias: data.fn.d, inicio: data.fn.i, fim: data.fn.f, intervalo: data.fn.n, almocoInicio: data.fn.ai, almocoFim: data.fn.af}) : null;
   return {
     agendamento: !!(data && data.ag),
     sinalPct: validSinalPct(data && data.sp),
@@ -3777,6 +3788,8 @@ function renderPersonalizar(){
   const fi = $('#seller-func-inicio'); if(fi) fi.value = fn ? fn.inicio : '';
   const ff = $('#seller-func-fim'); if(ff) ff.value = fn ? fn.fim : '';
   const fnv = $('#seller-func-intervalo'); if(fnv) fnv.value = String(fn ? fn.intervalo : 60);
+  const fai = $('#seller-func-almoco-inicio'); if(fai) fai.value = (fn && fn.almocoInicio) || '';
+  const faf = $('#seller-func-almoco-fim'); if(faf) faf.value = (fn && fn.almocoFim) || '';
   renderAgenda();
   renderBloqueios();
   updateCustomPreview();
@@ -3804,8 +3817,15 @@ function saveServicoSettings(){
   db.settings.observacaoCliente = String((($('#seller-observacao') || {}).value) || '').trim().slice(0, 300);
   const dias = [];
   document.querySelectorAll('#seller-func-dias input[type="checkbox"]').forEach(cb => { if(cb.checked) dias.push(Number(cb.value)); });
+  const almocoIni = ($('#seller-func-almoco-inicio') || {}).value || '';
+  const almocoFim = ($('#seller-func-almoco-fim') || {}).value || '';
+  if((almocoIni || almocoFim) && !(validHora(almocoIni) && validHora(almocoFim) && horaMin(almocoFim) > horaMin(almocoIni))){
+    toast('Confira o horário de almoço: preencha das e até, com o fim depois do começo — ou deixe os dois em branco.');
+    return;
+  }
   const func = validFuncionamento({dias, inicio: ($('#seller-func-inicio') || {}).value || '',
-    fim: ($('#seller-func-fim') || {}).value || '', intervalo: ($('#seller-func-intervalo') || {}).value});
+    fim: ($('#seller-func-fim') || {}).value || '', intervalo: ($('#seller-func-intervalo') || {}).value,
+    almocoInicio: almocoIni, almocoFim: almocoFim});
   if((dias.length || ($('#seller-func-inicio') || {}).value || ($('#seller-func-fim') || {}).value) && !func){
     toast('Confira os dias e o horário que você atende: marque os dias, a hora de abrir e a de fechar (fechar depois de abrir).');
     return;
@@ -3835,7 +3855,9 @@ function funcFromForm(){
   const dias = [];
   document.querySelectorAll('#seller-func-dias input[type="checkbox"]').forEach(cb => { if(cb.checked) dias.push(Number(cb.value)); });
   return validFuncionamento({dias, inicio: ($('#seller-func-inicio') || {}).value || '',
-    fim: ($('#seller-func-fim') || {}).value || '', intervalo: ($('#seller-func-intervalo') || {}).value})
+    fim: ($('#seller-func-fim') || {}).value || '', intervalo: ($('#seller-func-intervalo') || {}).value,
+    almocoInicio: ($('#seller-func-almoco-inicio') || {}).value || '',
+    almocoFim: ($('#seller-func-almoco-fim') || {}).value || ''})
     || servicoSettings().funcionamento;
 }
 function renderAgenda(){
@@ -3863,10 +3885,11 @@ function renderAgenda(){
   for(let m = horaMin(fn.inicio); m < horaMin(fn.fim); m += fn.intervalo){
     const hora = minHora(m);
     const ocupado = ocupados.some(r => m < r.fim && r.ini < m + fn.intervalo);
+    const almoco = !!(fn.almocoInicio && m < horaMin(fn.almocoFim) && horaMin(fn.almocoInicio) < m + fn.intervalo);
     const passado = agendaData === hoje && m + fn.intervalo <= agora.getHours() * 60 + agora.getMinutes();
-    html += '<button type="button" class="agenda-btn' + (ocupado ? ' ocupado' : '') + '" data-action="agenda-toggle" data-hora="' + hora + '"' +
-      (passado ? ' disabled title="Horário já passou"' : '') +
-      ' aria-pressed="' + ocupado + '" title="' + (ocupado ? 'Ocupado — toque para liberar' : 'Livre — toque para marcar como ocupado') + '">' + hora + '</button>';
+    html += '<button type="button" class="agenda-btn' + ((ocupado || almoco) ? ' ocupado' : '') + '" data-action="agenda-toggle" data-hora="' + hora + '"' +
+      (almoco ? ' disabled title="Horário de almoço"' : passado ? ' disabled title="Horário já passou"' : '') +
+      ' aria-pressed="' + ocupado + '" title="' + (almoco ? 'Horário de almoço' : ocupado ? 'Ocupado — toque para liberar' : 'Livre — toque para marcar como ocupado') + '">' + hora + '</button>';
   }
   box.innerHTML = html + '</div>';
 }
@@ -4395,7 +4418,9 @@ const DIAS_CURTO = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 function funcionamentoTexto(fn){
   if(!fn) return '';
   const dias = fn.dias.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DIAS_CURTO[d]).join(', ');
-  return 'Funcionamento: ' + dias + ', das ' + fn.inicio.replace(':', 'h') + ' às ' + fn.fim.replace(':', 'h') + '. Escolha o dia e um horário livre:';
+  return 'Funcionamento: ' + dias + ', das ' + fn.inicio.replace(':', 'h') + ' às ' + fn.fim.replace(':', 'h') +
+    (fn.almocoInicio ? ', com pausa para almoço das ' + fn.almocoInicio.replace(':', 'h') + ' às ' + fn.almocoFim.replace(':', 'h') : '') +
+    '. Escolha o dia e um horário livre:';
 }
 function slotsDoDia(data){
   const fn = customerData && customerData.funcionamento;
@@ -4409,8 +4434,9 @@ function slotsDoDia(data){
   for(let m = horaMin(fn.inicio); m < horaMin(fn.fim); m += fn.intervalo){
     const hora = minHora(m);
     const ocupado = ocupados.some(r => m < r.fim && r.ini < m + fn.intervalo);
+    const almoco = !!(fn.almocoInicio && m < horaMin(fn.almocoFim) && horaMin(fn.almocoInicio) < m + fn.intervalo);
     const passado = data === hoje && m <= agora.getHours() * 60 + agora.getMinutes();
-    slots.push({hora, ocupado, passado});
+    slots.push({hora, ocupado, passado, almoco});
   }
   return {fechado: false, slots};
 }
@@ -4435,7 +4461,7 @@ function renderSlots(){
   const sel = d.agendamentoEscolhido && d.agendamentoEscolhido.data === data ? d.agendamentoEscolhido.hora : '';
   box.innerHTML = '<div class="slot-grid" role="group" aria-label="Horários disponíveis">' + r.slots.map(x =>
     '<button type="button" class="slot-btn' + (x.hora === sel ? ' on' : '') + '" data-action="ag-slot" data-hora="' + x.hora + '"' +
-    ((x.ocupado || x.passado) ? ' disabled title="' + (x.ocupado ? 'Horário já marcado' : 'Horário já passou') + '"' : '') +
+    ((x.ocupado || x.passado || x.almoco) ? ' disabled title="' + (x.almoco ? 'Pausa para almoço' : x.ocupado ? 'Horário já marcado' : 'Horário já passou') + '"' : '') +
     ' aria-pressed="' + (x.hora === sel) + '">' + x.hora + '</button>'
   ).join('') + '</div>';
 }
