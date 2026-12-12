@@ -903,3 +903,13 @@ livre; dentro da cotação enviada, intocável. SQL
 supabase-migracao-preco-cotacao.sql executado ("preco-cotacao-ok").
 Limite honesto: vale para cotação por link curto; catálogo/promoção e
 links longos antigos seguem só com a validação de coerência.
+
+## Proteções jurídicas no aplicativo (2026-12-12)
+
+Aceite versionado dos termos (versão 2026-12-12, registrado com data
+na conta), aviso de privacidade no rodapé da página do cliente com
+botão Privacidade, exclusão de conta e dados em Personalizar
+(digitar EXCLUIR; apaga tabelas do vendedor e perfil no servidor e a
+base do aparelho), confirmação de direitos de imagem ao salvar
+produto com foto nova. Fornecedor nos termos: CNPJ informado pelo
+dono. CNPJ também preenchido nas minutas em juridico/.

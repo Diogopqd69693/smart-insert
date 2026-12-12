@@ -599,6 +599,13 @@ body{font-size:16px;letter-spacing:-.01em}
       <span class="small muted">Seus produtos, clientes e cotações são seus. Baixe uma cópia quando quiser, para guardar ou levar para outro aparelho.</span>
       <div class="btn-row" style="margin-top:8px"><button class="btn secondary small" id="btn-export" data-action="export-data">Baixar meus dados</button></div>
     </div>
+    <div class="field" style="margin-top:16px"><span class="lbl">Privacidade e conta</span>
+      <span class="small muted">Termos e privacidade valem para a sua conta. Excluir a conta apaga seus dados do servidor e deste aparelho, sem volta — baixe a cópia antes, se quiser guardar.</span>
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn secondary small" data-action="termos">Termos de uso e privacidade</button>
+        <button class="btn danger small" data-action="delete-account">Excluir minha conta e meus dados</button>
+      </div>
+    </div>
   </div>
   <div class="panel"><h2>Serviços e agendamento</h2>
     <p class="muted small" style="margin:6px 0 4px">Só para quem vende serviço (salão, barbearia, oficina...). Quem só vende produto deixa desligado e nem vê esses campos.</p>
@@ -2242,6 +2249,7 @@ function showAdmin(){
   renderSyncUI();
   renderAdminTab();
   navigate('painel', {push: false});
+  pedirAceiteTermos();
 }
 async function doLogin(){
   const email = ($('#login-email').value || '').trim();
@@ -2599,6 +2607,41 @@ function renderCatalog(){
   renderRemoved();
 }
 function loadMore(){ catalogShown += BATCH; renderCatalog(); }
+const TERMOS_VERSAO = '2026-12-12';
+function aceiteTermosOk(){
+  const a = db.settings && db.settings.aceiteTermos;
+  return !!(a && a.versao === TERMOS_VERSAO);
+}
+function registrarAceiteTermos(){
+  db.settings = db.settings || {};
+  db.settings.aceiteTermos = {versao: TERMOS_VERSAO, data: new Date().toISOString()};
+  saveDb();
+}
+function pedirAceiteTermos(){
+  if(aceiteTermosOk() || !sbSession) return;
+  $('#modal-root').innerHTML =
+    '<div class="modal-backdrop"><div class="modal"><h2>Termos de uso e privacidade</h2>' +
+    '<p class="small">Para continuar usando o Smart Insert, leia e aceite os termos atualizados (versão ' + TERMOS_VERSAO + '). Resumo: você é responsável por preços, condições e imagens que cadastra; seus dados e os dos seus clientes servem só para o funcionamento da conta; você pode baixar ou excluir seus dados em Personalizar.</p>' +
+    '<div class="modal-actions"><button class="btn secondary" data-action="termos">Ler os termos</button>' +
+    '<button class="btn" data-action="aceitar-termos">Li e aceito</button></div></div></div>';
+  if(!overlayOpen) pushOverlayState('modal');
+}
+async function excluirConta(){
+  if(!sbSession || !sbUserId()){ toast('Entre na sua conta para excluir.', true); return; }
+  const conf = prompt('Excluir sua conta e TODOS os seus dados do servidor e deste aparelho, sem volta? Baixe a cópia antes, se quiser guardar. Para confirmar, digite EXCLUIR:');
+  if(conf !== 'EXCLUIR') return;
+  const uid_ = sbUserId();
+  try{
+    for(const t of ['pedidos','links_curtos','clientes','cotacoes','produtos_custom','ultimos_precos','configuracoes']){
+      await sbRest(t, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(uid_), prefer: 'return=minimal'});
+    }
+    await sbRest('profiles', {method: 'DELETE', query: 'id=eq.' + encodeURIComponent(uid_), prefer: 'return=minimal'});
+  }catch(e){ toast('Não foi possível excluir tudo no servidor. Nada foi apagado deste aparelho; tente de novo.', true); return; }
+  try{ Object.keys(localStorage).filter(k => k.startsWith(KEY)).forEach(k => localStorage.removeItem(k)); }catch(e){}
+  sbClearSession();
+  toast('Conta e dados excluídos.');
+  location.reload();
+}
 function showTermos(){
   $('#modal-root').innerHTML =
     '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Termos de uso e privacidade</h2>' +
@@ -2608,7 +2651,8 @@ function showTermos(){
     '<p><strong>Dados guardados:</strong> nome e WhatsApp da empresa, produtos, clientes cadastrados pelo vendedor, cotações e pedidos recebidos pelo link. Esses dados servem só para o funcionamento da conta e sincronizam entre os aparelhos do vendedor.</p>' +
     '<p><strong>Dados dos clientes do vendedor:</strong> nome e WhatsApp que o vendedor cadastra, e o nome que o cliente informa na página do pedido, ficam na conta do vendedor. O vendedor é responsável por usar esses dados conforme a LGPD.</p>' +
     '<p><strong>Compartilhamento:</strong> dados não são vendidos. A página do cliente abre sem login para quem tem o link; trate o link como documento da cotação.</p>' +
-    '<p><strong>Cópia e exclusão:</strong> em Personalizar, "Baixar meus dados" exporta tudo. Para excluir a conta e os dados, fale com o suporte pelo WhatsApp informado na venda.</p>' +
+    '<p><strong>Cópia e exclusão:</strong> em Personalizar, "Baixar meus dados" exporta tudo e "Excluir minha conta e meus dados" apaga a conta e os dados do servidor e do aparelho.</p>' +
+    '<p><strong>Fornecedor:</strong> Smart Insert, CNPJ 42.906.916/0001-55. Canal de privacidade e direitos do titular: pelo WhatsApp de suporte informado na venda.</p>' +
     '<p><strong>Disponibilidade:</strong> o serviço pode passar por manutenção e ajustes. Links antigos podem deixar de abrir se forem desativados pelo vendedor.</p>' +
     '</div><div class="modal-actions"><button class="btn" data-action="close-modal">Entendi</button></div></div></div>';
   if(!overlayOpen) pushOverlayState('modal');
@@ -3873,6 +3917,9 @@ async function saveProduct(id){
   if(duracaoMin && (duracaoMin < 5 || duracaoMin > 720)){ toast('Duração inválida. Informe entre 5 e 720 minutos, ou deixe em branco.'); return; }
   let foto = $('#m-product-image').value.trim();
   if(pendingImage) foto = pendingImage;
+  const existente = id ? findProduct(id) : null;
+  if(foto && (!existente || existente.foto !== foto) &&
+     !confirm('Você confirma que tem direito de usar esta imagem e as marcas que aparecem nela? Imagens de terceiros sem autorização podem gerar reclamação e remoção.')) return;
   if(!nome){ toast('Informe o nome do produto.'); return; }
   const caixaRaw = $('#m-product-caixa').value.trim();
   const caixa = validUnidadesCaixa(caixaRaw);
@@ -4473,7 +4520,7 @@ function showQuoteCustomer(data){
   const lm = $('#cust-load-more'); if(lm) lm.classList.add('hidden');
   $('#cust-title').textContent = data.cliente ? 'Pedido — ' + data.cliente : 'Faça seu pedido';
   $('#cust-subtitle').textContent = (data.vendedor || sellerName()) + ' · WhatsApp ' + formatPhone(data.whatsapp || sellerWhatsapp());
-  const cf = $('#cust-footer'); if(cf) cf.textContent = 'Cotação · ' + (data.vendedor || sellerName());
+  const cf = $('#cust-footer'); if(cf) cf.innerHTML = esc('Cotação · ' + (data.vendedor || sellerName())) + '<br>Seus dados neste pedido vão só para o vendedor, para atender você. <button type="button" class="btn ghost small" data-action="termos">Privacidade</button>';
   const cl = $('#cust-logo');
   if(cl){
     const lg = data.logo || sellerLogo();
@@ -4677,7 +4724,7 @@ function loadCatalogo(tipo, raw){
     $('#cust-instruction').textContent = isPromo
       ? (data.vencida ? 'Esta promoção encerrou em ' + fmtDate(data.validade) + '. Os preços abaixo não valem mais — marque "quero saber o preço" para pedir o valor atual.' : 'Preços promocionais válidos até ' + fmtDate(data.validade) + '. Digite a quantidade e envie o pedido no WhatsApp.')
       : 'Digite a quantidade do que você quer pedir ou marque "quero saber o preço". Os produtos não têm preço na lista — o vendedor confirma o valor.';
-    const cf = $('#cust-footer'); if(cf) cf.textContent = (isPromo ? 'Promoção · ' : 'Catálogo · ') + (data.vendedor || sellerName());
+    const cf = $('#cust-footer'); if(cf) cf.innerHTML = esc((isPromo ? 'Promoção · ' : 'Catálogo · ') + (data.vendedor || sellerName())) + '<br>Seus dados neste pedido vão só para o vendedor, para atender você. <button type="button" class="btn ghost small" data-action="termos">Privacidade</button>';
     const cl = $('#cust-logo');
     if(cl){
       const lg = data.logo || sellerLogo();
@@ -5073,6 +5120,8 @@ document.addEventListener('click', e => {
     case 'load-more': loadMore(); break;
     case 'import-products': importProducts(); break;
     case 'termos': showTermos(); break;
+    case 'aceitar-termos': registrarAceiteTermos(); closeModal(); toast('Termos aceitos. Obrigado!'); break;
+    case 'delete-account': excluirConta(); break;
     case 'toggle-esgotado': toggleEsgotado(id); break;
     case 'add-client': addClient(); break;
     case 'export-data': exportData(); break;
