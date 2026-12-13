@@ -3380,7 +3380,7 @@ function renderCotacoes(){
     '<button class="btn secondary small" data-action="reopen-quote" data-id="' + esc(c.id) + '">Reabrir</button>' +
     '<button class="btn secondary small" data-action="duplicate-quote" data-id="' + esc(c.id) + '">Duplicar</button>' +
     '<button class="btn secondary small" data-action="followup-quote" data-id="' + esc(c.id) + '">Chamar cliente</button>' +
-    (/#s=/.test(c.url || '') ? '<button class="btn danger small" data-action="revoke-quote-link" data-id="' + esc(c.id) + '">Desativar link</button>' : '') +
+    (/[?#]s=/.test(c.url || '') ? '<button class="btn danger small" data-action="revoke-quote-link" data-id="' + esc(c.id) + '">Desativar link</button>' : '') +
     '<button class="btn danger small" data-action="delete-quote" data-id="' + esc(c.id) + '">Excluir</button></div></div>'
   ).join('');
 }
@@ -3393,7 +3393,7 @@ function followupQuote(id){
 }
 async function revokeQuoteLink(id){
   const c = findQuote(id); if(!c) return;
-  const m = String(c.url || '').match(/#s=([A-Za-z0-9_-]+)/);
+  const m = String(c.url || '').match(/[?#]s=([A-Za-z0-9_-]+)/);
   if(!m){ toast('Este link é do formato antigo e não pode ser desativado. Gere um link novo para o cliente.'); return; }
   if(!confirm('Desativar o link da cotação de ' + c.cliente + '? Quem abrir o link enviado não vai mais ver os produtos. A cotação continua salva aqui.')) return;
   if(!sbSession || !sbReady()){ toast('Entre na sua conta para desativar o link.', true); return; }
@@ -3600,7 +3600,7 @@ function shortCode(n){
   let s = ''; for(let i = 0; i < n; i++) s += SHORT_CODE_ALPHABET[buf[i] % SHORT_CODE_ALPHABET.length];
   return s;
 }
-function shortUrl(code){ return location.href.split('#')[0] + '#s=' + code; }
+function shortUrl(code){ return location.origin + location.pathname + '?s=' + code; }
 async function saveShortLink(payload, tipo){
   /* Só com login e banco: sem sessão, sem configuração ou com erro, volta
      null e quem chamou usa o link longo. Conflito de código (409) tenta
@@ -4604,7 +4604,8 @@ async function loadShortLink(code){
   $('#cust-products').innerHTML = '<p class="muted" style="text-align:center">Carregando…</p>';
   const lm = $('#cust-load-more'); if(lm) lm.classList.add('hidden');
   try{
-    const found = await fetchShortLink(code);
+    let found = await fetchShortLink(code);
+    if(!found){ await new Promise(r => setTimeout(r, 1200)); found = await fetchShortLink(code); }
     if(!found) throw new Error('not found');
     const raw = b64url(found.payload);
     if(found.tipo === 'cotacao'){
@@ -4663,6 +4664,8 @@ function previewLista(id, tipo){
 }
 function loadCustomer(){
   const h = location.hash;
+  const qs = new URLSearchParams(location.search).get('s');
+  if(qs){ loadShortLink(qs); return true; }
   if(h.startsWith('#s=')){ const code = h.slice(3); if(code){ loadShortLink(code); return true; } return false; }
   if(h.startsWith('#catalogo=')) return loadCatalogo('catalogo', h.slice(10));
   if(h.startsWith('#promocao=')) return loadCatalogo('promocao', h.slice(10));
@@ -5351,7 +5354,7 @@ document.addEventListener('keydown', e => {
 });
 window.addEventListener('hashchange', () => {
   if(handleAuthHash()) return;
-  if(location.hash.startsWith('#cotacao=') || location.hash.startsWith('#catalogo=') || location.hash.startsWith('#promocao=') || location.hash.startsWith('#s=')){ loadCustomer(); }
+  if(new URLSearchParams(location.search).get('s') || location.hash.startsWith('#cotacao=') || location.hash.startsWith('#catalogo=') || location.hash.startsWith('#promocao=') || location.hash.startsWith('#s=')){ loadCustomer(); }
   else {
     if(previewReturnPage){ closePreview(); return; }
     if(Date.now() - previewClosedAt < 800) return; /* popstate já fechou a prévia */
