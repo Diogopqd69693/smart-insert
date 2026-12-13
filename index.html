@@ -2420,6 +2420,26 @@ function compressImageFile(file, done){
   img.onerror = () => { URL.revokeObjectURL(url); toast('Não foi possível ler esta imagem.'); };
   img.src = url;
 }
+function useDraftPhotoFile(input, id){
+  const f = input.files && input.files[0]; if(!f) return;
+  if(!confirm('Você confirma que tem direito de usar esta imagem e as marcas que aparecem nela?')){ input.value = ''; return; }
+  compressImageFile(f, async dataUrl => {
+    let foto = dataUrl, uploaded = false, tried = false;
+    if(sbSession && sbReady() && sbUserId()){
+      tried = true;
+      const blob = dataUrlToBlob(dataUrl);
+      if(blob){ const pub = await uploadProductPhotoToStorage(blob, id).catch(() => ''); if(pub){ foto = pub; uploaded = true; } }
+    }
+    const it = draft.itens.find(x => String(x.id) === String(id));
+    if(it) it.foto = foto;
+    const p = findProduct(id);
+    if(p){ p.foto = foto; p.fotoRemoved = false; saveDb(); }
+    saveDraft(); renderDraft(); renderCatalog();
+    if(uploaded) toast('Foto adicionada e enviada para a nuvem. Ela aparece na página do cliente.');
+    else if(tried) toast('Foto adicionada neste aparelho, mas não foi possível enviá-la para a nuvem por enquanto.', true);
+    else toast('Foto adicionada à cotação.');
+  });
+}
 function useMissingFile(input, id){
   const f = input.files && input.files[0]; if(!f) return;
   compressImageFile(f, async dataUrl => {
@@ -2786,7 +2806,9 @@ function renderDraft(){
   box.innerHTML = draft.itens.map(it => {
     const serv = usaServicos() && it.modo === 's';
     return '<div class="draft-item" data-draft-id="' + esc(it.id) + '">' +
-    '<div style="cursor:zoom-in" data-action="open-lightbox" data-id="' + esc(it.id) + '">' + photoHtml(it) + '</div>' +
+    (it.foto
+      ? '<div style="cursor:zoom-in" data-action="open-lightbox" data-id="' + esc(it.id) + '">' + photoHtml(it) + '</div>'
+      : '<label class="no-photo" style="cursor:pointer;display:grid;place-items:center;text-align:center" title="Adicionar foto de ' + esc(it.nome) + '">+ FOTO<input type="file" accept="image/*" class="hidden" data-change="draft-photo-file" data-id="' + esc(it.id) + '"></label>') +
     '<div><strong>' + esc(it.nome) + '</strong><span class="emb">' + esc(it.embalagem || '') + (it.qtdColagem && !serv ? ' · qtd. na colagem: ' + it.qtdColagem : '') + '</span>' +
     (usaServicos() ? '<span class="mode-toggle" role="group" aria-label="Como o cliente responde: ' + esc(it.nome) + '">' +
     '<button type="button" data-action="draft-mode" data-id="' + esc(it.id) + '" data-mode="q" class="' + (!serv ? 'on' : '') + '" aria-pressed="' + (!serv) + '">Quantidade</button>' +
@@ -5279,6 +5301,7 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'draft-validade') setDraftValidade(el.dataset.id, el.value);
   else if(el.dataset.change === 'manual-qty') manualQty(Number(el.dataset.idx));
   else if(el.dataset.change === 'missing-file') useMissingFile(el, el.dataset.id);
+  else if(el.dataset.change === 'draft-photo-file') useDraftPhotoFile(el, el.dataset.id);
   else if(el.dataset.change === 'logo-file') useLogoFile(el);
   else if(el.dataset.change === 'draft-payment') onDraftPaymentChange(el);
   else if(el.dataset.change === 'draft-boleto') onDraftBoletoChange(el);
