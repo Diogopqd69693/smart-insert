@@ -2555,6 +2555,37 @@ function closeOverlayFromUI(){
     try{ history.back(); }catch(e){ suppressNextPop = false; }
   }
 }
+/* Deslize lateral entre páginas, só no painel do vendedor.
+   Ignora campos, janelas abertas, a barra de abas e áreas com
+   rolagem lateral própria, para não trocar de página sem querer. */
+(function(){
+  let sx = 0, sy = 0, st = 0, valido = false;
+  document.addEventListener('touchstart', (e) => {
+    valido = false;
+    const admin = document.getElementById('admin-view');
+    if(!admin || admin.classList.contains('hidden') || overlayOpen) return;
+    if(e.touches.length !== 1) return;
+    const t = e.target;
+    if(t.closest('input, textarea, select, .tabs, .modal, .lightbox')) return;
+    let el = t;
+    while(el && el !== document.body){
+      if(el.scrollWidth > el.clientWidth + 8 && getComputedStyle(el).overflowX !== 'visible') return;
+      el = el.parentElement;
+    }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); valido = true;
+  }, {passive: true});
+  document.addEventListener('touchend', (e) => {
+    if(!valido) return; valido = false;
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if(Date.now() - st > 600 || Math.abs(dx) < 70 || Math.abs(dy) > 50) return;
+    const abas = [...document.querySelectorAll('.tab:not(.hidden)')].map(b => b.dataset.page);
+    const i = abas.indexOf(currentPage);
+    if(i < 0) return;
+    const destino = dx < 0 ? abas[i + 1] : abas[i - 1];
+    if(destino) navigate(destino);
+  }, {passive: true});
+})();
 window.addEventListener('popstate', (e) => {
   if(suppressNextPop){ suppressNextPop = false; return; }
   if(previewReturnPage){ closePreview(); return; }
