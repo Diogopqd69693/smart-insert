@@ -3303,7 +3303,7 @@ async function ensurePreviaPage(){
   }catch(e){ return ''; }
 }
 function quoteUrl(data){
-  return location.origin + location.pathname + '#cotacao=' + b64url(data);
+  return location.origin + location.pathname + '?cotacao=' + b64url(data);
 }
 /* Link com a prévia da marca (assíncrono: pode precisar subir a página).
    Qualquer falha cai no link do GitHub Pages, com um aviso. */
@@ -3623,7 +3623,7 @@ function buildCatalogoData(lista, tipo){
   return data;
 }
 function catalogoUrl(lista, tipo){
-  return location.origin + location.pathname + '#' + tipo + '=' + b64url(buildCatalogoData(lista, tipo));
+  return location.origin + location.pathname + '?' + tipo + '=' + b64url(buildCatalogoData(lista, tipo));
 }
 /* ---- links curtos (Rodada 39) ----
    O conteúdo do link mora no banco (tabela links_curtos) e o link carrega
@@ -4700,12 +4700,15 @@ function previewLista(id, tipo){
 }
 function loadCustomer(){
   const h = location.hash;
-  const qs = new URLSearchParams(location.search).get('s');
+  const params = new URLSearchParams(location.search);
+  const qs = params.get('s');
   if(qs && !h.startsWith('#cotacao=') && !h.startsWith('#catalogo=') && !h.startsWith('#promocao=')){ loadShortLink(qs); return true; }
+  if(params.get('catalogo')) return loadCatalogo('catalogo', params.get('catalogo'));
+  if(params.get('promocao')) return loadCatalogo('promocao', params.get('promocao'));
   if(h.startsWith('#s=')){ const code = h.slice(3); if(code){ loadShortLink(code); return true; } return false; }
   if(h.startsWith('#catalogo=')) return loadCatalogo('catalogo', h.slice(10));
   if(h.startsWith('#promocao=')) return loadCatalogo('promocao', h.slice(10));
-  const raw = h.startsWith('#cotacao=') ? h.slice(9) : '';
+  const raw = params.get('cotacao') || (h.startsWith('#cotacao=') ? h.slice(9) : '');
   if(!raw) return false;
   try{
     const data = decodeQuote(raw);
