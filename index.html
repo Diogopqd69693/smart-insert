@@ -734,6 +734,7 @@ body{font-size:16px;letter-spacing:-.01em}
     <div class="customer-head">
       <img id="cust-logo" class="customer-logo hidden" alt="Logo">
       <div class="eyebrow" id="cust-eyebrow">Pedido</div>
+      <div id="cust-decor" aria-hidden="true" style="font-size:20px;letter-spacing:6px;margin:2px 0 6px"></div>
       <h1 id="cust-title">Faça seu pedido</h1>
       <p id="cust-subtitle" class="muted"></p>
       <p class="muted" id="cust-instruction">É simples: digite a quantidade de cada produto que você quer e toque em Enviar pedido no WhatsApp.</p>
@@ -1076,7 +1077,15 @@ const THEMES = {
   turquesa: {nome: 'Turquesa Calma', desc: 'Saúde, limpeza e cuidados', brand: '#0f766e', brandDark: '#115e59', accent: '#c2410c', accentInk: '#9a3412', green: '#1e7a4c', greenDark: '#14603b', bg: '#effaf8', card: '#ffffff', ink: '#122b29', muted: '#526863', line: '#cbe6e1', lineSoft: '#dff0ec'},
   dourado: {nome: 'Preto e Dourado', desc: 'Premium: joias, barbearia e alto padrão', brand: '#92400e', brandDark: '#78350f', accent: '#b45309', accentInk: '#92400e', green: '#1e7a4c', greenDark: '#14603b', bg: '#faf7f0', card: '#ffffff', ink: '#1c1917', muted: '#6b6257', line: '#e7ddc9', lineSoft: '#f0e8d8'},
   grafite: {nome: 'Grafite Sério', desc: 'Discreto e direto: B2B e indústria', brand: '#334155', brandDark: '#1e293b', accent: '#0369a1', accentInk: '#075985', green: '#1e7a4c', greenDark: '#14603b', bg: '#f1f5f9', card: '#ffffff', ink: '#0f172a', muted: '#526173', line: '#cbd5e1', lineSoft: '#e2e8f0'},
-  escuro: {nome: 'Noite Elegante', desc: 'Fundo escuro, descanso para os olhos', brand: '#2f7ea8', brandDark: '#256b8f', accent: '#e08a3c', accentInk: '#f2a65e', green: '#4caf7d', greenDark: '#3a8f66', bg: '#10181f', card: '#1b2833', ink: '#f2f6f8', muted: '#a9bcc9', line: '#33465a', lineSoft: '#2a3d4e'}
+  escuro: {nome: 'Noite Elegante', desc: 'Fundo escuro, descanso para os olhos', brand: '#2f7ea8', brandDark: '#256b8f', accent: '#e08a3c', accentInk: '#f2a65e', green: '#4caf7d', greenDark: '#3a8f66', bg: '#10181f', card: '#1b2833', ink: '#f2f6f8', muted: '#a9bcc9', line: '#33465a', lineSoft: '#2a3d4e'},
+  natal: {nome: 'Natal', desc: 'Data comemorativa: vermelho, verde e dourado', decor: '🎄 ✨ 🎁 ✨ 🎄', brand: '#b3261e', brandDark: '#8f1d16', accent: '#14603b', accentInk: '#0d4a2c', green: '#14603b', greenDark: '#0d4a2c', bg: '#fdf6ec', card: '#ffffff', ink: '#2b1a1a', muted: '#6b5757', line: '#e8d5c3', lineSoft: '#f0e3d3'},
+  pascoa: {nome: 'Páscoa', desc: 'Data comemorativa: chocolate e tons suaves', decor: '🐰 🥕 🍫 🥕 🐰', brand: '#7c4a21', brandDark: '#5f3717', accent: '#be185d', accentInk: '#9d174d', green: '#1e7a4c', greenDark: '#14603b', bg: '#fdf7ef', card: '#ffffff', ink: '#33241a', muted: '#756254', line: '#ecd9c3', lineSoft: '#f5e8d8'},
+  namorados: {nome: 'Dia dos Namorados', desc: 'Data comemorativa: romance em vermelho e rosa', decor: '❤️ 💌 ❤️ 💌 ❤️', brand: '#c2183f', brandDark: '#9c1233', accent: '#be185d', accentInk: '#9d174d', green: '#1e7a4c', greenDark: '#14603b', bg: '#fff2f5', card: '#ffffff', ink: '#331423', muted: '#755a68', line: '#f3cfdb', lineSoft: '#f9e2ea'},
+  maes: {nome: 'Dia das Mães', desc: 'Data comemorativa: flores e carinho', decor: '🌸 💐 🌸 💐 🌸', brand: '#a8557a', brandDark: '#8a4264', accent: '#be185d', accentInk: '#9d174d', green: '#1e7a4c', greenDark: '#14603b', bg: '#fdf4f8', card: '#ffffff', ink: '#331c28', muted: '#755a68', line: '#eed3e0', lineSoft: '#f7e6ee'},
+  pais: {nome: 'Dia dos Pais', desc: 'Data comemorativa: azul firme e dourado', decor: '👔 ⭐ 👔 ⭐ 👔', brand: '#1e3a5f', brandDark: '#152c49', accent: '#b45309', accentInk: '#92400e', green: '#1e7a4c', greenDark: '#14603b', bg: '#f2f6fb', card: '#ffffff', ink: '#16222e', muted: '#54657a', line: '#cfdce9', lineSoft: '#e2ebf4'},
+  junina: {nome: 'Festa Junina', desc: 'Data comemorativa: bandeirinhas e cores da festa', decor: '🎉 🔥 🎉 🔥 🎉', brand: '#c2410c', brandDark: '#9a3412', accent: '#b3261e', accentInk: '#8f1d16', green: '#14603b', greenDark: '#0d4a2c', bg: '#fff8e6', card: '#ffffff', ink: '#2e2010', muted: '#756254', line: '#f0dfba', lineSoft: '#f7ecd2'},
+  blackfriday: {nome: 'Black Friday', desc: 'Data comemorativa: preto com amarelo de oferta', decor: '🖤 🏷️ 🖤 🏷️ 🖤', brand: '#111111', brandDark: '#000000', accent: '#b45309', accentInk: '#92400e', green: '#1e7a4c', greenDark: '#14603b', bg: '#f7f7f2', card: '#ffffff', ink: '#1a1a1a', muted: '#5f5f55', line: '#d9d9c9', lineSoft: '#e8e8da'},
+  carnaval: {nome: 'Carnaval', desc: 'Data comemorativa: confete e alegria', decor: '🎭 🎊 🎭 🎊 🎭', brand: '#7c3aed', brandDark: '#5b21b6', accent: '#c2410c', accentInk: '#9a3412', green: '#0f766e', greenDark: '#115e59', bg: '#faf5ff', card: '#ffffff', ink: '#241733', muted: '#655a75', line: '#e3d5f5', lineSoft: '#efe7fb'}
 };
 const THEME_VARS = {brand: '--brand', brandDark: '--brand-dark', accent: '--accent', accentInk: '--accent-ink', green: '--green', greenDark: '--green-dark', bg: '--bg', card: '--card', ink: '--ink', muted: '--muted', line: '--line', lineSoft: '--line-soft'};
 function themeVarsStyle(t){ return Object.keys(THEME_VARS).map(k => THEME_VARS[k] + ':' + t[k]).join(';'); }
@@ -4254,6 +4263,7 @@ function applyCustomerTheme(temaId){
   const t = THEMES[temaId] || THEMES.azul;
   const el = $('#customer-view'); if(!el) return;
   Object.keys(THEME_VARS).forEach(k => el.style.setProperty(THEME_VARS[k], t[k]));
+  const decor = $('#cust-decor'); if(decor) decor.textContent = t.decor || '';
 }
 function updateCustomPreview(){
   const pv = $('#custom-preview'); if(!pv) return;
