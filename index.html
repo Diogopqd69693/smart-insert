@@ -1007,8 +1007,8 @@ async function uploadLogoToStorage(blob, ext){
   const c = sbConfig();
   const ok = await sbEnsureToken();
   if(!ok || !sbUserId()) return '';
-  const path = sbUserId() + '/logo.' + ext;
-  const r = await fetch(c.url + '/storage/v1/object/logos/' + path, {method: 'POST', headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': blob.type || 'image/png', 'x-upsert': 'true'}, body: blob});
+  const path = sbUserId() + '/logo-' + Date.now() + '.' + ext;
+  const r = await fetch(c.url + '/storage/v1/object/logos/' + path, {method: 'POST', headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': blob.type || 'image/png'}, body: blob});
   if(!r.ok) return '';
   return c.url + '/storage/v1/object/public/logos/' + path;
 }
@@ -1023,8 +1023,8 @@ async function uploadProductPhotoToStorage(blob, productId){
   const ok = await sbEnsureToken();
   if(!ok || !sbUserId() || !blob) return '';
   const safeId = String(productId).replace(/[^A-Za-z0-9_-]/g, '_');
-  const path = sbUserId() + '/produto-' + safeId + '.jpg';
-  const r = await fetch(c.url + '/storage/v1/object/fotos/' + path, {method: 'POST', headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': 'image/jpeg', 'x-upsert': 'true'}, body: blob});
+  const path = sbUserId() + '/produto-' + safeId + '-' + Date.now() + '.jpg';
+  const r = await fetch(c.url + '/storage/v1/object/fotos/' + path, {method: 'POST', headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': 'image/jpeg'}, body: blob});
   if(!r.ok){ window.__siUploadErro = r.status; return ''; }
   return c.url + '/storage/v1/object/public/fotos/' + path;
 }
