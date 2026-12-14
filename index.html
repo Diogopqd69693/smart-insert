@@ -3529,6 +3529,10 @@ function promoPriceOf(lista, id){
   const it = (lista.itens || []).find(x => x && typeof x === 'object' && String(x.id) === String(id));
   return it && typeof it.preco === 'number' ? it.preco : null;
 }
+function promoValidadeOf(lista, id){
+  const it = (lista.itens || []).find(x => x && typeof x === 'object' && String(x.id) === String(id));
+  return it ? validValidadeProduto(it.validadeProduto) : null;
+}
 function sellerDataOk(){
   if(!sellerName() || !sellerWhatsapp()){ toast('Complete o nome da empresa e o WhatsApp em Personalizar → Meus dados antes de gerar o link.'); return false; }
   return true;
@@ -3580,12 +3584,12 @@ function buildCatalogoData(lista, tipo){
            descontinuado continua compacto, para o `rm` cortar no cliente. */
         const ov = removed.has(id) ? null : catalogoCustomOverride(id);
         if(ov){
-          if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) ov.p = Math.round(pr * 100); }
+          if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) ov.p = Math.round(pr * 100); const vv = promoValidadeOf(lista, id); if(vv) ov.v = validadeToLink(vv); }
           if(itemMode(id) === 's') ov.m = 1;
           customs.push(ov);
         } else {
           ids.push(Number(id));
-          if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) (data.pr = data.pr || {})[id] = Math.round(pr * 100); }
+          if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) (data.pr = data.pr || {})[id] = Math.round(pr * 100); const vv = promoValidadeOf(lista, id); if(vv) (data.vp = data.vp || {})[id] = validadeToLink(vv); }
         }
       }
       else {
@@ -3596,7 +3600,7 @@ function buildCatalogoData(lista, tipo){
         if(prd.duracaoMin) obj.du = prd.duracaoMin;
         const u = validUnidadesCaixa(prd.unidadesPorCaixa); if(u) obj.u = u;
         if(itemMode(id) === 's') obj.m = 1;
-        if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) obj.p = Math.round(pr * 100); }
+        if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) obj.p = Math.round(pr * 100); const vv = promoValidadeOf(lista, id); if(vv) obj.v = validadeToLink(vv); }
         customs.push(obj);
       }
     });
@@ -3824,7 +3828,7 @@ function renderPromocoes(){
 /* Editor de lista: busca + marcação de produtos (60 por vez, como o catálogo).
    O editor é um painel da aba, não um modal — o vendedor vê a lista e os
    produtos na mesma tela. */
-let editorTipo = null, editorId = null, editorSel = null, editorPrecos = null, editorQuery = '', editorShown = 60;
+let editorTipo = null, editorId = null, editorSel = null, editorPrecos = null, editorValidades = null, editorQuery = '', editorShown = 60;
 function openCatalogoEditor(id){
   const lista = findCatalogo(id); if(!lista) return;
   editorTipo = 'catalogo'; editorId = id; editorSel = new Set((lista.itens || []).map(String)); editorPrecos = null; editorQuery = ''; editorShown = 60;
@@ -3837,8 +3841,8 @@ function openCatalogoEditor(id){
 }
 function openPromocaoEditor(id){
   const lista = findPromocao(id); if(!lista) return;
-  editorTipo = 'promocao'; editorId = id; editorSel = new Set((lista.itens || []).map(it => String(it.id))); editorPrecos = {};
-  (lista.itens || []).forEach(it => { if(it && it.preco != null) editorPrecos[String(it.id)] = it.preco; });
+  editorTipo = 'promocao'; editorId = id; editorSel = new Set((lista.itens || []).map(it => String(it.id))); editorPrecos = {}; editorValidades = {};
+  (lista.itens || []).forEach(it => { if(it && it.preco != null) editorPrecos[String(it.id)] = it.preco; if(it && it.validadeProduto) editorValidades[String(it.id)] = it.validadeProduto; });
   editorQuery = ''; editorShown = 60;
   $('#promocao-editor-title').textContent = 'Editar promoção: ' + lista.nome;
   $('#promocao-editor-nome').value = lista.nome;
@@ -3882,7 +3886,8 @@ function renderPromocaoEditor(){
   html += sel.map(p => {
     const pv = editorPrecos[String(p.id)];
     return '<div class="list-row"><div class="editor-thumb" data-action="open-product-modal" data-id="' + esc(p.id) + '" style="cursor:pointer" title="Toque para trocar a foto">' + photoHtml(p, false) + '</div><div style="flex:1;min-width:0"><strong>' + esc(p.nome) + '</strong><div class="meta">' + esc(p.embalagem || '') + '</div>' + modeToggleHtml(p) + '</div>' +
-      '<input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Preço R$" value="' + (pv != null ? pv : '') + '" data-change="promo-price" data-id="' + esc(p.id) + '" style="width:110px;flex:none" aria-label="Preço promocional de ' + esc(p.nome) + '">' +
+      '<div style="flex:none;display:flex;flex-direction:column;gap:6px"><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Preço R$" value="' + (pv != null ? pv : '') + '" data-change="promo-price" data-id="' + esc(p.id) + '" style="width:120px" aria-label="Preço promocional de ' + esc(p.nome) + '">' +
+      '<label class="small muted">Validade do lote<input type="date" value="' + ((editorValidades && editorValidades[String(p.id)]) || '') + '" data-change="promo-validade" data-id="' + esc(p.id) + '" style="width:120px;margin-top:3px" aria-label="Validade do lote de ' + esc(p.nome) + '"></label></div>' +
       '<button class="btn ghost small" data-action="remove-promo-item" data-id="' + esc(p.id) + '" style="flex:none" aria-label="Tirar ' + esc(p.nome) + ' da promoção">\u00d7</button></div>';
   }).join('') || '<div class="empty">Nenhum produto na promoção ainda. Busque abaixo para adicionar, ou cole a lista com preços.</div>';
   const more = $('#promocao-editor-more');
@@ -3937,6 +3942,13 @@ function onCatalogoPick(el){
     if(inp){ inp.disabled = !el.checked; if(!el.checked) inp.value = ''; }
   }
 }
+function onPromoValidade(el){
+  const id = el.dataset.id;
+  if(!editorValidades) editorValidades = {};
+  const v = validValidadeProduto(el.value || '');
+  if(el.value && !v){ toast('Data de validade inválida.', true); el.value = editorValidades[id] || ''; return; }
+  if(v) editorValidades[id] = v; else delete editorValidades[id];
+}
 function onPromoPrice(el){
   const id = el.dataset.id;
   const v = Number(el.value);
@@ -3964,7 +3976,7 @@ function savePromocaoEditor(){
   if((db.promocoes || []).some(l => l.id !== editorId && norm(l.nome) === norm(nome))){ toast('Já existe uma promoção com esse nome.'); return; }
   if(!editorSel.size){ toast('Escolha ao menos um produto em promoção.'); return; }
   lista.nome = nome; lista.validade = validade;
-  lista.itens = Array.from(editorSel).map(id => ({id, preco: editorPrecos[id] != null ? editorPrecos[id] : null}));
+  lista.itens = Array.from(editorSel).map(id => ({id, preco: editorPrecos[id] != null ? editorPrecos[id] : null, validadeProduto: (editorValidades && editorValidades[id]) || null}));
   saveDb(); renderPromocoes();
   closePromocaoEditor();
   toast('Promoção "' + nome + '" salva.');
@@ -4757,6 +4769,7 @@ function decodeCatalogo(raw, tipo){
   const catIds = {};
   CATALOGO.forEach(p => { catIds[String(p.id)] = true; });
   const pr = isPlainObj(data.pr) ? data.pr : {};
+  const vpMap = isPlainObj(data.vp) ? data.vp : {};
   const rm = new Set((Array.isArray(data.rm) ? data.rm : []).map(String));
   const un = isPlainObj(data.un) ? data.un : {};
   const md = isPlainObj(data.md) ? data.md : {};
@@ -4784,11 +4797,11 @@ function decodeCatalogo(raw, tipo){
       if(!idOk) throw new Error('invalid');
       if(rm.has(String(rawId))) return;
       const src = CATALOGO.find(p => Number(p.id) === Number(rawId)) || findProduct(rawId) || null;
-      if(src) itens.push({id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: null, unidadesPorCaixa: validUnidadesCaixa(un[String(src.id)]) || validUnidadesCaixa(src.unidadesPorCaixa), modoItem: md[String(src.id)] === 1 ? 's' : 'q'});
+      if(src) itens.push({id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: null, unidadesPorCaixa: validUnidadesCaixa(un[String(src.id)]) || validUnidadesCaixa(src.unidadesPorCaixa), validadeProduto: validadeFromLink(vpMap[String(src.id)]), modoItem: md[String(src.id)] === 1 ? 's' : 'q'});
     });
     (Array.isArray(data.c) ? data.c : []).forEach((obj, idx) => {
       if(!obj || typeof obj !== 'object') throw new Error('invalid');
-      itens.push({id: 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: typeof obj.f === 'string' ? obj.f.slice(0, 2000) : '', preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), _promoCents: obj.p != null ? obj.p : null, modoItem: obj.m === 1 ? 's' : 'q', categoria: cleanText(obj.g, 60), esgotado: obj.x === 1, duracaoMin: validDuracao(obj.du)});
+      itens.push({id: 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: typeof obj.f === 'string' ? obj.f.slice(0, 2000) : '', preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), validadeProduto: validadeFromLink(obj.v), _promoCents: obj.p != null ? obj.p : null, modoItem: obj.m === 1 ? 's' : 'q', categoria: cleanText(obj.g, 60), esgotado: obj.x === 1, duracaoMin: validDuracao(obj.du)});
     });
   }
   /* Lista vazia (ex.: todos os produtos descontinuados) não joga erro
@@ -5353,6 +5366,7 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'func-campo') renderAgenda();
   else if(el.dataset.change === 'catalogo-pick') onCatalogoPick(el);
   else if(el.dataset.change === 'promo-price') onPromoPrice(el);
+  else if(el.dataset.change === 'promo-validade') onPromoValidade(el);
 });
 document.addEventListener('input', e => {
   const el = e.target.closest('[data-input]');
