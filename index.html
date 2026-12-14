@@ -1284,7 +1284,7 @@ function decodeServico(data){
 function normSupabaseSettings(s){
   if(!s || typeof s !== 'object') return {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY};
   const url = typeof s.url === 'string' && s.url.trim().startsWith('https://') ? s.url.trim().replace(/\/+$/, '') : SB_PROJECT_URL;
-  const anonKey = typeof s.anonKey === 'string' ? s.anonKey.trim().slice(0, 500) : '';
+  const anonKey = typeof s.anonKey === 'string' && s.anonKey.trim() ? s.anonKey.trim().slice(0, 500) : SB_ANON_KEY;
   return {url, anonKey};
 }
 function sbConfig(){ return normSupabaseSettings(db.settings && db.settings.supabase); }
@@ -3336,11 +3336,14 @@ async function quoteUrlComPrevia(data){
     const longUrl = quoteUrl(data);
     return shortLinkFor(data, 'cotacao', longUrl);
   }
-  if(!workerPreviaUrl()){ toast('Cole a URL do Worker em Personalizar → Meus dados para usar a prévia com a sua marca.', true); return quoteUrl(data); }
+  if(!workerPreviaUrl()){ toast('Prévia com a sua marca sem endereço configurado: o link saiu curto, com a prévia padrão.', true); return shortLinkFor(data, 'cotacao', quoteUrl(data)); }
   toast('Preparando a página com a sua marca…');
   const page = await ensurePreviaPage();
-  if(!page){ toast('Não foi possível enviar a página com a sua marca. O link saiu com a prévia padrão.', true); return quoteUrl(data); }
-  return page + '#cotacao=' + b64url(data);
+  if(!page){ toast('Não foi possível enviar a página com a sua marca. O link saiu curto, com a prévia padrão.', true); return shortLinkFor(data, 'cotacao', quoteUrl(data)); }
+  const code = await saveShortLink(data, 'cotacao').catch(() => null);
+  if(code) return page + '?s=' + code;
+  toast('Não foi possível gerar o link seguro agora. Confira a conexão e toque em gerar de novo.', true);
+  return '';
 }
 async function generateLink(){
   draft.cliente = $('#draft-client').value.trim();
@@ -3693,6 +3696,10 @@ async function shortLinkFor(payload, tipo, longUrl){
      neste aparelho, sem conta, continua com o longo e o aviso. */
   if(sbSession && sbReady()){
     toast('Não foi possível gerar o link seguro agora. Confira a conexão e toque em gerar de novo.', true);
+    return '';
+  }
+  if(!sbLocalOnly()){
+    toast('Você está fora da sua conta, por isso o link sairia enorme e pode não abrir. Toque em Sair, entre de novo e gere o link — ele sai curto.', true);
     return '';
   }
   toast('Link longo gerado (uso só neste aparelho, sem conta). Ele é maior e não pode ser desativado depois.', true);
