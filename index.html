@@ -3680,8 +3680,25 @@ async function fetchShortLink(code){
     return j;
   }catch(e){ return null; }
 }
+async function subirFotosPendentes(produtos){
+  const pendentes = produtos.filter(p => p && String(p.foto || '').startsWith('data:'));
+  if(!pendentes.length) return 0;
+  if(!sbSession || !sbReady()) return pendentes.length;
+  toast('Enviando ' + pendentes.length + ' foto(s) do aparelho para a nuvem...');
+  for(const p of pendentes){
+    const blob = dataUrlToBlob(p.foto);
+    const pub = blob ? await uploadProductPhotoToStorage(blob, p.id).catch(() => '') : '';
+    if(pub) p.foto = pub;
+  }
+  saveDb();
+  return pendentes.filter(p => String(p.foto || '').startsWith('data:')).length;
+}
 async function catalogoLinkCurto(lista, tipo){
   if(!sellerDataOk()) return '';
+  const produtos = (lista.itens || []).map(ref => findProduct(ref.id != null ? ref.id : ref)).filter(Boolean);
+  const restantes = await subirFotosPendentes(produtos);
+  if(restantes && !confirm(restantes + ' foto(s) do aparelho não subiram para a nuvem e não vão aparecer para o cliente. Gere o link mesmo assim ou cancele e confira sua conexão/login.')) return '';
+  renderCatalog();
   const data = buildCatalogoData(lista, tipo);
   const longUrl = catalogoUrl(lista, tipo);
   const url = await shortLinkFor(data, tipo, longUrl);
