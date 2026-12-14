@@ -122,6 +122,9 @@ img{max-width:100%}
 .draft-item .emb{font-size:12px;color:var(--muted);display:block}
 .draft-item input{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 10px;min-height:44px;background:#fff}
 .draft-item .rm{border:1px solid var(--line);background:#fff;border-radius:10px;width:44px;height:44px;font-size:18px;color:var(--red)}
+.draft-item.promo-item{grid-template-columns:48px minmax(0,1fr) 44px;align-items:start}
+.draft-item.promo-item>input{grid-column:2}
+.draft-item.promo-item .rm{grid-column:3;grid-row:1}
 .link-box{background:var(--brand-soft);border:1px solid #cfe0ea;border-radius:14px;padding:16px;margin-top:14px}
 .link-box code{word-break:break-all;font-size:12px;display:block;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px;margin:8px 0}
 .list-row{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:16px;border:1px solid var(--line);border-radius:16px;margin:10px 0;background:var(--card);flex-wrap:wrap;box-shadow:var(--shadow)}
@@ -3885,10 +3888,14 @@ function renderPromocaoEditor(){
   let html = '<p class="small muted" style="margin:0 0 8px"><strong>Produtos da promoção (' + sel.length + ')</strong> — toque na foto para trocar ou adicionar a foto do produto ali mesmo.</p>';
   html += sel.map(p => {
     const pv = editorPrecos[String(p.id)];
-    return '<div class="list-row"><div class="editor-thumb" data-action="open-product-modal" data-id="' + esc(p.id) + '" style="cursor:pointer" title="Toque para trocar a foto">' + photoHtml(p, false) + '</div><div style="flex:1;min-width:0"><strong>' + esc(p.nome) + '</strong><div class="meta">' + esc(p.embalagem || '') + '</div>' + modeToggleHtml(p) + '</div>' +
-      '<div style="flex:none;display:flex;flex-direction:column;gap:6px"><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Preço R$" value="' + (pv != null ? pv : '') + '" data-change="promo-price" data-id="' + esc(p.id) + '" style="width:120px" aria-label="Preço promocional de ' + esc(p.nome) + '">' +
-      '<label class="small muted">Validade do lote<input type="date" value="' + ((editorValidades && editorValidades[String(p.id)]) || '') + '" data-change="promo-validade" data-id="' + esc(p.id) + '" style="width:120px;margin-top:3px" aria-label="Validade do lote de ' + esc(p.nome) + '"></label></div>' +
-      '<button class="btn ghost small" data-action="remove-promo-item" data-id="' + esc(p.id) + '" style="flex:none" aria-label="Tirar ' + esc(p.nome) + ' da promoção">\u00d7</button></div>';
+    const serv = usaServicos() && itemMode(p.id) === 's';
+    return '<div class="draft-item promo-item">' +
+      '<div class="editor-thumb" data-action="open-product-modal" data-id="' + esc(p.id) + '" style="cursor:pointer" title="Toque para trocar a foto">' + photoHtml(p, false) + '</div>' +
+      '<div><strong>' + esc(p.nome) + '</strong><span class="emb">' + esc(p.embalagem || '') + '</span>' + modeToggleHtml(p) +
+      (!serv ? '<label class="small muted" style="display:block;margin-top:6px">Validade do lote (opcional)<input type="date" aria-label="Validade do lote de ' + esc(p.nome) + '" value="' + ((editorValidades && editorValidades[String(p.id)]) || '') + '" data-change="promo-validade" data-id="' + esc(p.id) + '" style="margin-top:3px"></label>' : '') +
+      '</div>' +
+      '<input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Preço R$" value="' + (pv != null ? pv : '') + '" data-change="promo-price" data-id="' + esc(p.id) + '" aria-label="Preço promocional de ' + esc(p.nome) + '">' +
+      '<button class="rm" data-action="remove-promo-item" data-id="' + esc(p.id) + '" aria-label="Tirar ' + esc(p.nome) + ' da promoção">\u00d7</button></div>';
   }).join('') || '<div class="empty">Nenhum produto na promoção ainda. Busque abaixo para adicionar, ou cole a lista com preços.</div>';
   const more = $('#promocao-editor-more');
   if(q){
