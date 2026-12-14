@@ -2832,6 +2832,7 @@ function renderDraft(){
     '<button type="button" data-action="draft-mode" data-id="' + esc(it.id) + '" data-mode="s" class="' + (serv ? 'on' : '') + '" aria-pressed="' + serv + '">Marcar</button></span>' : '') +
     (!serv && draftUnidades(it) ? '<span class="small muted" style="display:block">Caixa com ' + draftUnidades(it) + ' unidades</span>' : '') +
     (!serv ? '<label class="small muted" style="display:block;margin-top:6px">Validade do lote (opcional)<input type="date" aria-label="Validade do lote de ' + esc(it.nome) + '" value="' + (draftValidade(it) || '') + '" data-change="draft-validade" data-id="' + esc(it.id) + '" style="margin-top:3px"></label>' : '') +
+    '<label class="small muted" style="display:block;margin-top:6px">Observação / condição comercial (opcional)<input type="text" maxlength="200" placeholder="Ex.: na caixa fechada sai a R$ 14,00" aria-label="Observação de ' + esc(it.nome) + '" value="' + esc(it.obs || '') + '" data-change="draft-obs" data-id="' + esc(it.id) + '" style="margin-top:3px"></label>' +
     (!serv && it.preco != null && metricPrice(it) ? '<span class="small muted" style="display:block">' + metricPrice(it) + '</span>' : '') +
     (it.preco == null ? '<span class="small" style="color:#8a6d00">Sem preço — será exibido “Vou verificar e já te passo o valor.”</span>' : '') + '</div>' +
     '<input type="text" inputmode="decimal" placeholder="Preço R$" aria-label="Preço de ' + esc(it.nome) + '" value="' + (it.preco != null ? String(it.preco).replace('.', ',') : '') + '" data-change="draft-price" data-id="' + esc(it.id) + '" data-price="' + esc(it.id) + '">' +
@@ -3058,6 +3059,9 @@ function buildQuoteDataV2(){
       return obj;
     })
   };
+  const ob = {};
+  draft.itens.forEach((it, idx) => { const o = String(it.obs || '').trim().slice(0,200); if(o) ob[idx] = o; });
+  if(Object.keys(ob).length) data.ob = ob;
   const tema = temaAtual();
   if(tema !== 'azul') data.t = tema;
   /* O WhatsApp e o nome do vendedor viajam sempre no link, para a página do
@@ -3212,6 +3216,7 @@ function decodeQuote(raw){
       return {id: 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: typeof it.f === 'string' ? it.f.slice(0, 2000) : '', preco: validLinkPrice(it.p), unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v), modoItem: it.m === 1 ? 's' : 'q', categoria: cleanText(it.g, 60), esgotado: it.x === 1, duracaoMin: validDuracao(it.du)};
     }).filter(Boolean);
     if(!itens.length) throw new Error('invalid');
+    if(isPlainObj(data.ob)) itens.forEach((it, idx) => { const o = cleanText(data.ob[idx], 200); if(o) it.obs = o; });
     /* Links antigos não trazem vendedor: todos são do Diogo. Links novos sempre trazem (generateLink exige os dados). */
   return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg), frete: validLinkPrice(data.fr) || 0, logo: validLogo(data.l) || sellerLogo(), pedido: decodePedido(data), ...decodeServico(data)};
   }
@@ -3546,6 +3551,10 @@ function promoPriceOf(lista, id){
   const it = (lista.itens || []).find(x => x && typeof x === 'object' && String(x.id) === String(id));
   return it && typeof it.preco === 'number' ? it.preco : null;
 }
+function promoObsOf(lista, id){
+  const it = (lista.itens || []).find(x => x && typeof x === 'object' && String(x.id) === String(id));
+  return it ? String(it.obs || '').trim().slice(0,200) : '';
+}
 function promoValidadeOf(lista, id){
   const it = (lista.itens || []).find(x => x && typeof x === 'object' && String(x.id) === String(id));
   return it ? validValidadeProduto(it.validadeProduto) : null;
@@ -3601,12 +3610,12 @@ function buildCatalogoData(lista, tipo){
            descontinuado continua compacto, para o `rm` cortar no cliente. */
         const ov = removed.has(id) ? null : catalogoCustomOverride(id);
         if(ov){
-          if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) ov.p = Math.round(pr * 100); const vv = promoValidadeOf(lista, id); if(vv) ov.v = validadeToLink(vv); }
+          if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) ov.p = Math.round(pr * 100); const vv = promoValidadeOf(lista, id); if(vv) ov.v = validadeToLink(vv); const oo = promoObsOf(lista, id); if(oo) ov.ob = oo; }
           if(itemMode(id) === 's') ov.m = 1;
           customs.push(ov);
         } else {
           ids.push(Number(id));
-          if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) (data.pr = data.pr || {})[id] = Math.round(pr * 100); const vv = promoValidadeOf(lista, id); if(vv) (data.vp = data.vp || {})[id] = validadeToLink(vv); }
+          if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) (data.pr = data.pr || {})[id] = Math.round(pr * 100); const vv = promoValidadeOf(lista, id); if(vv) (data.vp = data.vp || {})[id] = validadeToLink(vv); const oo = promoObsOf(lista, id); if(oo) (data.ob = data.ob || {})[id] = oo; }
         }
       }
       else {
@@ -3617,7 +3626,7 @@ function buildCatalogoData(lista, tipo){
         if(prd.duracaoMin) obj.du = prd.duracaoMin;
         const u = validUnidadesCaixa(prd.unidadesPorCaixa); if(u) obj.u = u;
         if(itemMode(id) === 's') obj.m = 1;
-        if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) obj.p = Math.round(pr * 100); const vv = promoValidadeOf(lista, id); if(vv) obj.v = validadeToLink(vv); }
+        if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) obj.p = Math.round(pr * 100); const vv = promoValidadeOf(lista, id); if(vv) obj.v = validadeToLink(vv); const oo = promoObsOf(lista, id); if(oo) obj.ob = oo; }
         customs.push(obj);
       }
     });
@@ -3845,7 +3854,7 @@ function renderPromocoes(){
 /* Editor de lista: busca + marcação de produtos (60 por vez, como o catálogo).
    O editor é um painel da aba, não um modal — o vendedor vê a lista e os
    produtos na mesma tela. */
-let editorTipo = null, editorId = null, editorSel = null, editorPrecos = null, editorValidades = null, editorQuery = '', editorShown = 60;
+let editorTipo = null, editorId = null, editorSel = null, editorPrecos = null, editorValidades = null, editorObs = null, editorQuery = '', editorShown = 60;
 function openCatalogoEditor(id){
   const lista = findCatalogo(id); if(!lista) return;
   editorTipo = 'catalogo'; editorId = id; editorSel = new Set((lista.itens || []).map(String)); editorPrecos = null; editorQuery = ''; editorShown = 60;
@@ -3858,8 +3867,8 @@ function openCatalogoEditor(id){
 }
 function openPromocaoEditor(id){
   const lista = findPromocao(id); if(!lista) return;
-  editorTipo = 'promocao'; editorId = id; editorSel = new Set((lista.itens || []).map(it => String(it.id))); editorPrecos = {}; editorValidades = {};
-  (lista.itens || []).forEach(it => { if(it && it.preco != null) editorPrecos[String(it.id)] = it.preco; if(it && it.validadeProduto) editorValidades[String(it.id)] = it.validadeProduto; });
+  editorTipo = 'promocao'; editorId = id; editorSel = new Set((lista.itens || []).map(it => String(it.id))); editorPrecos = {}; editorValidades = {}; editorObs = {};
+  (lista.itens || []).forEach(it => { if(it && it.preco != null) editorPrecos[String(it.id)] = it.preco; if(it && it.validadeProduto) editorValidades[String(it.id)] = it.validadeProduto; if(it && it.obs) editorObs[String(it.id)] = it.obs; });
   editorQuery = ''; editorShown = 60;
   $('#promocao-editor-title').textContent = 'Editar promoção: ' + lista.nome;
   $('#promocao-editor-nome').value = lista.nome;
@@ -3907,6 +3916,7 @@ function renderPromocaoEditor(){
       '<div class="editor-thumb" data-action="open-product-modal" data-id="' + esc(p.id) + '" style="cursor:pointer" title="Toque para trocar a foto">' + photoHtml(p, false) + '</div>' +
       '<div><strong>' + esc(p.nome) + '</strong><span class="emb">' + esc(p.embalagem || '') + '</span>' + modeToggleHtml(p) +
       (!serv ? '<label class="small muted" style="display:block;margin-top:6px">Validade do lote (opcional)<input type="date" aria-label="Validade do lote de ' + esc(p.nome) + '" value="' + ((editorValidades && editorValidades[String(p.id)]) || '') + '" data-change="promo-validade" data-id="' + esc(p.id) + '" style="margin-top:3px"></label>' : '') +
+      '<label class="small muted" style="display:block;margin-top:6px">Observação / condição comercial (opcional)<input type="text" maxlength="200" placeholder="Ex.: na caixa fechada sai a R$ 14,00" aria-label="Observação de ' + esc(p.nome) + '" value="' + esc((editorObs && editorObs[String(p.id)]) || '') + '" data-change="promo-obs" data-id="' + esc(p.id) + '" style="margin-top:3px"></label>' +
       '</div>' +
       '<input type="number" min="0" step="0.01" inputmode="decimal" placeholder="Preço R$" value="' + (pv != null ? pv : '') + '" data-change="promo-price" data-id="' + esc(p.id) + '" aria-label="Preço promocional de ' + esc(p.nome) + '">' +
       '<button class="rm" data-action="remove-promo-item" data-id="' + esc(p.id) + '" aria-label="Tirar ' + esc(p.nome) + ' da promoção">\u00d7</button></div>';
@@ -3997,7 +4007,7 @@ function savePromocaoEditor(){
   if((db.promocoes || []).some(l => l.id !== editorId && norm(l.nome) === norm(nome))){ toast('Já existe uma promoção com esse nome.'); return; }
   if(!editorSel.size){ toast('Escolha ao menos um produto em promoção.'); return; }
   lista.nome = nome; lista.validade = validade;
-  lista.itens = Array.from(editorSel).map(id => ({id, preco: editorPrecos[id] != null ? editorPrecos[id] : null, validadeProduto: (editorValidades && editorValidades[id]) || null}));
+  lista.itens = Array.from(editorSel).map(id => ({id, preco: editorPrecos[id] != null ? editorPrecos[id] : null, validadeProduto: (editorValidades && editorValidades[id]) || null, obs: (editorObs && editorObs[id]) || ''}));
   saveDb(); renderPromocoes();
   closePromocaoEditor();
   toast('Promoção "' + nome + '" salva.');
@@ -4601,6 +4611,7 @@ function buildOrderMessage(data, qtys, opts){
       return [cleanText(it.nome, 300), up != null ? 'Valor: ' + money(up) : 'Valor: Vou verificar e já te passo o valor.'].join('\n');
     }
     const p = [cleanText(it.nome, 300), 'Quantidade: ' + it.qty];
+    if(it.obs) p.push('Observação: ' + cleanText(it.obs, 200));
     if(up != null){ p.push('Preço unitário: ' + money(up)); p.push('Total: ' + money(it.qty * up)); }
     else p.push('Preço unitário: Vou verificar e já te passo o valor.');
     return p.join('\n');
@@ -4792,6 +4803,7 @@ function decodeCatalogo(raw, tipo){
   CATALOGO.forEach(p => { catIds[String(p.id)] = true; });
   const pr = isPlainObj(data.pr) ? data.pr : {};
   const vpMap = isPlainObj(data.vp) ? data.vp : {};
+  const obMap = isPlainObj(data.ob) ? data.ob : {};
   const rm = new Set((Array.isArray(data.rm) ? data.rm : []).map(String));
   const un = isPlainObj(data.un) ? data.un : {};
   const md = isPlainObj(data.md) ? data.md : {};
@@ -4819,11 +4831,11 @@ function decodeCatalogo(raw, tipo){
       if(!idOk) throw new Error('invalid');
       if(rm.has(String(rawId))) return;
       const src = CATALOGO.find(p => Number(p.id) === Number(rawId)) || findProduct(rawId) || null;
-      if(src) itens.push({id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: null, unidadesPorCaixa: validUnidadesCaixa(un[String(src.id)]) || validUnidadesCaixa(src.unidadesPorCaixa), validadeProduto: validadeFromLink(vpMap[String(src.id)]), modoItem: md[String(src.id)] === 1 ? 's' : 'q'});
+      if(src) itens.push({id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: null, unidadesPorCaixa: validUnidadesCaixa(un[String(src.id)]) || validUnidadesCaixa(src.unidadesPorCaixa), validadeProduto: validadeFromLink(vpMap[String(src.id)]), obs: cleanText(obMap[String(src.id)], 200), modoItem: md[String(src.id)] === 1 ? 's' : 'q'});
     });
     (Array.isArray(data.c) ? data.c : []).forEach((obj, idx) => {
       if(!obj || typeof obj !== 'object') throw new Error('invalid');
-      itens.push({id: 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: typeof obj.f === 'string' ? obj.f.slice(0, 2000) : '', preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), validadeProduto: validadeFromLink(obj.v), _promoCents: obj.p != null ? obj.p : null, modoItem: obj.m === 1 ? 's' : 'q', categoria: cleanText(obj.g, 60), esgotado: obj.x === 1, duracaoMin: validDuracao(obj.du)});
+      itens.push({id: 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: typeof obj.f === 'string' ? obj.f.slice(0, 2000) : '', preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), validadeProduto: validadeFromLink(obj.v), obs: cleanText(obj.ob, 200), _promoCents: obj.p != null ? obj.p : null, modoItem: obj.m === 1 ? 's' : 'q', categoria: cleanText(obj.g, 60), esgotado: obj.x === 1, duracaoMin: validDuracao(obj.du)});
     });
   }
   /* Lista vazia (ex.: todos os produtos descontinuados) não joga erro
@@ -4926,6 +4938,7 @@ function renderCustomerItems(){
     '<div style="min-width:0;flex:1"><h3>' + esc(p.nome) + '</h3><div class="muted small">' + esc(p.embalagem || '') + '</div>' +
     (!serv && p.unidadesPorCaixa ? '<div class="metric">Caixa com ' + p.unidadesPorCaixa + ' unidades</div>' : '') +
     (p.validadeProduto ? '<div class="metric">Validade: ' + formatValidade(p.validadeProduto) + '</div>' : '') +
+    (p.obs ? '<div class="small" style="margin-top:4px;font-weight:600">Observação: ' + esc(p.obs) + '</div>' : '') +
     (up != null ? '<div class="price">' + money(up) + '</div>' : '<div class="price pending">Vou verificar e já te passo o valor.</div>') +
     (mp ? '<div class="metric">' + mp + '</div>' : '') +
     control +
@@ -5368,6 +5381,7 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'usa-agendamento') updateServicoCampos();
   else if(el.dataset.change === 'draft-price') setDraftPrice(el.dataset.id, el.value);
   else if(el.dataset.change === 'draft-validade') setDraftValidade(el.dataset.id, el.value);
+  else if(el.dataset.change === 'draft-obs'){ const it = draft.itens.find(x => String(x.id) === String(el.dataset.id)); if(it){ it.obs = el.value.trim().slice(0,200); saveDraft(); } }
   else if(el.dataset.change === 'manual-qty') manualQty(Number(el.dataset.idx));
   else if(el.dataset.change === 'missing-file') useMissingFile(el, el.dataset.id);
   else if(el.dataset.change === 'draft-photo-file') useDraftPhotoFile(el, el.dataset.id);
@@ -5389,6 +5403,7 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'catalogo-pick') onCatalogoPick(el);
   else if(el.dataset.change === 'promo-price') onPromoPrice(el);
   else if(el.dataset.change === 'promo-validade') onPromoValidade(el);
+  else if(el.dataset.change === 'promo-obs'){ if(!editorObs) editorObs = {}; const v = el.value.trim().slice(0,200); if(v) editorObs[el.dataset.id] = v; else delete editorObs[el.dataset.id]; }
 });
 document.addEventListener('input', e => {
   const el = e.target.closest('[data-input]');
