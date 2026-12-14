@@ -3695,7 +3695,7 @@ async function subirFotosPendentes(produtos){
 }
 async function catalogoLinkCurto(lista, tipo){
   if(!sellerDataOk()) return '';
-  const produtos = (lista.itens || []).map(ref => findProduct(ref.id != null ? ref.id : ref)).filter(Boolean);
+  const produtos = lista.geral ? db.products : (lista.itens || []).map(ref => findProduct(ref && typeof ref === 'object' ? ref.id : ref)).filter(Boolean);
   const restantes = await subirFotosPendentes(produtos);
   if(restantes && !confirm(restantes + ' foto(s) do aparelho não subiram para a nuvem e não vão aparecer para o cliente. Gere o link mesmo assim ou cancele e confira sua conexão/login.')) return '';
   renderCatalog();
