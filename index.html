@@ -2449,8 +2449,12 @@ function useDraftPhotoFile(input, id){
     }
     const it = draft.itens.find(x => String(x.id) === String(id));
     if(it) it.foto = foto;
-    const p = findProduct(id);
-    if(p){ p.foto = foto; p.fotoRemoved = false; saveDb(); }
+    let p = findProduct(id);
+    if(!p && it){
+      p = {id: String(it.id), nome: it.nome, embalagem: it.embalagem || '', foto: '', editado: true};
+      db.products.unshift(p);
+    }
+    if(p){ p.foto = foto; p.fotoRemoved = false; p.editado = true; saveDb(); }
     saveDraft(); renderDraft(); renderCatalog();
     if(uploaded) toast('Foto adicionada e enviada para a nuvem. Ela aparece na página do cliente.');
     else if(tried) toast('Foto adicionada neste aparelho, mas não foi possível enviá-la para a nuvem por enquanto.', true);
@@ -2890,7 +2894,7 @@ function renderDraft(){
     const serv = usaServicos() && it.modo === 's';
     return '<div class="draft-item" data-draft-id="' + esc(it.id) + '">' +
     (it.foto
-      ? '<div style="cursor:zoom-in" data-action="open-lightbox" data-id="' + esc(it.id) + '">' + photoHtml(it) + '</div>'
+      ? '<label style="cursor:pointer;display:block" title="Toque para trocar a foto de ' + esc(it.nome) + '">' + photoHtml(it) + '<input type="file" accept="image/*" class="hidden" data-change="draft-photo-file" data-id="' + esc(it.id) + '"></label>'
       : '<label class="no-photo" style="cursor:pointer;display:grid;place-items:center;text-align:center" title="Adicionar foto de ' + esc(it.nome) + '">+ FOTO<input type="file" accept="image/*" class="hidden" data-change="draft-photo-file" data-id="' + esc(it.id) + '"></label>') +
     '<div><strong>' + esc(it.nome) + '</strong><span class="emb">' + esc(it.embalagem || '') + (it.qtdColagem && !serv ? ' · qtd. na colagem: ' + it.qtdColagem : '') + '</span>' +
     (usaServicos() ? '<span class="mode-toggle" role="group" aria-label="Como o cliente responde: ' + esc(it.nome) + '">' +
@@ -2898,6 +2902,7 @@ function renderDraft(){
     '<button type="button" data-action="draft-mode" data-id="' + esc(it.id) + '" data-mode="s" class="' + (serv ? 'on' : '') + '" aria-pressed="' + serv + '">Marcar</button></span>' : '') +
     (!serv && draftUnidades(it) ? '<span class="small muted" style="display:block">Caixa com ' + draftUnidades(it) + ' unidades</span>' : '') +
     (!serv ? '<label class="small muted" style="display:block;margin-top:6px">Validade do lote (opcional)<input type="date" aria-label="Validade do lote de ' + esc(it.nome) + '" value="' + (draftValidade(it) || '') + '" data-change="draft-validade" data-id="' + esc(it.id) + '" style="margin-top:3px"></label>' : '') +
+    (it.foto ? '<button type="button" class="btn ghost small" data-action="draft-photo-remove" data-id="' + esc(it.id) + '" style="margin-top:6px">Remover foto</button><span class="small muted" style="display:block;margin-top:2px">Para trocar, toque na foto.</span>' : '') +
     '<label class="small muted" style="display:block;margin-top:6px">Observação / condição comercial (opcional)<input type="text" maxlength="200" placeholder="Ex.: na caixa fechada sai a R$ 14,00" aria-label="Observação de ' + esc(it.nome) + '" value="' + esc(it.obs || '') + '" data-change="draft-obs" data-id="' + esc(it.id) + '" style="margin-top:3px"></label>' +
     (!serv && it.preco != null && metricPrice(it) ? '<span class="small muted" style="display:block">' + metricPrice(it) + '</span>' : '') +
     (it.preco == null ? '<span class="small" style="color:#8a6d00">Sem preço — será exibido “Vou verificar e já te passo o valor.”</span>' : '') + '</div>' +
@@ -5389,6 +5394,7 @@ document.addEventListener('click', e => {
     case 'restore-product': restoreProduct(id); break;
     case 'use-missing-photo': useMissingPhoto(id, el); break;
     case 'remove-from-draft': removeFromDraft(id); break;
+    case 'draft-photo-remove': { const it = draft.itens.find(x => String(x.id) === String(id)); if(it){ it.foto = ''; const p = findProduct(id); if(p){ p.foto = ''; p.fotoRemoved = true; p.editado = true; saveDb(); } saveDraft(); renderDraft(); renderCatalog(); toast('Foto removida do painel e do catálogo.'); } break; }
     case 'draft-mode': setDraftMode(id, el.dataset.mode); break;
     case 'editor-mode': setEditorMode(id, el.dataset.mode); break;
     case 'save-servico': saveServicoSettings(); break;
