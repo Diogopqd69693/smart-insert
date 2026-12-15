@@ -2560,8 +2560,9 @@ function navigate(page, opts){
   /* Administração é só do Diogo: outro vendedor que tentar abrir cai no Painel. */
   if(page === 'admin' && !isDiogo()) page = 'painel';
   if(page === 'backup') page = 'personalizar';
-  if(page === currentPage){ showPage(page); return; }
+  if(page === currentPage){ showPage(page); if(page === 'pedidos') sbPullPedidos(); return; }
   showPage(page);
+  if(page === 'pedidos') sbPullPedidos();
   if(opts.push === false) return;
   try{ history.pushState({siPage: page}, ''); }catch(e){}
   navStack.push(page);
@@ -3120,7 +3121,7 @@ function buildQuoteDataV2(){
       }
       /* Item avulso ou com nome/embalagem editados: leva os dados junto,
          mas sem foto em data URL, pelo mesmo motivo do link longo. */
-      const obj = {n: it.nome, e: it.embalagem || '', f: String(it.foto || '').startsWith('data:') ? '' : (it.foto || ''), p: cents};
+      const obj = {id: String(it.id), n: it.nome, e: it.embalagem || '', f: String(it.foto || '').startsWith('data:') ? '' : (it.foto || ''), p: cents};
       if(it.categoria) obj.g = it.categoria;
       if(it.esgotado) obj.x = 1;
       if(it.duracaoMin) obj.du = it.duracaoMin;
