@@ -1249,8 +1249,8 @@ function validBloqueios(list){
 }
 function servicoSettings(){
   const st = db.settings || {};
-  return {agendamento: usaServicos() && !!st.agendamento, sinalPct: validSinalPct(st.sinalPct),
-    observacao: String(st.observacaoCliente || '').trim().slice(0, 300),
+  return {agendamento: usaServicos() && !!st.agendamento, sinalPct: usaServicos() ? validSinalPct(st.sinalPct) : 0,
+    observacao: usaServicos() ? String(st.observacaoCliente || '').trim().slice(0, 300) : '',
     funcionamento: validFuncionamento(st.funcionamento), bloqueios: validBloqueios(st.bloqueios)};
 }
 /* Campos de serviço no payload do link: só entram quando ligados, para o
@@ -2679,17 +2679,64 @@ function renderCatalog(){
 }
 function loadMore(){ catalogShown += BATCH; renderCatalog(); }
 const TERMOS_VERSAO = '2026-12-12';
+const APP_VERSAO = '2026-12-15';
+/* Texto canônico dos termos/privacidade exibidos em showTermos(): é dele
+   que sai o hash gravado no aceite do servidor. Mudou o texto da tela,
+   mude aqui e suba a TERMOS_VERSAO. */
+const TERMOS_TEXTO = [
+  'O que é: o Smart Insert ajuda vendedores a montar cotações, catálogos e promoções e receber pedidos e agendamentos pelo WhatsApp. O pedido é fechado entre vendedor e cliente no WhatsApp; o aplicativo não vende, não entrega e não processa pagamentos.',
+  'Responsabilidade do vendedor: preços, estoque, prazos, frete e condições anunciados nos links são de responsabilidade de quem os cadastra. Confira sempre antes de gerar o link.',
+  'Dados guardados: nome e WhatsApp da empresa, produtos, clientes cadastrados pelo vendedor, cotações e pedidos recebidos pelo link. Esses dados servem só para o funcionamento da conta e sincronizam entre os aparelhos do vendedor.',
+  'Dados dos clientes do vendedor: nome e WhatsApp que o vendedor cadastra, e o nome que o cliente informa na página do pedido, ficam na conta do vendedor. O vendedor é responsável por usar esses dados conforme a LGPD.',
+  'Compartilhamento: dados não são vendidos. A página do cliente abre sem login para quem tem o link; trate o link como documento da cotação.',
+  'Cópia e exclusão: em Personalizar, "Baixar meus dados" exporta tudo e "Excluir minha conta e meus dados" apaga a conta e os dados do servidor e do aparelho.',
+  'Fornecedor: Smart Insert, CNPJ 42.906.916/0001-55. Canal de privacidade e direitos do titular: pelo WhatsApp de suporte informado na venda.',
+  'Disponibilidade: o serviço pode passar por manutenção e ajustes. Links antigos podem deixar de abrir se forem desativados pelo vendedor.'
+].join('\n');
+async function sha256Hex(texto){
+  try{
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }catch(e){ return ''; }
+}
 function aceiteTermosOk(){
   const a = db.settings && db.settings.aceiteTermos;
   return !!(a && a.versao === TERMOS_VERSAO);
 }
-function registrarAceiteTermos(){
+let aceiteServidorTentado = false;
+/* Aceite persistente (15/12): grava local na hora e registra no servidor
+   na tabela imutável aceites_termos (usuário, versões, documento, hash do
+   texto, versão do app; data/hora é do servidor). Se a tabela ainda não
+   existir ou estiver sem internet, fica marcado servidor:false e o
+   registro é tentado de novo no próximo acesso logado — sem travar o uso. */
+async function registrarAceiteTermos(){
   db.settings = db.settings || {};
-  db.settings.aceiteTermos = {versao: TERMOS_VERSAO, privacidadeVersao: TERMOS_VERSAO, data: new Date().toISOString(), usuario: sbUserId() || '', documento: 'termos-e-privacidade-' + TERMOS_VERSAO};
+  const anterior = db.settings.aceiteTermos;
+  const aceite = {versao: TERMOS_VERSAO, privacidadeVersao: TERMOS_VERSAO,
+    data: (anterior && anterior.versao === TERMOS_VERSAO && anterior.data) || new Date().toISOString(),
+    usuario: sbUserId() || '', documento: 'termos-e-privacidade-' + TERMOS_VERSAO,
+    servidor: !!(anterior && anterior.versao === TERMOS_VERSAO && anterior.servidor)};
+  db.settings.aceiteTermos = aceite;
   saveDb();
+  if(aceite.servidor || !sbSession || !sbUserId()) return;
+  try{
+    const hash = await sha256Hex(TERMOS_VERSAO + '\n' + TERMOS_TEXTO);
+    if(!hash) return;
+    await sbRest('aceites_termos', {method: 'POST', prefer: 'return=minimal', body: {
+      owner_id: sbUserId(), termos_versao: TERMOS_VERSAO, privacidade_versao: TERMOS_VERSAO,
+      documento: aceite.documento, documento_hash: hash, app_versao: APP_VERSAO}});
+    aceite.servidor = true;
+    aceite.hash = hash;
+    saveDb();
+  }catch(e){ /* tenta de novo no próximo acesso */ }
 }
 function pedirAceiteTermos(){
-  if(aceiteTermosOk() || !sbSession) return;
+  if(!sbSession) return;
+  if(aceiteTermosOk()){
+    const a = db.settings.aceiteTermos;
+    if(!a.servidor && !aceiteServidorTentado){ aceiteServidorTentado = true; registrarAceiteTermos(); }
+    return;
+  }
   $('#modal-root').innerHTML =
     '<div class="modal-backdrop"><div class="modal"><h2>Termos de uso e privacidade</h2>' +
     '<p class="small">Para continuar usando o Smart Insert, leia e aceite os termos atualizados (versão ' + TERMOS_VERSAO + '). Resumo: você é responsável por preços, condições e imagens que cadastra; seus dados e os dos seus clientes servem só para o funcionamento da conta; você pode baixar ou excluir seus dados em Personalizar.</p>' +
@@ -2703,16 +2750,35 @@ async function excluirConta(){
   const conf = prompt('Excluir sua conta e TODOS os seus dados do servidor e deste aparelho, sem volta? Baixe a cópia antes, se quiser guardar. Para confirmar, digite EXCLUIR:');
   if(conf !== 'EXCLUIR') return;
   const uid_ = sbUserId();
+  /* Exclusão completa (15/12): a função excluir-conta no servidor apaga
+     arquivos (fotos/logos/prévia), tabelas e o usuário do login — a chave
+     administrativa nunca vem para o navegador. Se a função ainda não
+     estiver publicada no servidor, apaga as tabelas como antes e avisa
+     com honestidade o que ficou pendente, sem dizer que excluiu tudo. */
+  let completa = false;
   try{
-    for(const t of ['pedidos','links_curtos','clientes','cotacoes','produtos_custom','ultimos_precos','configuracoes']){
-      await sbRest(t, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(uid_), prefer: 'return=minimal'});
+    const c = sbConfig();
+    const ok = await sbEnsureToken();
+    if(ok){
+      const r = await fetch(c.url + '/functions/v1/excluir-conta', {method: 'POST',
+        headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': 'application/json'}, body: '{}'});
+      if(r.ok) completa = true;
+      else if(r.status !== 404 && r.status !== 401) throw new Error('HTTP ' + r.status);
     }
-    await sbRest('profiles', {method: 'DELETE', query: 'id=eq.' + encodeURIComponent(uid_), prefer: 'return=minimal'});
   }catch(e){ toast('Não foi possível excluir tudo no servidor. Nada foi apagado deste aparelho; tente de novo.', true); return; }
+  if(!completa){
+    try{
+      for(const t of ['pedidos','links_curtos','clientes','cotacoes','produtos_custom','ultimos_precos','configuracoes']){
+        await sbRest(t, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(uid_), prefer: 'return=minimal'});
+      }
+      await sbRest('profiles', {method: 'DELETE', query: 'id=eq.' + encodeURIComponent(uid_), prefer: 'return=minimal'});
+    }catch(e){ toast('Não foi possível excluir tudo no servidor. Nada foi apagado deste aparelho; tente de novo.', true); return; }
+  }
   try{ Object.keys(localStorage).filter(k => k.startsWith(KEY)).forEach(k => localStorage.removeItem(k)); }catch(e){}
   sbClearSession();
-  toast('Conta e dados excluídos.');
-  location.reload();
+  toast(completa ? 'Conta, arquivos e dados excluídos.' :
+    'Dados excluídos. O login e os arquivos enviados ainda serão removidos pelo suporte do Smart Insert.', !completa);
+  setTimeout(() => location.reload(), completa ? 0 : 4000);
 }
 function showTermos(){
   $('#modal-root').innerHTML =
@@ -4188,7 +4254,11 @@ function validFotoImport(v){
 function validateBackup(incoming){
   if(!isPlainObj(incoming)) throw new Error('O arquivo não é um backup válido.');
   if(incoming.formatVersion != null && incoming.formatVersion > BACKUP_FORMAT_VERSION) throw new Error('Este backup é de uma versão mais nova do aplicativo.');
-  if(!Array.isArray(incoming.products) || !incoming.products.length || incoming.products.length > 10000) throw new Error('O arquivo não contém uma lista de produtos.');
+  /* Catálogo vazio é válido para vendedor novo (15/12): só recusa arquivo
+     sem a lista ou grande demais; arquivo estranho sem formatVersion e
+     sem produtos continua recusado. */
+  if(!Array.isArray(incoming.products) || incoming.products.length > 10000 ||
+     (!incoming.products.length && incoming.formatVersion == null)) throw new Error('O arquivo não contém uma lista de produtos.');
   const seen = {};
   const products = incoming.products.map(p => {
     if(!isPlainObj(p) || typeof p.nome !== 'string' || !p.nome.trim()) throw new Error('O arquivo tem um produto sem nome.');
@@ -4197,6 +4267,9 @@ function validateBackup(incoming){
     seen[id] = true;
     const prod = {id, nome: p.nome.slice(0, 300), embalagem: typeof p.embalagem === 'string' ? p.embalagem.slice(0, 200) : '', foto: validFotoImport(p.foto || p.imageUrl), fotoRemoved: !!p.fotoRemoved, editado: !!p.editado};
     const u = validUnidadesCaixa(p.unidadesPorCaixa); if(u) prod.unidadesPorCaixa = u;
+    if(typeof p.categoria === 'string' && p.categoria.trim()) prod.categoria = p.categoria.slice(0, 60);
+    if(p.esgotado === true) prod.esgotado = true;
+    if(Number.isInteger(p.duracaoMin) && p.duracaoMin > 0 && p.duracaoMin <= 1440) prod.duracaoMin = p.duracaoMin;
     return prod;
   });
   if(Array.isArray(incoming.clients) && incoming.clients.length > 10000) throw new Error('O arquivo tem clientes demais.');
@@ -4251,6 +4324,12 @@ function validateBackup(incoming){
       observacaoCliente: typeof st.observacaoCliente === 'string' ? st.observacaoCliente.slice(0, 300) : '',
       funcionamento: validFuncionamento(st.funcionamento),
       bloqueios: validBloqueios(st.bloqueios),
+      usaServicos: st.usaServicos !== false,
+      aceiteTermos: (isPlainObj(st.aceiteTermos) && typeof st.aceiteTermos.versao === 'string')
+        ? {versao: st.aceiteTermos.versao.slice(0, 40), privacidadeVersao: String(st.aceiteTermos.privacidadeVersao || '').slice(0, 40),
+           data: String(st.aceiteTermos.data || '').slice(0, 40), usuario: String(st.aceiteTermos.usuario || '').slice(0, 60),
+           documento: String(st.aceiteTermos.documento || '').slice(0, 120), servidor: st.aceiteTermos.servidor === true}
+        : undefined,
       supabase: sbConfig() /* Rodada 48: conexão é por aparelho; backup não aponta o aplicativo para servidor de terceiro */
     }
   };
