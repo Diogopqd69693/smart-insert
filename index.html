@@ -1516,7 +1516,7 @@ function persist(key, value){
     return false;
   }
 }
-const saveDb = () => { persist(KEY, JSON.stringify(db)); updateStats(); schedulePush(); };
+const saveDb = () => { persist(KEY, JSON.stringify(db)); if(!sbApplying) sbMarkDirty(); updateStats(); schedulePush(); };
 const saveDraft = () => { persist(KEY + '.draft', JSON.stringify(draft)); updateStats(); };
 /* ---- Supabase: login e sincronização (Fase B) ----
    O painel do vendedor sincroniza com o banco; a página do cliente
@@ -1558,10 +1558,17 @@ async function sbAuthRequest(path, body, method){
   const headers = {'apikey': c.anonKey, 'Content-Type': 'application/json'};
   /* PUT /auth/v1/user (troca de senha) exige o Bearer do token de
      recuperação; login e cadastro ainda não têm sessão e não o enviam. */
-  if(sbSession && sbSession.access_token) headers.Authorization = 'Bearer ' + sbSession.access_token;
-  const r = await fetch(c.url + '/auth/v1' + path, {method: method || 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body)});
+  /* Rodada 60: Bearer so no PUT /user; login/refresh com token expirado no cabecalho eram recusados antes da senha. */
+  if(path === '/user' && sbSession && sbSession.access_token) headers.Authorization = 'Bearer ' + sbSession.access_token;
+  let r;
+  try{ r = await fetch(c.url + '/auth/v1' + path, {method: method || 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body)}); }
+  catch(e){ const err = new Error('sem conexão'); err.network = true; throw err; }
   const data = await r.json().catch(() => ({}));
-  if(!r.ok) throw new Error((data && (data.msg || data.message)) || ('HTTP ' + r.status));
+  if(!r.ok){
+    const err = new Error((data && (data.msg || data.message || data.error_description || data.error)) || ('HTTP ' + r.status));
+    err.status = r.status; err.code = (data && (data.error_code || data.code || data.error)) || '';
+    throw err;
+  }
   return data;
 }
 async function sbLogin(email, password){
@@ -1617,20 +1624,29 @@ async function sbCheckBlocked(){
   }catch(e){ return false; }
   return false;
 }
+/* Rodada 60: refresh distingue recusa definitiva (400/401) de falha
+   passageira (rede, 5xx). So a definitiva encerra a sessao. */
 async function sbRefresh(){
-  if(!sbSession || !sbSession.refresh_token) return false;
-  try{
-    const data = await sbAuthRequest('/token?grant_type=refresh_token', {refresh_token: sbSession.refresh_token});
-    if(!data.access_token) return false;
-    sbSaveSession({access_token: data.access_token, refresh_token: data.refresh_token || sbSession.refresh_token, expires_at: Date.now() + (data.expires_in || 3600) * 1000, user: sbSession.user});
-    return true;
-  }catch(e){ return false; }
+  if(!sbSession || !sbSession.refresh_token) return 'invalid';
+  for(let attempt = 0; attempt < 2; attempt++){
+    try{
+      const data = await sbAuthRequest('/token?grant_type=refresh_token', {refresh_token: sbSession.refresh_token});
+      if(!data.access_token) return 'invalid';
+      sbSaveSession({access_token: data.access_token, refresh_token: data.refresh_token || sbSession.refresh_token, expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1000, user: data.user || sbSession.user});
+      return 'ok';
+    }catch(e){
+      if(e && (e.status === 400 || e.status === 401)) return 'invalid';
+      if(attempt === 0) await new Promise(res => setTimeout(res, 600));
+    }
+  }
+  return 'network';
 }
 async function sbEnsureToken(){
   if(!sbSession) return false;
   if(sbTokenValid()) return true;
-  if(await sbRefresh()) return true;
-  sbClearSession();
+  const r = await sbRefresh();
+  if(r === 'ok') return true;
+  if(r === 'invalid') sbClearSession();
   return false;
 }
 async function sbRest(table, opts){
@@ -1693,8 +1709,20 @@ async function sbUpsert(table, rows, onConflict){
   if(!rows.length) return;
   await sbRest(table, {method: 'POST', query: 'on_conflict=' + onConflict, prefer: 'resolution=merge-duplicates,return=minimal', body: rows});
 }
-async function sbPush(){
+function sbLocalVazia(){
+  const st = db.settings || {};
+  const temProdutoProprio = (db.products || []).some(p => p.editado || p.fotoRemoved || p.unidadesPorCaixa || !/^\d+$/.test(String(p.id)));
+  return !(db.clients || []).length && !(db.cotacoes || []).length && !(db.catalogos || []).length &&
+    !(db.promocoes || []).length && !Object.keys(db.lastPrices || {}).length && !temProdutoProprio &&
+    !(db.removedCatalogIds || []).length && !(db.removedCustomProducts || []).length &&
+    !st.mensagem && !st.mensagemCatalogo && !st.mensagemPromocao && !st.logo;
+}
+async function sbPush(force){
   if(!sbReady() || !sbSession) return false;
+  /* Rodada 60: origem nova com base vazia nunca sincronizada nao empurra
+     (apagava configuracoes/listas do servidor); puxa primeiro. */
+  if(!force && !sbLastSync() && !sbLocalOwner() && sbLocalVazia()) return false;
+  const dirtyStamp = (() => { try{ return Number(localStorage.getItem(DIRTY_KEY) || 0); }catch(e){ return 0; } })();
   const full = (() => { try{ return localStorage.getItem(FULLRESYNC_KEY) === '1'; }catch(e){ return false; } })();
   await sbUpsert('clientes', sbClientRows(), 'owner_id,local_id');
   await sbUpsert('cotacoes', sbQuoteRows(), 'owner_id,local_id');
@@ -1764,7 +1792,8 @@ async function sbPush(){
   }
   sbSaveTombstones({clientes: [], cotacoes: []});
   sbSetLastSync(Date.now());
-  sbClearDirty();
+  const dirtyNow = (() => { try{ return Number(localStorage.getItem(DIRTY_KEY) || 0); }catch(e){ return 0; } })();
+  if(dirtyNow <= dirtyStamp) sbClearDirty();
   return true;
 }
 function sbRebuildFromServer(rows){
@@ -1852,17 +1881,22 @@ async function sbPullTable(t){
   return out;
 }
 async function sbPull(){
+  const dirtyStamp = (() => { try{ return Number(localStorage.getItem(DIRTY_KEY) || 0); }catch(e){ return 0; } })();
   const rows = {};
   for(const t of ['clientes', 'cotacoes', 'configuracoes', 'produtos_custom', 'ultimos_precos']){
     rows[t] = await sbPullTable(t);
   }
+  /* Rodada 60: edicao feita durante o pull nao e apagada; aborta e quem
+     chamou empurra a edicao e puxa de novo. */
+  const dirtyNow = (() => { try{ return Number(localStorage.getItem(DIRTY_KEY) || 0); }catch(e){ return 0; } })();
+  if(dirtyNow > dirtyStamp && dirtyNow > sbLastSync()) return null;
   sbApplying = true;
   try{
     db = sbRebuildFromServer(rows);
     persist(KEY, JSON.stringify(db));
   } finally { sbApplying = false; }
   sbSetLastSync(Date.now());
-  sbClearDirty();
+  if(dirtyNow <= dirtyStamp) sbClearDirty();
   return rows;
 }
 function sbSetStatus(text){
@@ -1900,8 +1934,18 @@ async function sbSync(){
       try{ localStorage.setItem(KEY + '.bak', JSON.stringify(db)); }catch(e){}
       sbClearDirty();
       toast('Este aparelho tinha dados de outra conta. Eles foram guardados em cópia de segurança e os seus dados foram carregados.');
-    } else if(sbIsDirty()) await sbPush();
-    await sbPull();
+      await sbPull();
+    } else if(!sbLastSync() && !localOwner && sbLocalVazia()){
+      sbClearDirty();
+      await sbPull();
+    } else {
+      for(let i = 0; i < 3; i++){
+        if(sbIsDirty()) await sbPush();
+        const pulled = await sbPull();
+        if(pulled) break;
+        if(i === 2) await sbPush();
+      }
+    }
     await sbPullPedidos();
     sbStampOwner();
     sbSetStatus('sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
@@ -2125,7 +2169,9 @@ function setLoginMode(mode){
 function loginShowError(msg, ok){
   const err = $('#login-error'); if(!err) return;
   err.textContent = msg; err.classList.remove('hidden');
-  err.style.color = ok ? 'var(--green)' : '';
+  err.setAttribute('role', 'alert');
+  err.style.color = ok ? 'var(--green)' : 'var(--red)';
+  err.style.fontWeight = '700'; err.style.fontSize = '15px';
 }
 function loginSubmit(){
   if(loginMode === 'signup') doSignup();
@@ -2293,7 +2339,12 @@ async function doLogin(){
     toast('Conectado ao banco. Sincronizando…');
     sbSync();
   }catch(e){
-    if(err){ err.textContent = 'E-mail ou senha inválidos.'; err.classList.remove('hidden'); }
+    let msg;
+    if(e && e.network) msg = 'Sem conexão com o servidor. Confira a internet e tente de novo — sua senha não foi recusada.';
+    else if(e && (e.status === 400 || e.status === 401 || /invalid|credentials/i.test(String(e.code || '') + ' ' + String(e.message || '')))) msg = 'E-mail ou senha incorretos. Confira e tente de novo.';
+    else msg = 'Não foi possível entrar agora (' + ((e && e.message) || 'erro') + '). Tente de novo em instantes.';
+    loginShowError(msg);
+    toast(msg, true);
   }
 }
 async function doLogout(){
@@ -2333,7 +2384,7 @@ async function migrateToCloud(){
   try{
     const ok = await sbEnsureToken();
     if(!ok) throw new Error('Sessão expirada. Entre novamente.');
-    await sbPush();
+    await sbPush(true);
     const counts = {clientes: db.clients.length, cotacoes: db.cotacoes.length, produtos: sbProductRows().length};
     sbSetStatus('dados enviados — sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
     toast('Dados enviados: ' + counts.clientes + ' cliente(s), ' + counts.cotacoes + ' cotação(ões), ' + counts.produtos + ' produto(s).');
@@ -5736,7 +5787,7 @@ window.addEventListener('hashchange', () => {
   }
 });
 window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, precoCaixaEfetivo, orderRecordItems, validFuncionamento, validBloqueios, slotsDoDia, validateBackup, parseBloqueioLine, bloqueioRange, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
-sbConfig, sbReady, sbLogin, sbSync, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
+sbConfig, sbReady, sbLogin, sbSync, sbPush, sbPull, sbEnsureToken, sbLocalVazia, saveDb, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
 sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
 buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes, catalogoLinkCurto, shortCode, shortUrl, saveShortLink, shortLinkFor, fetchShortLink, loadShortLink, showQuoteCustomer, showCustomerError, generateLink, quoteUrl, quoteUrlComPrevia,
 get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; }};
