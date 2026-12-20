@@ -1546,6 +1546,7 @@ function validAssinatura(a){
     assinaturaAtivaAte: validDataAssinatura(a.assinaturaAtivaAte),
     carenciaAte: validDataAssinatura(a.carenciaAte),
     aceiteAssinaturaEm: texto(a.aceiteAssinaturaEm, 40) || null,
+    canceladaEm: texto(a.canceladaEm, 40) || null,
     asaasCustomerId: texto(a.asaasCustomerId, 80),
     asaasSubscriptionId: texto(a.asaasSubscriptionId, 80),
     ownerId: texto(a.ownerId, 64)
@@ -1564,7 +1565,8 @@ function diffDiasISO(de, ate){
 }
 function estadoAssinatura(hoje){
   hoje = validDataAssinatura(hoje) || todayISO();
-  const base = {hoje, podeGerar: true, diasRestantes: null, fimDegustacao: null, assinatura: assinaturaAtual()};
+  const base = {hoje, podeGerar: true, diasRestantes: null, fimDegustacao: null, assinatura: assinaturaAtual(),
+    cancelada: !!(assinaturaAtual() && assinaturaAtual().canceladaEm)};
   if(!assinaturaFlagLigada()) return {...base, estado: 'desligado'};
   let dono = false;
   try{ dono = isDiogo(); }catch(e){}
@@ -1639,13 +1641,19 @@ function textoDiasDegustacao(dias){
 function renderAssinaturaAviso(){
   const box = $('#assinatura-aviso'); if(!box) return;
   const e = estadoAssinatura();
-  if(e.estado !== 'degustacao' && e.estado !== 'travado' && e.estado !== 'carencia'){
+  if(e.estado !== 'degustacao' && e.estado !== 'travado' && e.estado !== 'carencia' && e.estado !== 'assinante'){
     box.classList.add('hidden'); box.innerHTML = ''; return;
   }
   let titulo, texto, botao;
   if(e.estado === 'degustacao'){
     titulo = textoDiasDegustacao(e.diasRestantes);
     texto = 'Você está usando tudo grátis até ' + fmtDate(addDaysISO(e.fimDegustacao, -1)) + '. Depois, para continuar gerando links novos, a assinatura é R$ ' + ASSINATURA_PRECO_MES + '/mês — menos de R$ 2 por dia. Seus dados e os links já enviados continuam funcionando de qualquer jeito.';
+    botao = 'Ver assinatura';
+  }else if(e.estado === 'assinante'){
+    titulo = e.cancelada ? 'Assinatura cancelada.' : 'Assinatura ativa.';
+    texto = e.cancelada
+      ? 'Você continua usando tudo até ' + fmtDate(e.assinatura.assinaturaAtivaAte) + ', fim do período já pago, e nada mais será cobrado. Seus dados e os links já enviados continuam salvos.'
+      : 'Você usa tudo até ' + fmtDate(e.assinatura.assinaturaAtivaAte) + ' e renova por R$ ' + ASSINATURA_PRECO_MES + '/mês. Para cancelar, sem multa e sem fidelidade, toque em Ver assinatura.';
     botao = 'Ver assinatura';
   }else if(e.estado === 'carencia'){
     titulo = 'Pagamento da assinatura pendente.';
@@ -1680,9 +1688,11 @@ function primeiraCobrancaAssinatura(){
   const fim = addDaysISO(a.inicioDegustacao, ASSINATURA_DEGUSTACAO_DIAS);
   return fim > todayISO() ? fim : null;
 }
-function mostrarTelaAssinatura(){
+function mostrarTelaAssinatura(semAtualizar){
   const e = estadoAssinatura();
+  if(!semAtualizar) atualizarAssinaturaServidor(); /* confere cancelamento feito em outro aparelho */
   const acabou = e.estado === 'travado';
+  const gerenciar = e.estado === 'assinante' && !e.cancelada;
   const online = assinaturaOnlineDisponivel();
   const primeira = online ? primeiraCobrancaAssinatura() : null;
   const pagamento = !online
@@ -1697,14 +1707,143 @@ function mostrarTelaAssinatura(){
     '<div class="small" style="display:grid;gap:8px">' +
     '<p style="margin:0">Com a assinatura, você continua gerando links novos de cotação, catálogo e promoção, sem limite de links.</p>' +
     '<p style="margin:0">Seus dados continuam salvos e os links já enviados continuam funcionando, assinando ou não.</p>' +
-    pagamento +
+    (gerenciar ? '<p style="margin:0">Sua assinatura está ativa até <strong>' + fmtDate(e.assinatura.assinaturaAtivaAte) + '</strong> e renova por R$ ' + ASSINATURA_PRECO_MES + '/mês no Mercado Pago.</p>' : pagamento) +
+    blocoCancelamentoAssinatura(e) +
     '</div>' +
-    '<label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0;min-height:44px"><input type="checkbox" id="assinatura-aceite" style="width:22px;height:22px;margin-top:2px"><span class="small">Li e aceito assinar o Smart Insert por R$ ' + ASSINATURA_PRECO_MES + '/mês, até cancelar. Sei que nada é cobrado nesta tela.</span></label>' +
-    '<div id="assinatura-erro" class="small" style="margin-top:10px"></div>' +
-    '<div class="modal-actions"><button class="btn secondary" data-action="close-modal">Agora não</button>' +
-    '<button class="btn" data-action="assinar-agora">' + (online ? 'Assinar por R$ ' + ASSINATURA_PRECO_MES + '/mês' : 'Assinar — falar no WhatsApp') + '</button></div></div></div>';
+    (gerenciar
+      ? '<div class="modal-actions"><button class="btn secondary" data-action="close-modal">Fechar</button></div></div></div>'
+      : '<label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0;min-height:44px"><input type="checkbox" id="assinatura-aceite" style="width:22px;height:22px;margin-top:2px"><span class="small">Li e aceito assinar o Smart Insert por R$ ' + ASSINATURA_PRECO_MES + '/mês, até cancelar. Sei que nada é cobrado nesta tela.</span></label>' +
+        '<div id="assinatura-erro" class="small" style="margin-top:10px"></div>' +
+        '<div class="modal-actions"><button class="btn secondary" data-action="close-modal">Agora não</button>' +
+        '<button class="btn" data-action="assinar-agora">' + (online ? 'Assinar por R$ ' + ASSINATURA_PRECO_MES + '/mês' : 'Assinar — falar no WhatsApp') + '</button></div></div></div>');
   enhanceModal();
   if(!overlayOpen) pushOverlayState('modal');
+}
+/* ---- cancelamento em 1 clique (Rodada 68) ----
+   Cliente livre para sair quando quiser: botão visível na tela da
+   assinatura, confirmação simples, sem multa, sem fidelidade, sem
+   retenção. Quem cancela de verdade é a função cancelar-assinatura
+   no servidor (Mercado Pago + estado); aqui só chama e mostra o
+   resultado. Erro vira aviso claro, nunca finge cancelamento. */
+function podeCancelarAssinatura(){
+  try{
+    if(!sbSession || !sbUserId() || isDiogo()) return false;
+    const a = assinaturaAtual();
+    if(!a || a.plano === 'piloto' || a.plano === 'dono') return false;
+    return true;
+  }catch(e){ return false; }
+}
+function blocoCancelamentoAssinatura(e){
+  const a = e.assinatura;
+  if(e.cancelada){
+    const ate = a && a.assinaturaAtivaAte && e.hoje <= a.assinaturaAtivaAte
+      ? ' Você continua usando tudo até ' + fmtDate(a.assinaturaAtivaAte) + ', fim do período já pago.' : '';
+    return '<p style="margin:0"><strong>Assinatura cancelada.</strong>' + ate +
+      ' Nada mais será cobrado. Seus dados e os links já enviados continuam salvos; para voltar, é só assinar de novo quando quiser.</p>';
+  }
+  if(!podeCancelarAssinatura()) return '';
+  const rotulo = e.estado === 'degustacao'
+    ? 'Encerrar degustação' : 'Cancelar assinatura';
+  return '<div style="border-top:1px solid var(--border,#ddd);padding-top:10px">' +
+    '<p style="margin:0 0 8px">Você é livre para sair quando quiser: sem multa, sem fidelidade e sem precisar falar com ninguém. Cancelando, você usa até o fim do período já pago e seus dados e links já enviados continuam salvos.</p>' +
+    '<button class="btn secondary" data-action="cancelar-assinatura">' + rotulo + '</button></div>';
+}
+function confirmarCancelamentoAssinatura(){
+  const e = estadoAssinatura();
+  const degustacao = e.estado === 'degustacao';
+  const texto = degustacao
+    ? 'Encerrar sua degustação grátis agora? Nada será cobrado, sem multa e sem fidelidade. Seus dados e os links já enviados continuam salvos, e você pode assinar depois quando quiser.'
+    : 'Cancelar sua assinatura agora? Sem multa e sem fidelidade: nada mais será cobrado e você continua usando tudo até o fim do período já pago. Seus dados e os links já enviados continuam salvos.';
+  $('#modal-root').innerHTML =
+    '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>' +
+    (degustacao ? 'Encerrar degustação' : 'Cancelar assinatura') + '</h2>' +
+    '<p style="margin:6px 0">' + esc(texto) + '</p>' +
+    '<div id="cancelar-erro" class="small" style="margin-top:10px"></div>' +
+    '<div class="modal-actions"><button class="btn secondary" data-action="ver-assinatura">Voltar</button>' +
+    '<button class="btn" data-action="confirmar-cancelar-assinatura">' +
+    (degustacao ? 'Sim, encerrar' : 'Sim, cancelar') + '</button></div></div></div>';
+  enhanceModal();
+  if(!overlayOpen) pushOverlayState('modal');
+}
+async function cancelarAssinaturaOnline(){
+  const btn = document.querySelector('[data-action="confirmar-cancelar-assinatura"]');
+  const erroBox = $('#cancelar-erro');
+  if(erroBox) erroBox.innerHTML = '';
+  if(btn){ btn.disabled = true; btn.textContent = 'Cancelando...'; }
+  try{
+    const ok = await sbEnsureToken();
+    if(!ok) throw new Error('Sua sessão expirou. Entre de novo para cancelar, ou fale pelo WhatsApp que cancelamos para você, sem multa.');
+    const c = sbConfig();
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 20000) : null;
+    let r;
+    try{
+      r = await fetch(c.url + '/functions/v1/cancelar-assinatura', {method: 'POST',
+        headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': 'application/json'},
+        body: JSON.stringify({}),
+        signal: ctrl ? ctrl.signal : undefined});
+    }finally{ if(timer) clearTimeout(timer); }
+    const data = await r.json().catch(() => ({}));
+    if(r.ok && data && data.ok){
+      const a = assinaturaAtual() || {plano: 'degustacao', inicioDegustacao: null,
+        assinaturaAtivaAte: null, carenciaAte: null, aceiteAssinaturaEm: null,
+        asaasCustomerId: '', asaasSubscriptionId: '', ownerId: sbUserId() || ''};
+      a.canceladaEm = new Date().toISOString();
+      if(data.inicio_degustacao) a.inicioDegustacao = data.inicio_degustacao;
+      db.settings = db.settings || {};
+      db.settings.assinatura = a;
+      saveDb();
+      renderAssinaturaAviso();
+      const msg = data.mensagem || 'Assinatura cancelada, sem multa e sem fidelidade. Nada mais será cobrado.';
+      $('#modal-root').innerHTML =
+        '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Cancelamento confirmado</h2>' +
+        '<p style="margin:6px 0">' + esc(msg) + '</p>' +
+        '<div class="modal-actions"><button class="btn" data-action="close-modal">Entendi</button></div></div></div>';
+      enhanceModal();
+      toast(msg);
+      return true;
+    }
+    throw new Error((data && data.mensagem) ||
+      'Não foi possível cancelar agora. Sua assinatura continua como estava; tente de novo ou fale pelo WhatsApp.');
+  }catch(e){
+    const msg = (e && e.message) ||
+      'Não foi possível cancelar agora. Sua assinatura continua como estava; tente de novo ou fale pelo WhatsApp.';
+    if(erroBox) erroBox.innerHTML = '<p style="margin:0">' + esc(msg) + '</p>';
+    toast(msg, true);
+    if(btn){ btn.disabled = false; btn.textContent = 'Tentar de novo'; }
+    return false;
+  }
+}
+/* Lê a própria linha em assinaturas (RLS: só a sua) para a tela não
+   mostrar botão de cancelar para quem já cancelou em outro aparelho.
+   Falha de rede não muda nada nem trava a tela. */
+async function atualizarAssinaturaServidor(){
+  try{
+    if(!sbSession || !sbUserId() || isDiogo()) return false;
+    const rows = await sbRest('assinaturas', {query: 'select=plano,inicio_degustacao,assinatura_ativa_ate,carencia_ate,mp_status,cancelada_em&owner_id=eq.' + encodeURIComponent(sbUserId())});
+    const row = Array.isArray(rows) && rows[0];
+    if(!row) return false;
+    const atual = assinaturaAtual() || {};
+    const nova = validAssinatura({
+      plano: row.plano,
+      inicioDegustacao: typeof row.inicio_degustacao === 'string' ? row.inicio_degustacao.slice(0, 10) : atual.inicioDegustacao,
+      assinaturaAtivaAte: typeof row.assinatura_ativa_ate === 'string' ? row.assinatura_ativa_ate.slice(0, 10) : atual.assinaturaAtivaAte,
+      carenciaAte: typeof row.carencia_ate === 'string' ? row.carencia_ate.slice(0, 10) : atual.carenciaAte,
+      aceiteAssinaturaEm: atual.aceiteAssinaturaEm,
+      canceladaEm: row.cancelada_em || (row.mp_status === 'cancelled' ? (atual.canceladaEm || new Date().toISOString()) : null),
+      asaasCustomerId: atual.asaasCustomerId,
+      asaasSubscriptionId: atual.asaasSubscriptionId,
+      ownerId: sbUserId()
+    });
+    if(!nova) return false;
+    if(JSON.stringify(validAssinatura(db.settings && db.settings.assinatura)) === JSON.stringify(nova)) return false;
+    db.settings = db.settings || {};
+    db.settings.assinatura = nova;
+    saveDb();
+    renderAssinaturaAviso();
+    if($('#modal-root') && $('#modal-root').innerHTML) mostrarTelaAssinatura(true);
+    return true;
+  }catch(e){ return false; }
 }
 function registrarAceiteAssinaturaLocal(){
   /* Aceite expresso neste aparelho (data/hora e valor na tela). NÃO
@@ -6342,6 +6481,8 @@ document.addEventListener('click', e => {
     case 'ver-assinatura': mostrarTelaAssinatura(); break;
     case 'assinar-agora': assinarAgora(); break;
     case 'assinar-whatsapp': assinarWhatsApp(); break;
+    case 'cancelar-assinatura': confirmarCancelamentoAssinatura(); break;
+    case 'confirmar-cancelar-assinatura': cancelarAssinaturaOnline(); break;
     case 'delete-account': excluirConta(); break;
     case 'toggle-esgotado': toggleEsgotado(id); break;
     case 'add-client': addClient(); break;
@@ -6578,6 +6719,7 @@ buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo,
  assinaturaFlagLigada, assinaturaFlagServidorLigada, atualizarFlagAssinaturaServidor, estadoAssinatura, assinaturaBloqueiaLinkNovo, podeGerarLinkNovo, iniciarDegustacaoSeLigado,
  aceiteTermosOk, pedirAceiteTermos, produtoMetaAtual, validProdutoMeta, limparToast, renderSellerInfo,
  validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora,
+ podeCancelarAssinatura, confirmarCancelamentoAssinatura, cancelarAssinaturaOnline, atualizarAssinaturaServidor,
  assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
  ASSINATURA_PRECO_MES, ASSINATURA_DEGUSTACAO_DIAS};
 init();
