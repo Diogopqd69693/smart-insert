@@ -352,6 +352,7 @@ body{font-size:16px;letter-spacing:-.01em}
     <p class="muted small" style="margin:6px 0 10px">Três passos e você já está vendendo pelo link:</p>
     <div id="primeiros-passos-lista"></div>
   </div>
+  <div id="assinatura-aviso" class="link-box hidden" style="margin-bottom:14px" role="status"></div>
   <div id="profile-incomplete" class="link-box hidden" style="margin-bottom:14px"><strong>Complete os dados da sua empresa em Personalizar → Meus dados</strong><div class="btn-row" style="margin-top:8px"><button class="btn small" data-action="navigate" data-page="personalizar">Completar meus dados</button></div></div>
   <div class="panel">
     <div class="panel-head"><div><h2>Cotação atual</h2><p class="muted small" style="margin:0">Toque na foto de um produto no Catálogo ou cole a lista abaixo. O preço é digitado por você em cada cotação — o catálogo não tem preço fixo.</p></div>
@@ -695,6 +696,11 @@ body{font-size:16px;letter-spacing:-.01em}
   <div class="page-head"><div class="eyebrow">Administração</div><h1>Vendedores</h1><p class="muted" style="margin:0">Só o dono do Smart Insert vê esta aba. Ative ou bloqueie o acesso de cada vendedor do piloto gratuito.</p></div>
   <div class="panel">
     <div id="admin-list"></div>
+  </div>
+  <div class="panel"><h2>Assinatura e degustação de 7 dias</h2>
+    <p class="muted small" style="margin:6px 0 10px">Interruptor da Rodada 62, <strong>desligado por padrão</strong>. Desligado, nada muda para ninguém: vendedor novo e antigo usam tudo como hoje. Ligado <strong>neste aparelho</strong>, conta nova criada aqui entra em degustação de 7 dias e, sem assinatura, para de gerar link novo (dados e links já enviados continuam). Preço definido: R$ 59/mês, menos de R$ 2 por dia. Ainda não há cobrança: o botão de assinar leva ao WhatsApp e avisa que o pagamento online está em breve. Para valer em todos os aparelhos, o lançamento precisa da flag e da trava no servidor (desenho em comercial/integracao-asaas-desenho.md) — não ligue para vender antes disso.</p>
+    <label style="display:flex;gap:10px;align-items:flex-start;min-height:44px"><input type="checkbox" id="assinatura-flag" data-change="assinatura-flag" style="width:22px;height:22px;margin-top:2px"><span>Ligar degustação/assinatura neste aparelho (teste do dono)</span></label>
+    <p class="small muted" id="assinatura-flag-estado" style="margin:8px 0 0"></p>
   </div>
   <div class="panel"><h2>Banco de dados (Supabase)</h2>
     <p class="muted small" id="sync-status">Sincronização: não configurada.</p>
@@ -1435,6 +1441,225 @@ function validPromocoes(v){
     itens: l.itens.slice(0, 5000).filter(it => it && typeof it === 'object' && validListaItemRef(it.id)).map(it => ({id: String(it.id), preco: (typeof it.preco === 'number' && Number.isFinite(it.preco) && it.preco > 0 && it.preco <= 1000000) ? Math.round(it.preco * 100) / 100 : null, precoCaixa: (typeof it.precoCaixa === 'number' && Number.isFinite(it.precoCaixa) && it.precoCaixa > 0 && it.precoCaixa <= 1000000) ? Math.round(it.precoCaixa * 100) / 100 : null, precoUnidade: it.precoUnidade === 1 ? 1 : null, validadeProduto: validValidadeProduto(it.validadeProduto), obs: typeof it.obs === 'string' ? it.obs.slice(0, 200) : ''}))
   }));
 }
+/* ---- assinatura e degustação de 7 dias (Rodada 62) ----
+   ATRÁS DE INTERRUPTOR DESLIGADO POR PADRÃO: com a flag desligada, o
+   comportamento é idêntico ao de antes para todo mundo (nenhum aviso,
+   nenhuma trava, conta nova sem degustação). Só o Diogo liga, na aba
+   Administração (neste aparelho, para teste) ou virando o padrão numa
+   publicação autorizada por ele. O lançamento real exige a flag e a
+   trava no servidor — ver comercial/integracao-asaas-desenho.md.
+   Campos do estado (db.settings.assinatura; no servidor, colunas de
+   profiles com os mesmos nomes em snake_case, para o webhook do Asaas
+   destravar sem depender deste aparelho):
+     plano: 'degustacao' | 'assinante' | 'piloto' | 'dono'
+       ('piloto'/'dono' = isento; conta antiga sem o objeto = isenta,
+        nunca entra em degustação retroativa)
+     inicioDegustacao: 'AAAA-MM-DD' do dia da criação da conta
+       (degustação vale inicio..inicio+6; no dia inicio+7, sem
+        assinatura ativa, gerar link NOVO trava)
+     assinaturaAtivaAte: 'AAAA-MM-DD' até quando a assinatura paga
+       vale (webhook PAYMENT_CONFIRMED/RECEIVED grava/estende)
+     carenciaAte: 'AAAA-MM-DD' opcional (webhook PAYMENT_OVERDUE:
+       carência de 3 a 5 dias gerando link, com aviso, depois trava)
+     aceiteAssinaturaEm: ISO do aceite expresso da assinatura
+       (sem aceite registrado, nenhuma assinatura é criada)
+     asaasCustomerId / asaasSubscriptionId: ids do Asaas (futuro)
+     ownerId: UUID do dono do estado neste aparelho (estado de outra
+       conta neste aparelho é ignorado, nunca trava quem entrou)
+   Trava só gerar link novo (cotação/catálogo/promoção). Dados, edição,
+   prévia, pedidos e links já enviados continuam funcionando sempre.
+   Diogo (DIOGO_UUID) nunca trava. Dado quebrado/ausente = isento
+   (fail-open): nunca travar vendedor por erro nosso. */
+const ASSINATURA_PRECO_MES = 59;
+const ASSINATURA_DEGUSTACAO_DIAS = 7;
+const ASSINATURA_FLAG_PADRAO = false; /* desligado: nada muda */
+const ASSINATURA_FLAG_KEY = KEY + '.assinaturaFlag';
+function assinaturaFlagLigada(){
+  try{
+    const v = localStorage.getItem(ASSINATURA_FLAG_KEY);
+    if(v === '1') return true;
+    if(v === '0') return false;
+  }catch(e){}
+  return ASSINATURA_FLAG_PADRAO;
+}
+function validDataAssinatura(v){
+  if(typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const d = new Date(v + 'T12:00:00');
+  return (!isNaN(d) && d.getFullYear() === Number(v.slice(0, 4)) && d.getMonth() + 1 === Number(v.slice(5, 7)) && d.getDate() === Number(v.slice(8, 10))) ? v : null;
+}
+function validAssinatura(a){
+  if(!a || typeof a !== 'object' || Array.isArray(a)) return null;
+  if(['degustacao', 'assinante', 'piloto', 'dono'].indexOf(a.plano) < 0) return null;
+  const texto = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+  return {
+    plano: a.plano,
+    inicioDegustacao: validDataAssinatura(a.inicioDegustacao),
+    assinaturaAtivaAte: validDataAssinatura(a.assinaturaAtivaAte),
+    carenciaAte: validDataAssinatura(a.carenciaAte),
+    aceiteAssinaturaEm: texto(a.aceiteAssinaturaEm, 40) || null,
+    asaasCustomerId: texto(a.asaasCustomerId, 80),
+    asaasSubscriptionId: texto(a.asaasSubscriptionId, 80),
+    ownerId: texto(a.ownerId, 64)
+  };
+}
+function assinaturaAtual(){
+  const a = validAssinatura(db && db.settings && db.settings.assinatura);
+  if(!a) return null;
+  let uidAtual = '';
+  try{ uidAtual = sbUserId() || ''; }catch(e){}
+  if(a.ownerId && uidAtual && a.ownerId !== uidAtual) return null; /* estado de outra conta */
+  return a;
+}
+function diffDiasISO(de, ate){
+  return Math.round((new Date(ate + 'T12:00:00') - new Date(de + 'T12:00:00')) / 86400000);
+}
+function estadoAssinatura(hoje){
+  hoje = validDataAssinatura(hoje) || todayISO();
+  const base = {hoje, podeGerar: true, diasRestantes: null, fimDegustacao: null, assinatura: assinaturaAtual()};
+  if(!assinaturaFlagLigada()) return {...base, estado: 'desligado'};
+  let dono = false;
+  try{ dono = isDiogo(); }catch(e){}
+  if(dono) return {...base, estado: 'dono'};
+  const a = base.assinatura;
+  if(!a || a.plano === 'piloto' || a.plano === 'dono') return {...base, estado: 'isento'};
+  if(a.assinaturaAtivaAte && hoje <= a.assinaturaAtivaAte) return {...base, estado: 'assinante'};
+  if(a.carenciaAte && hoje <= a.carenciaAte) return {...base, estado: 'carencia'};
+  if(a.plano === 'assinante' && !a.assinaturaAtivaAte) return {...base, estado: 'isento'}; /* sem data, não trava */
+  if(!a.inicioDegustacao) return {...base, estado: 'isento'}; /* dado incompleto, não trava */
+  const fim = addDaysISO(a.inicioDegustacao, ASSINATURA_DEGUSTACAO_DIAS);
+  const dias = diffDiasISO(hoje, fim);
+  if(dias > 0) return {...base, estado: 'degustacao', diasRestantes: dias, fimDegustacao: fim};
+  return {...base, estado: 'travado', podeGerar: false, diasRestantes: 0, fimDegustacao: fim};
+}
+function assinaturaBloqueiaLinkNovo(){ return !estadoAssinatura().podeGerar; }
+/* Porta única da trava: gerar link novo chama isto primeiro. Travado,
+   mostra a tela de assinatura (aviso claro, nunca recusa silenciosa). */
+function podeGerarLinkNovo(){
+  if(!assinaturaBloqueiaLinkNovo()) return true;
+  mostrarTelaAssinatura();
+  return false;
+}
+/* Conta nova criada com o interruptor ligado entra em degustação.
+   Desligado, ou conta que já tem estado, não mexe em nada. */
+function iniciarDegustacaoSeLigado(){
+  if(!assinaturaFlagLigada()) return false;
+  let dono = false;
+  try{ dono = isDiogo(); }catch(e){}
+  if(dono || assinaturaAtual()) return false;
+  db.settings = db.settings || {};
+  let uidAtual = '';
+  try{ uidAtual = sbUserId() || ''; }catch(e){}
+  db.settings.assinatura = {plano: 'degustacao', inicioDegustacao: todayISO(),
+    assinaturaAtivaAte: null, carenciaAte: null, aceiteAssinaturaEm: null,
+    asaasCustomerId: '', asaasSubscriptionId: '', ownerId: uidAtual};
+  return true;
+}
+/* Servidor manda quando tiver os campos canônicos (migração + webhook):
+   plano degustacao/assinante ou qualquer data presente. O 'piloto'
+   antigo da tabela profiles NÃO rebaixa degustação/assinatura local —
+   ele é só o padrão de quem entrou antes da assinatura existir. */
+function aplicarPerfilAssinatura(row){
+  if(!row || typeof row !== 'object') return false;
+  const canonico = row.plano === 'degustacao' || row.plano === 'assinante' ||
+    row.inicio_degustacao || row.assinatura_ativa_ate || row.carencia_ate;
+  if(!canonico) return false;
+  const atual = assinaturaAtual() || {};
+  let uidAtual = '';
+  try{ uidAtual = sbUserId() || ''; }catch(e){}
+  const nova = validAssinatura({
+    plano: row.plano,
+    inicioDegustacao: typeof row.inicio_degustacao === 'string' ? row.inicio_degustacao.slice(0, 10) : atual.inicioDegustacao,
+    assinaturaAtivaAte: typeof row.assinatura_ativa_ate === 'string' ? row.assinatura_ativa_ate.slice(0, 10) : atual.assinaturaAtivaAte,
+    carenciaAte: typeof row.carencia_ate === 'string' ? row.carencia_ate.slice(0, 10) : atual.carenciaAte,
+    aceiteAssinaturaEm: atual.aceiteAssinaturaEm,
+    asaasCustomerId: row.asaas_customer_id || atual.asaasCustomerId,
+    asaasSubscriptionId: row.asaas_subscription_id || atual.asaasSubscriptionId,
+    ownerId: uidAtual
+  });
+  if(!nova) return false;
+  db.settings = db.settings || {};
+  if(JSON.stringify(validAssinatura(db.settings.assinatura)) === JSON.stringify(nova)) return false;
+  db.settings.assinatura = nova;
+  try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){}
+  return true;
+}
+function textoDiasDegustacao(dias){
+  if(dias === 1) return 'Falta 1 dia da sua degustação grátis.';
+  return 'Faltam ' + dias + ' dias da sua degustação grátis.';
+}
+function renderAssinaturaAviso(){
+  const box = $('#assinatura-aviso'); if(!box) return;
+  const e = estadoAssinatura();
+  if(e.estado !== 'degustacao' && e.estado !== 'travado' && e.estado !== 'carencia'){
+    box.classList.add('hidden'); box.innerHTML = ''; return;
+  }
+  let titulo, texto, botao;
+  if(e.estado === 'degustacao'){
+    titulo = textoDiasDegustacao(e.diasRestantes);
+    texto = 'Você está usando tudo grátis até ' + fmtDate(addDaysISO(e.fimDegustacao, -1)) + '. Depois, para continuar gerando links novos, a assinatura é R$ ' + ASSINATURA_PRECO_MES + '/mês — menos de R$ 2 por dia. Seus dados e os links já enviados continuam funcionando de qualquer jeito.';
+    botao = 'Ver assinatura';
+  }else if(e.estado === 'carencia'){
+    titulo = 'Pagamento da assinatura pendente.';
+    texto = 'Você continua gerando links até ' + fmtDate(e.assinatura.carenciaAte) + '. Regularize para não parar. Seus dados e os links já enviados continuam funcionando de qualquer jeito.';
+    botao = 'Ver assinatura';
+  }else{
+    titulo = 'Sua degustação grátis acabou.';
+    texto = 'Seus dados continuam aqui e os links já enviados continuam funcionando. Para gerar links novos, assine por R$ ' + ASSINATURA_PRECO_MES + '/mês — menos de R$ 2 por dia.';
+    botao = 'Assinar agora';
+  }
+  box.innerHTML = '<strong>' + esc(titulo) + '</strong><p class="small" style="margin:6px 0 0">' + esc(texto) + '</p>' +
+    '<div class="btn-row" style="margin-top:8px"><button class="btn small" data-action="ver-assinatura">' + botao + '</button></div>';
+  box.classList.remove('hidden');
+}
+function mostrarTelaAssinatura(){
+  const e = estadoAssinatura();
+  const acabou = e.estado === 'travado';
+  $('#modal-root').innerHTML =
+    '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>' +
+    (acabou ? 'Sua degustação grátis acabou' : 'Assinatura do Smart Insert') + '</h2>' +
+    '<p style="margin:6px 0"><strong style="font-size:22px">R$ ' + ASSINATURA_PRECO_MES + '/mês</strong> <span class="muted">— menos de R$ 2 por dia</span></p>' +
+    '<div class="small" style="display:grid;gap:8px">' +
+    '<p style="margin:0">Com a assinatura, você continua gerando links novos de cotação, catálogo e promoção, sem limite de links.</p>' +
+    '<p style="margin:0">Seus dados continuam salvos e os links já enviados continuam funcionando, assinando ou não.</p>' +
+    '<p style="margin:0">Pagamento online em breve: hoje o botão abaixo só registra o seu aceite e abre o WhatsApp do Smart Insert para concluir. <strong>Nada é cobrado agora</strong> e nenhuma assinatura é criada sem o seu aceite.</p>' +
+    '</div>' +
+    '<label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0;min-height:44px"><input type="checkbox" id="assinatura-aceite" style="width:22px;height:22px;margin-top:2px"><span class="small">Li e aceito assinar o Smart Insert por R$ ' + ASSINATURA_PRECO_MES + '/mês, até cancelar. Sei que nada é cobrado nesta tela.</span></label>' +
+    '<div class="modal-actions"><button class="btn secondary" data-action="close-modal">Agora não</button>' +
+    '<button class="btn" data-action="assinar-agora">Assinar — falar no WhatsApp</button></div></div></div>';
+  enhanceModal();
+  if(!overlayOpen) pushOverlayState('modal');
+}
+function assinarAgora(){
+  const chk = $('#assinatura-aceite');
+  if(!chk || !chk.checked){
+    toast('Marque o aceite para continuar. Sem aceite, nenhuma assinatura é criada.', true);
+    if(chk) chk.focus();
+    return false;
+  }
+  /* Registra o aceite expresso (data/hora e valor na tela). NÃO marca
+     assinante nem libera link: quem destrava é o pagamento confirmado
+     (webhook futuro) — nada aqui simula pagamento feito. */
+  db.settings = db.settings || {};
+  const a = assinaturaAtual() || {plano: 'degustacao', inicioDegustacao: null, assinaturaAtivaAte: null,
+    carenciaAte: null, asaasCustomerId: '', asaasSubscriptionId: '', ownerId: ''};
+  a.aceiteAssinaturaEm = new Date().toISOString();
+  db.settings.assinatura = a;
+  saveDb();
+  const empresa = sellerName() ? ' (' + sellerName() + ')' : '';
+  const msg = 'Olá! Quero assinar o Smart Insert por R$ ' + ASSINATURA_PRECO_MES + '/mês' + empresa + '. Acabei de registrar o aceite no aplicativo.';
+  toast('Aceite registrado. Nada foi cobrado — conclua pelo WhatsApp.');
+  location.href = 'https://wa.me/' + DIOGO_WHATSAPP + '?text=' + encodeURIComponent(msg);
+  return true;
+}
+function renderAssinaturaAdmin(){
+  const chk = $('#assinatura-flag'); if(!chk) return;
+  chk.checked = assinaturaFlagLigada();
+  const st = $('#assinatura-flag-estado');
+  if(st) st.textContent = assinaturaFlagLigada()
+    ? 'Ligado neste aparelho: conta nova criada aqui entra em degustação de 7 dias.'
+    : 'Desligado: comportamento atual para todo mundo, sem aviso e sem trava.';
+}
+
 function loadDb(){
   try{
     const raw = localStorage.getItem(KEY);
@@ -1491,6 +1716,11 @@ function loadDb(){
     if(typeof db.settings.observacaoCliente !== 'string') db.settings.observacaoCliente = '';
     db.settings.funcionamento = validFuncionamento(db.settings.funcionamento);
     db.settings.bloqueios = validBloqueios(db.settings.bloqueios);
+    /* Assinatura (Rodada 62): estado inválido some (isento); ausente
+       continua ausente — conta antiga nunca entra em degustação. */
+    const assinaturaValida = validAssinatura(db.settings.assinatura);
+    if(assinaturaValida) db.settings.assinatura = assinaturaValida;
+    else delete db.settings.assinatura;
     db.itemModes = validItemModes(db.itemModes);
     /* Mescla o catálogo embutido novo com o salvo: produtos novos entram,
        foto embutida preenche produto salvo sem foto, e foto que o Diogo
@@ -1629,7 +1859,7 @@ async function ensureProfile(email, businessName, whatsapp){
   if(!sbUserId()) return false;
   try{
     const rows = await sbRest('profiles', {query: 'select=*&id=eq.' + encodeURIComponent(sbUserId())});
-    if(rows && rows.length) return true;
+    if(rows && rows.length){ aplicarPerfilAssinatura(rows[0]); return true; }
     const st = db.settings || {};
     await sbRest('profiles', {method: 'POST', prefer: 'return=minimal', body: {id: sbUserId(), email: email || (sbSession.user && sbSession.user.email) || '', business_name: businessName !== undefined ? businessName : (st.businessName || ''), whatsapp: digits(whatsapp !== undefined ? whatsapp : (st.whatsapp || '')), plano: isDiogo() ? 'dono' : 'piloto', status: 'ativo'}});
     return true;
@@ -1883,6 +2113,8 @@ function sbRebuildFromServer(rows){
       next.promocoes = validPromocoes(db.promocoes);
     }
   }
+  const assinaturaLocal = validAssinatura(db.settings && db.settings.assinatura);
+  if(assinaturaLocal) next.settings.assinatura = assinaturaLocal;
   next.settings.supabase = sbConfig(); /* a conexão é por aparelho: não viaja no banco */
   /* A página com a marca é cache por aparelho: o pull não a apaga. */
   next.settings.previaPaginaUrl = (db.settings && db.settings.previaPaginaUrl) || '';
@@ -1967,6 +2199,12 @@ function clearLocalOwnerState(){
     localStorage.removeItem(TOMBSTONES_KEY);
     localStorage.removeItem(FULLRESYNC_KEY);
   }catch(e){}
+  /* Assinatura (Rodada 62): estado do dono anterior não trava quem
+     entrou; o estado de quem acabou de criar a conta fica. */
+  try{
+    const a = db.settings && db.settings.assinatura;
+    if(a && a.ownerId && a.ownerId !== sbUserId()) delete db.settings.assinatura;
+  }catch(e){}
 }
 function sbStampOwner(){ const id = sbUserId(); if(id){ try{ localStorage.setItem(OWNER_KEY, id); }catch(e){} } }
 async function sbSync(){
@@ -2005,7 +2243,7 @@ async function sbSync(){
     await sbPullPedidos();
     sbStampOwner();
     sbSetStatus('sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
-    updateStats(); renderClients(); renderCotacoes(); renderDraft(); renderDraftPayments(); renderPersonalizar(); renderCatalog(); renderPedidos(); renderRelatorio();
+    updateStats(); renderClients(); renderCotacoes(); renderDraft(); renderDraftPayments(); renderPersonalizar(); renderCatalog(); renderPedidos(); renderRelatorio(); renderAssinaturaAviso();
     return true;
   }catch(e){
     sbSetStatus('a sincronizar — ' + (e && e.message ? e.message : 'sem conexão'));
@@ -2270,6 +2508,7 @@ async function doSignup(){
     db = defaultDb(false);
     db.settings.businessName = business;
     db.settings.whatsapp = wa;
+    iniciarDegustacaoSeLigado(); /* Rodada 62: só com interruptor ligado */
     draft.pagamentos = sellerPagamentos();
     sbStampOwner();
     saveDb();
@@ -2322,7 +2561,7 @@ function handleAuthHash(){
       sbSaveSession({access_token: token, refresh_token: params.get('refresh_token') || '', expires_at: Date.now() + expiresIn * 1000, user: {id: u.id, email: u.email || ''}});
       sbSetLocalOnly(false);
       if(type === 'recovery'){ showLogin(); setLoginMode('reset'); toast('Defina a nova senha.'); }
-      else { await ensureProfile(); showAdmin(); sbSync(); }
+      else { iniciarDegustacaoSeLigado(); await ensureProfile(); showAdmin(); sbSync(); }
     }catch(e){
       showLogin();
       loginShowError('Link inválido ou expirado. Peça outro link de confirmação.');
@@ -2334,6 +2573,7 @@ function renderAdminTab(){
   const t = $('#tab-admin'); if(t) t.classList.toggle('hidden', !isDiogo());
 }
 async function renderAdmin(){
+  renderAssinaturaAdmin();
   const list = $('#admin-list'); if(!list) return;
   if(!isDiogo()){ list.innerHTML = ''; return; }
   list.innerHTML = '<p class="muted small">Carregando…</p>';
@@ -2684,7 +2924,7 @@ function showPage(page){
   if(page === 'promocoes') renderPromocoes();
   if(page === 'pedidos') renderPedidos();
   if(page === 'relatorio') renderRelatorio();
-  if(page === 'painel'){ renderDraft(); renderProfileBanner(); renderPrimeirosPassos(); }
+  if(page === 'painel'){ renderDraft(); renderProfileBanner(); renderPrimeirosPassos(); renderAssinaturaAviso(); }
   if(page === 'admin') renderAdmin();
   if(page === 'personalizar') renderPersonalizar();
   updateBackButton();
@@ -3635,6 +3875,7 @@ async function quoteUrlComPrevia(data){
   return '';
 }
 async function generateLink(){
+  if(!podeGerarLinkNovo()) return ''; /* Rodada 62: degustação vencida sem assinatura */
   draft.cliente = $('#draft-client').value.trim();
   updateClientSuggestions();
   if(!draft.cliente){ toast('Informe o nome do cliente.'); $('#draft-client').focus(); return; }
@@ -4068,6 +4309,7 @@ async function subirFotosPendentes(produtos){
   return pendentes.filter(p => String(p.foto || '').startsWith('data:')).length;
 }
 async function catalogoLinkCurto(lista, tipo){
+  if(!podeGerarLinkNovo()) return ''; /* Rodada 62: catálogo e promoção */
   if(!sellerDataOk()) return '';
   const produtos = lista.geral ? db.products : (lista.itens || []).map(ref => findProduct(ref && typeof ref === 'object' ? ref.id : ref)).filter(Boolean);
   const restantes = await subirFotosPendentes(produtos);
@@ -4080,6 +4322,7 @@ async function catalogoLinkCurto(lista, tipo){
   return url;
 }
 function catalogoLink(lista, tipo){
+  if(!podeGerarLinkNovo()) return ''; /* Rodada 62 */
   if(!sellerDataOk()) return '';
   const url = catalogoUrl(lista, tipo);
   if(url.length > 6000) toast('Link muito longo (' + url.length + ' caracteres): a lista é grande demais e pode não abrir no celular. Divida em listas menores.', true);
@@ -4664,7 +4907,11 @@ function importData(file){
         'Confira se são os SEUS dados. Os dados atuais serão substituídos e a identidade acima passa a valer nos próximos links. Uma cópia de segurança da base atual será guardada automaticamente.';
       if(!confirm(resumo)) return;
       try{ localStorage.setItem(KEY + '.bak', JSON.stringify(db)); }catch(e){}
+      /* Assinatura (Rodada 62) é da conta, não do arquivo: importar
+         backup não cria nem apaga degustação/assinatura. */
+      const assinaturaDaConta = validAssinatura(db.settings && db.settings.assinatura);
       db = next;
+      if(assinaturaDaConta) db.settings.assinatura = assinaturaDaConta;
       try{ localStorage.setItem(FULLRESYNC_KEY, '1'); }catch(e){}
       saveDb(); renderCatalog(); renderClients(); renderCotacoes(); renderCatalogos(); renderPromocoes(); renderDraft(); renderPersonalizar();
       toast('Backup importado.');
@@ -5813,6 +6060,8 @@ document.addEventListener('click', e => {
     case 'import-products': importProducts(); break;
     case 'termos': showTermos(); break;
     case 'aceitar-termos': registrarAceiteTermos(); closeModal(); toast('Termos aceitos. Obrigado!'); break;
+    case 'ver-assinatura': mostrarTelaAssinatura(); break;
+    case 'assinar-agora': assinarAgora(); break;
     case 'delete-account': excluirConta(); break;
     case 'toggle-esgotado': toggleEsgotado(id); break;
     case 'add-client': addClient(); break;
@@ -5919,7 +6168,13 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target.closest('[data-change]');
   if(!el) return;
-  if(el.dataset.change === 'usa-servicos'){
+  if(el.dataset.change === 'assinatura-flag'){
+    if(!isDiogo()){ el.checked = assinaturaFlagLigada(); return; } /* só o dono liga */
+    try{ localStorage.setItem(ASSINATURA_FLAG_KEY, el.checked ? '1' : '0'); }catch(e){}
+    renderAssinaturaAdmin(); renderAssinaturaAviso();
+    toast(el.checked ? 'Degustação/assinatura ligada neste aparelho.' : 'Degustação/assinatura desligada. Nada muda para ninguém.');
+  }
+  else if(el.dataset.change === 'usa-servicos'){
     db.settings = db.settings || {};
     db.settings.usaServicos = !!el.checked;
     /* Desligar não apaga agendamento/sinal/observação guardados: eles
@@ -6038,7 +6293,10 @@ sbConfig, sbReady, sbLogin, sbSync, sbPush, sbPull, sbEnsureToken, sbLocalVazia,
 sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
 buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes, catalogoLinkCurto, shortCode, shortUrl, saveShortLink, shortLinkFor, fetchShortLink, loadShortLink, showQuoteCustomer, showCustomerError, generateLink, quoteUrl, quoteUrlComPrevia,
  waNumber, validLinkFoto, saveOrderRecord, sendWhatsApp, resetCustomerState, previewGenerated, openPreview, closePreview, agendamentoValido, setDraftPrice, usaServicos, sbSettingsRow, sbRebuildFromServer, pedidoSetStatus, pedidoDelete, revokeQuoteLink, fetchShortLink, get previewMode(){ return previewMode; }, get customerData(){ return customerData; },
- get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; }};
+ get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; },
+ assinaturaFlagLigada, estadoAssinatura, assinaturaBloqueiaLinkNovo, podeGerarLinkNovo, iniciarDegustacaoSeLigado,
+ validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora,
+ ASSINATURA_PRECO_MES, ASSINATURA_DEGUSTACAO_DIAS};
 init();
 </script>
 </body>
