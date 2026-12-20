@@ -1954,17 +1954,29 @@ function sbProductRows(){
     }
   });
   (db.removedCatalogIds || []).forEach(id => {
-    rows.push({owner_id: sbUserId(), local_id: 'cat-' + String(id), catalogo_id: String(id), origem: 'catalogo', nome: '', embalagem: '', foto: '', foto_removed: false, editado: false, removido: true});
+    rows.push({owner_id: sbUserId(), local_id: 'cat-' + String(id), catalogo_id: String(id), origem: 'catalogo', nome: '', embalagem: '', foto: '', foto_removed: false, editado: false, removido: true, unidades_por_caixa: null});
   });
   (db.removedCustomProducts || []).forEach(x => {
-    rows.push({owner_id: sbUserId(), local_id: String(x.id), catalogo_id: null, origem: 'custom', nome: x.nome, embalagem: x.embalagem || '', foto: x.foto || '', foto_removed: false, editado: false, removido: true});
+    rows.push({owner_id: sbUserId(), local_id: String(x.id), catalogo_id: null, origem: 'custom', nome: x.nome, embalagem: x.embalagem || '', foto: x.foto || '', foto_removed: false, editado: false, removido: true, unidades_por_caixa: null});
   });
   return rows;
 }
 function sbLastPriceRows(){ return Object.keys(db.lastPrices || {}).map(k => ({owner_id: sbUserId(), produto_id: String(k), preco: Number(db.lastPrices[k])})).filter(r => Number.isFinite(r.preco) && r.preco > 0); }
 async function sbUpsert(table, rows, onConflict){
   if(!rows.length) return;
-  await sbRest(table, {method: 'POST', query: 'on_conflict=' + onConflict, prefer: 'resolution=merge-duplicates,return=minimal', body: rows});
+  /* Rodada 63: o PostgREST recusa lote com chaves diferentes entre as
+     linhas (PGRST102 "All object keys must match") — ex.: produto ativo
+     com unidades_por_caixa e produto removido sem o campo. Normaliza
+     todas as linhas para o mesmo conjunto de chaves antes de enviar. */
+  const keys = [];
+  rows.forEach(r => Object.keys(r).forEach(k => { if(!keys.includes(k)) keys.push(k); }));
+  const norm = rows.map(r => { const o = {}; keys.forEach(k => { o[k] = (k in r) ? r[k] : null; }); return o; });
+  await sbRest(table, {method: 'POST', query: 'on_conflict=' + onConflict, prefer: 'resolution=merge-duplicates,return=minimal', body: norm});
+}
+let sbPushWarned = false;
+function sbWarnPushFail(msg){
+  sbSetStatus('a sincronizar — ' + msg);
+  if(!sbPushWarned){ sbPushWarned = true; toast('Seus dados não foram enviados para o banco: ' + msg, true); }
 }
 function sbLocalVazia(){
   const st = db.settings || {};
@@ -2234,19 +2246,20 @@ async function sbSync(){
       await sbPull();
     } else {
       for(let i = 0; i < 3; i++){
-        if(sbIsDirty()) await sbPush();
+        if(sbIsDirty() && !(await sbPush())) throw new Error('os dados deste aparelho são de outra conta e não foram enviados. Entre com a conta certa.');
         const pulled = await sbPull();
         if(pulled) break;
         if(i === 2) await sbPush();
       }
     }
     await sbPullPedidos();
+    sbPushWarned = false;
     sbStampOwner();
     sbSetStatus('sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
     updateStats(); renderClients(); renderCotacoes(); renderDraft(); renderDraftPayments(); renderPersonalizar(); renderCatalog(); renderPedidos(); renderRelatorio(); renderAssinaturaAviso();
     return true;
   }catch(e){
-    sbSetStatus('a sincronizar — ' + (e && e.message ? e.message : 'sem conexão'));
+    sbWarnPushFail(e && e.message ? e.message : 'sem conexão');
     return false;
   }finally{ sbSyncing = false; }
 }
@@ -2260,12 +2273,14 @@ function schedulePush(){
     if(sbSyncing){ schedulePush(); return; }
     try{
       const ok = await sbEnsureToken();
-      if(!ok){ sbSetStatus('sessão expirada — entre novamente'); return; }
+      if(!ok){ sbWarnPushFail('sua sessão expirou. Entre novamente para os dados voltarem a sincronizar.'); return; }
       if(await sbCheckBlocked()) return;
-      await sbPush();
+      const pushed = await sbPush();
+      if(!pushed){ sbWarnPushFail('os dados deste aparelho são de outra conta. Entre com a conta certa ou fale com o administrador.'); return; }
+      sbPushWarned = false;
       sbStampOwner();
       sbSetStatus('sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
-    }catch(e){ sbSetStatus('a sincronizar — ' + (e && e.message ? e.message : 'sem conexão')); }
+    }catch(e){ sbWarnPushFail(e && e.message ? e.message : 'sem conexão'); }
   }, 800);
 }
 /* ---- Pedidos recebidos (Rodada 14) ----
@@ -2697,7 +2712,8 @@ async function migrateToCloud(){
   try{
     const ok = await sbEnsureToken();
     if(!ok) throw new Error('Sessão expirada. Entre novamente.');
-    await sbPush(true);
+    if(!(await sbPush(true))) throw new Error('os dados deste aparelho são de outra conta. Entre com a conta certa para enviar.');
+    sbPushWarned = false;
     const counts = {clientes: db.clients.length, cotacoes: db.cotacoes.length, produtos: sbProductRows().length};
     sbSetStatus('dados enviados — sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
     toast('Dados enviados: ' + counts.clientes + ' cliente(s), ' + counts.cotacoes + ' cotação(ões), ' + counts.produtos + ' produto(s).');
