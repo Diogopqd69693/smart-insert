@@ -236,11 +236,17 @@ img{max-width:100%}
 
 @media(max-width:640px){
   .topbar .seller .seller-sub{display:none}
-  .topbar .seller{white-space:nowrap}
+  .topbar .seller{white-space:nowrap;flex:0 1 auto;min-width:0;max-width:34vw;overflow:hidden;text-overflow:ellipsis}
   .topbar .brand small{display:none}
-  .back-btn{padding:10px 12px}
-  .topbar .seller strong{font-size:13px}
-  .topbar-inner{padding:10px 14px}
+  .back-btn{padding:10px;flex:none}
+  .topbar .seller strong{font-size:13px;display:block;overflow:hidden;text-overflow:ellipsis}
+  .topbar-inner{padding:10px 14px;gap:8px}
+  .brand{flex:1 1 auto;min-width:0}
+  .brand>div{min-width:0}
+  .brand strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+  /* Rodada 65: com o botão Voltar visível, a saudação sai da frente no
+     celular — Voltar + marca + Sair cabem sem apertar nem sobrepor. */
+  .topbar-inner:has(#back-btn:not(.hidden)) .seller{display:none}
   .brand-logo{width:36px;height:36px}
   .form-grid{grid-template-columns:1fr}
   .customer-products{grid-template-columns:1fr}
@@ -1350,6 +1356,14 @@ function toast(msg, isErr){
   if(isErr) toastErrorUntil = Date.now() + ms;
   toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
 }
+/* Rodada 65: entrar na conta apaga o toast de erro anterior (ex.: senha
+   errada) — ele não pode ficar na tela depois do login certo, nem barrar
+   o aviso de sucesso que vem em seguida. */
+function limparToast(){
+  clearTimeout(toastTimer); toastErrorUntil = 0;
+  const t = $('#toast');
+  if(t){ t.classList.add('hidden'); t.classList.remove('err'); t.textContent = ''; }
+}
 function parseBRL(text){
   if(text == null) return null;
   let s = String(text).trim().replace(/^R\$\s*/i, '').replace(/\s/g, '');
@@ -1929,9 +1943,40 @@ async function sbRest(table, opts){
    (owner_id, catalogo_id) só permite uma linha por produto). */
 function sbClientRows(){ return db.clients.map(c => ({owner_id: sbUserId(), local_id: String(c.id), nome: c.nome, whatsapp: c.whatsapp || ''})); }
 function sbQuoteRows(){ return db.cotacoes.map(c => ({owner_id: sbUserId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
+/* Duração/categoria/esgotado por produto (Rodada 65): não têm coluna
+   própria em produtos_custom, então viajam no JSONB já existente
+   configuracoes.servico (campo produtoMeta), sem SQL novo. Se a coluna
+   servico ainda não existir no servidor, o fallback do sbPush tenta sem
+   ela e os metadados ficam só neste aparelho, sem travar o resto do sync
+   (preservação local da Rodada 64 continua valendo no pull). */
+function validProdutoMeta(m){
+  const out = {};
+  if(!m || typeof m !== 'object' || Array.isArray(m)) return out;
+  Object.keys(m).slice(0, 5000).forEach(id => {
+    const v = m[id];
+    if(!v || typeof v !== 'object' || Array.isArray(v) || String(id).length > 80) return;
+    const e = {};
+    if(typeof v.g === 'string' && v.g.trim()) e.g = v.g.trim().slice(0, 60);
+    if(v.x === 1 || v.x === true) e.x = 1;
+    const du = validDuracao(v.du); if(du) e.du = du;
+    if(Object.keys(e).length) out[String(id)] = e;
+  });
+  return out;
+}
+function produtoMetaAtual(){
+  const out = {};
+  (db.products || []).forEach(p => {
+    const e = {};
+    if(typeof p.categoria === 'string' && p.categoria.trim()) e.g = p.categoria.trim().slice(0, 60);
+    if(p.esgotado) e.x = 1;
+    const du = validDuracao(p.duracaoMin); if(du) e.du = du;
+    if(Object.keys(e).length) out[String(p.id)] = e;
+  });
+  return out;
+}
 function sbSettingsRow(){
   const st = db.settings || {};
-  const row = {owner_id: sbUserId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', mensagem_catalogo: st.mensagemCatalogo || '', mensagem_promocao: st.mensagemPromocao || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}, servico: {...servicoSettings(), itemModes: validItemModes(db.itemModes)}};
+  const row = {owner_id: sbUserId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', mensagem_catalogo: st.mensagemCatalogo || '', mensagem_promocao: st.mensagemPromocao || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}, servico: {...servicoSettings(), itemModes: validItemModes(db.itemModes), produtoMeta: produtoMetaAtual()}};
   /* O logo sincroniza quando cabe: URL sempre; upload comprimido só até
      50 KB — maior que isso, fica só neste aparelho e o resto do sync não
      trava (o fallback abaixo tenta sem o logo se a coluna não existir). */
@@ -1980,7 +2025,7 @@ function sbWarnPushFail(msg){
 }
 function sbLocalVazia(){
   const st = db.settings || {};
-  const temProdutoProprio = (db.products || []).some(p => p.editado || p.fotoRemoved || p.unidadesPorCaixa || !/^\d+$/.test(String(p.id)));
+  const temProdutoProprio = (db.products || []).some(p => p.editado || p.fotoRemoved || p.unidadesPorCaixa || p.categoria || p.esgotado || p.duracaoMin || !/^\d+$/.test(String(p.id)));
   return !(db.clients || []).length && !(db.cotacoes || []).length && !(db.catalogos || []).length &&
     !(db.promocoes || []).length && !Object.keys(db.lastPrices || {}).length && !temProdutoProprio &&
     !(db.removedCatalogIds || []).length && !(db.removedCustomProducts || []).length &&
@@ -2089,6 +2134,7 @@ function sbRebuildFromServer(rows){
   next.clients = (rows.clientes || []).map(r => ({id: String(r.local_id), nome: r.nome || '', whatsapp: r.whatsapp || ''}));
   next.cotacoes = (rows.cotacoes || []).map(r => ({id: String(r.local_id), cliente: r.cliente || '', validade: r.validade || '', itens: Array.isArray(r.itens) ? r.itens : [], url: r.url || '', criadoEm: r.criado_em || r.created_at || new Date().toISOString(), pagamentos: r.pagamentos ? normPagamentos(r.pagamentos) : null}));
   const cfg = (rows.configuracoes || [])[0];
+  let produtoMetaServidor = null; /* Rodada 65: null = servidor antigo/sem o campo */
   if(cfg){
     next.settings.businessName = cfg.business_name || next.settings.businessName;
     next.settings.whatsapp = cfg.whatsapp || next.settings.whatsapp;
@@ -2114,6 +2160,7 @@ function sbRebuildFromServer(rows){
       next.settings.funcionamento = validFuncionamento(cfg.servico.funcionamento);
       next.settings.bloqueios = validBloqueios(cfg.servico.bloqueios);
       next.itemModes = validItemModes(cfg.servico.itemModes);
+      if(isPlainObj(cfg.servico.produtoMeta)) produtoMetaServidor = validProdutoMeta(cfg.servico.produtoMeta);
     }
     /* Sem a coluna servico (migração não rodada), valem os valores deste
        aparelho, já preservados acima. */
@@ -2127,6 +2174,10 @@ function sbRebuildFromServer(rows){
   }
   const assinaturaLocal = validAssinatura(db.settings && db.settings.assinatura);
   if(assinaturaLocal) next.settings.assinatura = assinaturaLocal;
+  /* Aceite de termos (Rodada 65): é por conta e mora fora do db (chave
+     própria por usuário); o pull não pode apagá-lo nem pedir de novo. */
+  const aceiteConta = aceiteDaConta(sbUserId());
+  if(aceiteConta) next.settings.aceiteTermos = aceiteConta;
   next.settings.supabase = sbConfig(); /* a conexão é por aparelho: não viaja no banco */
   /* A página com a marca é cache por aparelho: o pull não a apaga. */
   next.settings.previaPaginaUrl = (db.settings && db.settings.previaPaginaUrl) || '';
@@ -2147,16 +2198,28 @@ function sbRebuildFromServer(rows){
       }
     }
   });
-  /* Categoria, esgotado e duração ainda não têm coluna no servidor:
-     valem neste aparelho e o pull não pode apagá-los (Rodada 64). */
-  const localPorId = {};
-  (db.products || []).forEach(pr => { localPorId[String(pr.id)] = pr; });
-  next.products.forEach(pr => {
-    const loc = localPorId[String(pr.id)]; if(!loc) return;
-    if(loc.categoria) pr.categoria = loc.categoria;
-    if(loc.esgotado) pr.esgotado = true;
-    if(loc.duracaoMin) pr.duracaoMin = loc.duracaoMin;
-  });
+  /* Categoria, esgotado e duração (Rodadas 64/65): com produtoMeta no
+     servidor, ele é a verdade da conta — inclusive limpar num aparelho
+     limpa nos outros, sem ressuscitar do aparelho antigo. Sem o campo
+     (servidor antigo ou coluna servico ausente), vale o deste aparelho
+     e o pull não apaga nada. */
+  if(produtoMetaServidor !== null){
+    next.products.forEach(pr => {
+      const m = produtoMetaServidor[String(pr.id)];
+      if(m && m.g) pr.categoria = m.g; else delete pr.categoria;
+      if(m && m.x) pr.esgotado = true; else delete pr.esgotado;
+      if(m && m.du) pr.duracaoMin = m.du; else delete pr.duracaoMin;
+    });
+  } else {
+    const localPorId = {};
+    (db.products || []).forEach(pr => { localPorId[String(pr.id)] = pr; });
+    next.products.forEach(pr => {
+      const loc = localPorId[String(pr.id)]; if(!loc) return;
+      if(loc.categoria) pr.categoria = loc.categoria;
+      if(loc.esgotado) pr.esgotado = true;
+      if(loc.duracaoMin) pr.duracaoMin = loc.duracaoMin;
+    });
+  }
   next.products = next.products.filter(pr => !next.removedCatalogIds.includes(String(pr.id)));
   (rows.ultimos_precos || []).forEach(r => { const v = Number(r.preco); if(Number.isFinite(v) && v > 0) next.lastPrices[String(r.produto_id)] = v; });
   return next;
@@ -2657,6 +2720,7 @@ function showLogin(){
   updateBackButton();
 }
 function showAdmin(){
+  limparToast(); /* Rodada 65: toast de senha errada some ao logar certo */
   $('#login-view').classList.add('hidden');
   $('#admin-view').classList.remove('hidden');
   renderSyncUI();
@@ -3100,11 +3164,35 @@ async function sha256Hex(texto){
     return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
   }catch(e){ return ''; }
 }
-function aceiteTermosOk(){
-  const a = db.settings && db.settings.aceiteTermos;
-  return !!(a && a.versao === TERMOS_VERSAO);
+/* Aceite por conta (Rodada 65): o aceite local mora em chave própria,
+   um registro por usuário, fora do db que o pull reconstrói — sobrevive
+   a sync e a sair/entrar no mesmo aparelho, e o aceite de uma conta
+   nunca vale para outra no mesmo aparelho. O espelho em
+   db.settings.aceiteTermos continua para exportação/conferência. */
+const ACEITES_KEY = KEY + '.aceites';
+function aceitesLocais(){
+  try{
+    const m = JSON.parse(localStorage.getItem(ACEITES_KEY) || 'null');
+    return (m && typeof m === 'object' && !Array.isArray(m)) ? m : {};
+  }catch(e){ return {}; }
 }
-let aceiteServidorTentado = false;
+function salvarAceiteLocal(a){
+  if(!a || !a.usuario) return;
+  const m = aceitesLocais(); m[a.usuario] = a;
+  try{ localStorage.setItem(ACEITES_KEY, JSON.stringify(m)); }catch(e){}
+}
+function aceiteDaConta(uid){
+  if(!uid) return null;
+  const m = aceitesLocais()[uid];
+  if(m && m.versao === TERMOS_VERSAO) return m;
+  /* Migração: aceite antigo guardado só no db, se for desta conta. */
+  const a = db.settings && db.settings.aceiteTermos;
+  if(a && a.versao === TERMOS_VERSAO && a.usuario === uid){ salvarAceiteLocal(a); return a; }
+  return null;
+}
+function aceiteTermosOk(){ return !!aceiteDaConta(sbUserId()); }
+const aceiteServidorTentado = {}; /* por usuário: troca de conta tenta de novo */
+const aceiteConsultaServidor = {}; /* por usuário: promessa da consulta ao servidor */
 /* Aceite persistente (15/12): grava local na hora e registra no servidor
    na tabela imutável aceites_termos (usuário, versões, documento, hash do
    texto, versão do app; data/hora é do servidor). Se a tabela ainda não
@@ -3112,12 +3200,13 @@ let aceiteServidorTentado = false;
    registro é tentado de novo no próximo acesso logado — sem travar o uso. */
 async function registrarAceiteTermos(){
   db.settings = db.settings || {};
-  const anterior = db.settings.aceiteTermos;
+  const anterior = aceiteDaConta(sbUserId());
   const aceite = {versao: TERMOS_VERSAO, privacidadeVersao: TERMOS_VERSAO,
     data: (anterior && anterior.versao === TERMOS_VERSAO && anterior.data) || new Date().toISOString(),
     usuario: sbUserId() || '', documento: 'termos-e-privacidade-' + TERMOS_VERSAO,
     servidor: !!(anterior && anterior.versao === TERMOS_VERSAO && anterior.servidor)};
   db.settings.aceiteTermos = aceite;
+  salvarAceiteLocal(aceite);
   saveDb();
   if(aceite.servidor || !sbSession || !sbUserId()) return;
   try{
@@ -3128,16 +3217,44 @@ async function registrarAceiteTermos(){
       documento: aceite.documento, documento_hash: hash, app_versao: APP_VERSAO}});
     aceite.servidor = true;
     aceite.hash = hash;
+    salvarAceiteLocal(aceite);
     saveDb();
   }catch(e){ /* tenta de novo no próximo acesso */ }
 }
-function pedirAceiteTermos(){
+async function pedirAceiteTermos(){
   if(!sbSession) return;
+  const uid = sbUserId();
+  if(!uid) return;
   if(aceiteTermosOk()){
-    const a = db.settings.aceiteTermos;
-    if(!a.servidor && !aceiteServidorTentado){ aceiteServidorTentado = true; registrarAceiteTermos(); }
+    const a = aceiteDaConta(uid);
+    if(a && !a.servidor && !aceiteServidorTentado[uid]){ aceiteServidorTentado[uid] = true; registrarAceiteTermos(); }
     return;
   }
+  /* Sem aceite neste aparelho: antes de pedir, confere uma vez se esta
+     conta já aceitou em outro aparelho (aceites_termos é legível pelo
+     próprio vendedor). Tabela ausente, sem rede ou demora: pede o
+     aceite normalmente — nunca trava o uso por causa da consulta. */
+  if(!aceiteConsultaServidor[uid]){
+    aceiteConsultaServidor[uid] = (async () => {
+      try{
+        const rows = await Promise.race([
+          sbRest('aceites_termos', {query: 'select=termos_versao,aceito_em&owner_id=eq.' + encodeURIComponent(uid) + '&termos_versao=eq.' + encodeURIComponent(TERMOS_VERSAO) + '&limit=1'}),
+          new Promise(r => setTimeout(() => r(null), 3000))]);
+        if(Array.isArray(rows) && rows.length){
+          const aceite = {versao: TERMOS_VERSAO, privacidadeVersao: TERMOS_VERSAO,
+            data: rows[0].aceito_em || new Date().toISOString(), usuario: uid,
+            documento: 'termos-e-privacidade-' + TERMOS_VERSAO, servidor: true};
+          salvarAceiteLocal(aceite);
+          if(sbUserId() === uid){ db.settings = db.settings || {}; db.settings.aceiteTermos = aceite; saveDb(); }
+          return true;
+        }
+      }catch(e){ /* pede o aceite abaixo */ }
+      return false;
+    })();
+  }
+  const jaAceitou = await aceiteConsultaServidor[uid];
+  if(jaAceitou || aceiteTermosOk()) return;
+  if(sbUserId() !== uid || !sbSession) return; /* trocou de conta durante a consulta */
   $('#modal-root').innerHTML =
     '<div class="modal-backdrop"><div class="modal"><h2>Termos de uso e privacidade</h2>' +
     '<p class="small">Para continuar usando o Smart Insert, leia e aceite os termos atualizados (versão ' + TERMOS_VERSAO + '). Resumo: você é responsável por preços, condições e imagens que cadastra; seus dados e os dos seus clientes servem só para o funcionamento da conta; você pode baixar ou excluir seus dados em Personalizar.</p>' +
@@ -3551,15 +3668,18 @@ function buildQuoteDataV2(){
            há login, virando URL). */
         const cat = CATALOGO.find(cp => String(cp.id) === String(it.id));
         if(cat && (it.nome || '') === (cat.nome || '') && (it.embalagem || '') === (cat.embalagem || '') &&
-           !it.esgotado && !it.categoria && !it.duracaoMin &&
+           !it.esgotado && (!usaServicos() || (!it.categoria && !it.duracaoMin)) &&
            ((it.foto || '') === (cat.foto || '') || String(it.foto || '').startsWith('data:'))) return compactItem();
       }
       /* Item avulso ou com nome/embalagem editados: leva os dados junto,
          mas sem foto em data URL, pelo mesmo motivo do link longo. */
       const obj = {id: String(it.id), n: it.nome, e: it.embalagem || '', f: String(it.foto || '').startsWith('data:') ? '' : validLinkFoto(it.foto || ''), p: cents};
-      if(it.categoria) obj.g = it.categoria;
+      /* Rodada 65: interruptor de serviços desligado desliga de verdade —
+         duração/categoria não viajam no link (ficam guardadas no produto
+         e voltam se religar). Esgotado é do produto e continua viajando. */
+      if(usaServicos() && it.categoria) obj.g = it.categoria;
       if(it.esgotado) obj.x = 1;
-      if(it.duracaoMin) obj.du = it.duracaoMin;
+      if(usaServicos() && it.duracaoMin) obj.du = it.duracaoMin;
       if(u) obj.u = u;
       if(vs) obj.v = vs;
       if(servItem) obj.m = 1;
@@ -4156,15 +4276,15 @@ function catalogoCustomOverride(id){
   const saved = findProduct(id);
   if(!cat || !saved) return null;
   const igual = (saved.nome || '') === (cat.nome || '') && (saved.embalagem || '') === (cat.embalagem || '') &&
-    !saved.categoria && !saved.esgotado && !saved.duracaoMin;
+    !saved.esgotado && (!usaServicos() || (!saved.categoria && !saved.duracaoMin));
   if(igual && (saved.foto || '') === (cat.foto || '')) return null;
   /* Foto da galeria não viaja; com todo o resto igual, compacto. Com
      qualquer outra diferença, o objeto vai (sem a foto da galeria). */
   if(igual && String(saved.foto || '').startsWith('data:')) return null;
   const obj = {n: saved.nome, e: saved.embalagem || '', f: String(saved.foto || '').startsWith('data:') ? (cat.foto || '') : validLinkFoto(saved.foto || '')};
-  if(saved.categoria) obj.g = saved.categoria;
+  if(usaServicos() && saved.categoria) obj.g = saved.categoria;
   if(saved.esgotado) obj.x = 1;
-  if(saved.duracaoMin) obj.du = saved.duracaoMin;
+  if(usaServicos() && saved.duracaoMin) obj.du = saved.duracaoMin;
   const u = validUnidadesCaixa(saved.unidadesPorCaixa); if(u) obj.u = u;
   return obj;
 }
@@ -4192,9 +4312,9 @@ function buildCatalogoData(lista, tipo){
     db.products.forEach(prd => {
       if(catIds[String(prd.id)] || removed.has(String(prd.id))) return;
       const obj = {id: String(prd.id), n: prd.nome, e: prd.embalagem || '', f: String(prd.foto || '').startsWith('data:') ? '' : validLinkFoto(prd.foto || '')};
-      if(prd.categoria) obj.g = prd.categoria;
+      if(usaServicos() && prd.categoria) obj.g = prd.categoria;
       if(prd.esgotado) obj.x = 1;
-      if(prd.duracaoMin) obj.du = prd.duracaoMin;
+      if(usaServicos() && prd.duracaoMin) obj.du = prd.duracaoMin;
       const u = validUnidadesCaixa(prd.unidadesPorCaixa); if(u) obj.u = u;
       if(itemMode(prd.id) === 's') obj.m = 1;
       ovs.push(obj);
@@ -4221,9 +4341,9 @@ function buildCatalogoData(lista, tipo){
       else {
         const prd = findProduct(id); if(!prd) return;
         const obj = {id, n: prd.nome, e: prd.embalagem || '', f: String(prd.foto || '').startsWith('data:') ? '' : validLinkFoto(prd.foto || '')};
-        if(prd.categoria) obj.g = prd.categoria;
+        if(usaServicos() && prd.categoria) obj.g = prd.categoria;
         if(prd.esgotado) obj.x = 1;
-        if(prd.duracaoMin) obj.du = prd.duracaoMin;
+        if(usaServicos() && prd.duracaoMin) obj.du = prd.duracaoMin;
         const u = validUnidadesCaixa(prd.unidadesPorCaixa); if(u) obj.u = u;
         if(itemMode(id) === 's') obj.m = 1;
         if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) obj.p = Math.round(pr * 100); const cx = promoCaixaOf(lista, id); if(cx != null) obj.pc = Math.round(cx * 100); const vv = promoValidadeOf(lista, id); if(vv) obj.v = validadeToLink(vv); const oo = promoObsOf(lista, id); if(oo) obj.ob = oo; }
@@ -6317,6 +6437,7 @@ buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo,
  waNumber, validLinkFoto, saveOrderRecord, sendWhatsApp, resetCustomerState, previewGenerated, openPreview, closePreview, agendamentoValido, setDraftPrice, usaServicos, sbSettingsRow, sbRebuildFromServer, pedidoSetStatus, pedidoDelete, revokeQuoteLink, fetchShortLink, get previewMode(){ return previewMode; }, get customerData(){ return customerData; },
  get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; },
  assinaturaFlagLigada, estadoAssinatura, assinaturaBloqueiaLinkNovo, podeGerarLinkNovo, iniciarDegustacaoSeLigado,
+ aceiteTermosOk, pedirAceiteTermos, produtoMetaAtual, validProdutoMeta, limparToast, renderSellerInfo,
  validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora,
  ASSINATURA_PRECO_MES, ASSINATURA_DEGUSTACAO_DIAS};
 init();
