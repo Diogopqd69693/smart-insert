@@ -417,7 +417,7 @@ body{font-size:16px;letter-spacing:-.01em}
       <div class="field"><label for="import-products-text">Lista de produtos</label><textarea id="import-products-text" rows="6" placeholder="Corte feminino; 1 hora; Cabelo&#10;Escova; 40 minutos; Cabelo&#10;Shampoo profissional; 500ml; Produtos"></textarea></div>
       <button class="btn" data-action="import-products">Importar produtos</button>
     </details>
-    <p class="small muted" style="margin-top:0">Toque na foto de um produto para adicionar à cotação. Para ver a embalagem de perto, toque em “Ampliar foto”. O nome é exibido completo, como vem do catálogo. Para tirar um produto descontinuado, toque em “Excluir produto” no cartão dele; para acrescentar um produto novo, toque em “Novo produto” acima.</p>
+    <p class="small muted" style="margin-top:0">Toque na foto de um produto para editar ele — nome, foto, unidades por caixa e o resto. Para colocar na cotação, toque em “Adicionar à cotação”. Para ver a embalagem de perto, toque em “Ampliar foto”. O nome é exibido completo, como vem do catálogo. Para tirar um produto descontinuado, toque em “Excluir produto” no cartão dele; para acrescentar um produto novo, toque em “Novo produto” acima.</p>
     <div id="catalog-grid" class="grid-products"></div>
     <div style="text-align:center;margin-top:16px"><button class="btn secondary" id="load-more" data-action="load-more">Carregar mais</button></div>
     <div id="removed-list"></div>
@@ -2147,6 +2147,16 @@ function sbRebuildFromServer(rows){
       }
     }
   });
+  /* Categoria, esgotado e duração ainda não têm coluna no servidor:
+     valem neste aparelho e o pull não pode apagá-los (Rodada 64). */
+  const localPorId = {};
+  (db.products || []).forEach(pr => { localPorId[String(pr.id)] = pr; });
+  next.products.forEach(pr => {
+    const loc = localPorId[String(pr.id)]; if(!loc) return;
+    if(loc.categoria) pr.categoria = loc.categoria;
+    if(loc.esgotado) pr.esgotado = true;
+    if(loc.duracaoMin) pr.duracaoMin = loc.duracaoMin;
+  });
   next.products = next.products.filter(pr => !next.removedCatalogIds.includes(String(pr.id)));
   (rows.ultimos_precos || []).forEach(r => { const v = Number(r.preco); if(Number.isFinite(v) && v > 0) next.lastPrices[String(r.produto_id)] = v; });
   return next;
@@ -3050,18 +3060,14 @@ function renderCatalog(){
   const shown = items.slice(0, catalogShown);
   grid.innerHTML = shown.map(p =>
     '<article class="product-card" data-product-id="' + esc(p.id) + '">' +
-    '<div class="product-image" data-action="add-to-draft" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Adicionar ' + esc(p.nome) + ' à cotação">' + photoHtml(p) + '</div>' +
+    '<div class="product-image" data-action="open-product-modal" data-id="' + esc(p.id) + '" role="button" tabindex="0" style="cursor:pointer" title="Toque para editar o produto" aria-label="Editar ' + esc(p.nome) + '">' + photoHtml(p) + '</div>' +
     '<div class="product-info"><strong>' + esc(p.nome) + '</strong><span class="emb">' + esc(p.embalagem || '') + '</span>' +
     (p.categoria ? '<span class="small muted" style="display:block">' + esc(p.categoria) + '</span>' : '') +
     (p.esgotado ? '<span class="small" style="display:block;color:var(--red);font-weight:700">Esgotado</span>' : '') +
     (validUnidadesCaixa(p.unidadesPorCaixa) ? '<span class="small muted" style="display:block">Caixa com ' + validUnidadesCaixa(p.unidadesPorCaixa) + ' unidades</span>' : '') +
     '<button class="btn secondary small add" data-add="' + esc(p.id) + '" data-action="add-to-draft" data-id="' + esc(p.id) + '">Adicionar à cotação</button>' +
     '<div class="card-actions">' +
-    (p.foto ? '<button class="btn ghost small" data-action="open-lightbox" data-id="' + esc(p.id) + '">Ampliar foto</button>' : '') +
-    '<button class="btn ghost small" data-action="open-product-modal" data-id="' + esc(p.id) + '">Adicionar imagem</button>' +
-    '<button class="btn ghost small" data-action="open-product-modal" data-id="' + esc(p.id) + '">Unidades por caixa</button>' +
-    (p.unidadesPorCaixa ? '<button class="btn ghost small" style="color:var(--red)" data-action="remove-unidades-caixa" data-id="' + esc(p.id) + '">Remover unidades</button>' : '') +
-    (p.foto ? '<button class="btn ghost small" style="color:var(--red)" data-action="remove-product-photo" data-id="' + esc(p.id) + '">Remover imagem</button>' : '<a class="btn ghost small" href="' + googleSearchUrl(p.nome) + '" target="_blank" rel="noopener">Buscar foto no Google</a>') +
+    (p.foto ? '<button class="btn ghost small" data-action="open-lightbox" data-id="' + esc(p.id) + '">Ampliar foto</button>' : '<a class="btn ghost small" href="' + googleSearchUrl(p.nome) + '" target="_blank" rel="noopener">Buscar foto no Google</a>') +
     '<button class="btn ghost small" data-action="toggle-esgotado" data-id="' + esc(p.id) + '">' + (p.esgotado ? 'Voltou a ter' : 'Marcar esgotado') + '</button>' +
     '<button class="btn danger small full" data-action="delete-product" data-id="' + esc(p.id) + '">Excluir produto</button></div></div></article>'
   ).join('') || '<div class="empty">Nenhum produto encontrado para essa busca. Confira a grafia ou tente outro termo.</div>';
