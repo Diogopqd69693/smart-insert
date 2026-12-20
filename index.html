@@ -704,7 +704,7 @@ body{font-size:16px;letter-spacing:-.01em}
     <div id="admin-list"></div>
   </div>
   <div class="panel"><h2>Assinatura e degustação de 7 dias</h2>
-    <p class="muted small" style="margin:6px 0 10px">Interruptor da Rodada 62, <strong>desligado por padrão</strong>. Desligado, nada muda para ninguém: vendedor novo e antigo usam tudo como hoje. Ligado <strong>neste aparelho</strong>, conta nova criada aqui entra em degustação de 7 dias e, sem assinatura, para de gerar link novo (dados e links já enviados continuam). Preço definido: R$ 59/mês, menos de R$ 2 por dia. Ainda não há cobrança: o botão de assinar leva ao WhatsApp e avisa que o pagamento online está em breve. Para valer em todos os aparelhos, o lançamento precisa da flag e da trava no servidor (desenho em comercial/integracao-asaas-desenho.md) — não ligue para vender antes disso.</p>
+    <p class="muted small" style="margin:6px 0 10px">Interruptor de teste da Rodada 62, <strong>desligado por padrão</strong>. Desligado, nada muda para ninguém: vendedor novo e antigo usam tudo como hoje. Ligado <strong>neste aparelho</strong>, conta nova criada aqui entra em degustação de 7 dias e, sem assinatura, para de gerar link novo (dados e links já enviados continuam). <strong>Quem manda na venda é a flag do servidor</strong> (<code>config_sistema.assinatura_ativa</code>): ligada lá, o aplicativo lê no login e vale em qualquer aparelho, mesmo com este interruptor desligado. Preço definido: R$ 59/mês, menos de R$ 2 por dia. Com a degustação ligada (flag do servidor ou este interruptor) e o vendedor logado, o botão de assinar chama a função criar-assinatura no servidor (checkout individual do Mercado Pago, primeira cobrança só no fim da degustação); se falhar, a tela oferece o WhatsApp. Desligado ou sem login, o botão continua levando ao WhatsApp. Não ligue a flag do servidor para vender antes da homologação verde e da validação no celular.</p>
     <label style="display:flex;gap:10px;align-items:flex-start;min-height:44px"><input type="checkbox" id="assinatura-flag" data-change="assinatura-flag" style="width:22px;height:22px;margin-top:2px"><span>Ligar degustação/assinatura neste aparelho (teste do dono)</span></label>
     <p class="small muted" id="assinatura-flag-estado" style="margin:8px 0 0"></p>
   </div>
@@ -1488,13 +1488,48 @@ const ASSINATURA_PRECO_MES = 59;
 const ASSINATURA_DEGUSTACAO_DIAS = 7;
 const ASSINATURA_FLAG_PADRAO = false; /* desligado: nada muda */
 const ASSINATURA_FLAG_KEY = KEY + '.assinaturaFlag';
+/* Flag do SERVIDOR (config_sistema.assinatura_ativa, Frente A 20/12):
+   quem decide vender e o servidor. O aplicativo le a flag no login/
+   sincronizacao e guarda a ultima leitura neste aparelho; ligada no
+   servidor, aviso de degustacao, trava de link novo e botao de assinar
+   online valem em qualquer aparelho, mesmo sem o interruptor local.
+   Sem a tabela (migracao nao rodada), vale o interruptor local. */
+const ASSINATURA_FLAG_SERVIDOR_KEY = KEY + '.assinaturaFlagServidor';
+function assinaturaFlagServidorLigada(){
+  try{ return localStorage.getItem(ASSINATURA_FLAG_SERVIDOR_KEY) === '1'; }catch(e){ return false; }
+}
+/* Aceite expresso canônico (Rodada 66): documento e texto idênticos
+   aos da função criar-assinatura no servidor, que confere o hash e
+   grava em aceites_assinatura antes de criar qualquer assinatura.
+   Mudou o texto, mude a versão aqui E na função. */
+const ASSINATURA_ACEITE_DOCUMENTO = 'assinatura-smart-insert-59-v1';
+const ASSINATURA_ACEITE_TEXTO = 'Aceito assinar o Smart Insert por R$ 59,00 por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; se a degustação já tiver acabado, a primeira cobrança acontece ao autorizar o pagamento no Mercado Pago. Depois, R$ 59,00 por mês no meio de pagamento autorizado. Posso cancelar a assinatura e continuo com acesso até o fim do período já pago; meus dados e os links já enviados não são apagados pelo cancelamento.';
 function assinaturaFlagLigada(){
+  if(assinaturaFlagServidorLigada()) return true; /* servidor manda */
   try{
     const v = localStorage.getItem(ASSINATURA_FLAG_KEY);
     if(v === '1') return true;
     if(v === '0') return false;
   }catch(e){}
   return ASSINATURA_FLAG_PADRAO;
+}
+/* Le a flag do servidor e atualiza o cache deste aparelho. Falha de
+   rede mantem a ultima leitura; tabela ausente (404) limpa o cache,
+   para rollback da migracao nao deixar o aparelho travado. */
+async function atualizarFlagAssinaturaServidor(){
+  if(!sbSession || !sbUserId() || !sbReady()) return assinaturaFlagServidorLigada();
+  try{
+    const rows = await sbRest('config_sistema', {query: 'select=valor&chave=eq.assinatura_ativa'});
+    const ligada = !!(Array.isArray(rows) && rows[0] && rows[0].valor === true);
+    try{ localStorage.setItem(ASSINATURA_FLAG_SERVIDOR_KEY, ligada ? '1' : '0'); }catch(e){}
+    return ligada;
+  }catch(e){
+    if(e && (e.status === 404 || e.status === 400)){
+      try{ localStorage.setItem(ASSINATURA_FLAG_SERVIDOR_KEY, '0'); }catch(err){}
+      return false;
+    }
+    return assinaturaFlagServidorLigada();
+  }
 }
 function validDataAssinatura(v){
   if(typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
@@ -1625,9 +1660,36 @@ function renderAssinaturaAviso(){
     '<div class="btn-row" style="margin-top:8px"><button class="btn small" data-action="ver-assinatura">' + botao + '</button></div>';
   box.classList.remove('hidden');
 }
+/* Rodada 66: assinatura online só com interruptor ligado E vendedor
+   logado (o servidor ainda confere a flag dele e recusa isento).
+   Desligado ou sem login, nada muda: aceite local + WhatsApp, como
+   na Rodada 62. Diogo nunca assina. */
+function assinaturaOnlineDisponivel(){
+  try{
+    if(!assinaturaFlagLigada() || !sbSession || !sbUserId() || isDiogo()) return false;
+    const a = assinaturaAtual();
+    if(a && (a.plano === 'piloto' || a.plano === 'dono')) return false; /* isento nao assina */
+    return true;
+  }catch(e){ return false; }
+}
+/* Data da primeira cobrança se a degustação ainda corre (fim dos 7
+   dias); null = degustação já acabou, cobrança ao autorizar. */
+function primeiraCobrancaAssinatura(){
+  const a = assinaturaAtual();
+  if(!a || !a.inicioDegustacao) return null;
+  const fim = addDaysISO(a.inicioDegustacao, ASSINATURA_DEGUSTACAO_DIAS);
+  return fim > todayISO() ? fim : null;
+}
 function mostrarTelaAssinatura(){
   const e = estadoAssinatura();
   const acabou = e.estado === 'travado';
+  const online = assinaturaOnlineDisponivel();
+  const primeira = online ? primeiraCobrancaAssinatura() : null;
+  const pagamento = !online
+    ? '<p style="margin:0">Pagamento online em breve: hoje o botão abaixo só registra o seu aceite e abre o WhatsApp do Smart Insert para concluir. <strong>Nada é cobrado agora</strong> e nenhuma assinatura é criada sem o seu aceite.</p>'
+    : primeira
+      ? '<p style="margin:0">Pagamento pelo Mercado Pago: você autoriza o cartão lá e <strong>nada é cobrado agora</strong>. A primeira cobrança de R$ ' + ASSINATURA_PRECO_MES + ' acontece em <strong>' + fmtDate(primeira) + '</strong>, no fim da degustação, e depois todo mês até cancelar. Cancelando antes dessa data, nada é cobrado. Use no Mercado Pago o mesmo e-mail da sua conta Smart Insert. Nenhuma assinatura é criada sem o seu aceite.</p>'
+      : '<p style="margin:0">Pagamento pelo Mercado Pago: <strong>nada é cobrado nesta tela</strong>. A primeira cobrança de R$ ' + ASSINATURA_PRECO_MES + ' acontece ao autorizar o pagamento no Mercado Pago, e depois todo mês até cancelar. Use no Mercado Pago o mesmo e-mail da sua conta Smart Insert. Nenhuma assinatura é criada sem o seu aceite.</p>';
   $('#modal-root').innerHTML =
     '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>' +
     (acabou ? 'Sua degustação grátis acabou' : 'Assinatura do Smart Insert') + '</h2>' +
@@ -1635,13 +1697,89 @@ function mostrarTelaAssinatura(){
     '<div class="small" style="display:grid;gap:8px">' +
     '<p style="margin:0">Com a assinatura, você continua gerando links novos de cotação, catálogo e promoção, sem limite de links.</p>' +
     '<p style="margin:0">Seus dados continuam salvos e os links já enviados continuam funcionando, assinando ou não.</p>' +
-    '<p style="margin:0">Pagamento online em breve: hoje o botão abaixo só registra o seu aceite e abre o WhatsApp do Smart Insert para concluir. <strong>Nada é cobrado agora</strong> e nenhuma assinatura é criada sem o seu aceite.</p>' +
+    pagamento +
     '</div>' +
     '<label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0;min-height:44px"><input type="checkbox" id="assinatura-aceite" style="width:22px;height:22px;margin-top:2px"><span class="small">Li e aceito assinar o Smart Insert por R$ ' + ASSINATURA_PRECO_MES + '/mês, até cancelar. Sei que nada é cobrado nesta tela.</span></label>' +
+    '<div id="assinatura-erro" class="small" style="margin-top:10px"></div>' +
     '<div class="modal-actions"><button class="btn secondary" data-action="close-modal">Agora não</button>' +
-    '<button class="btn" data-action="assinar-agora">Assinar — falar no WhatsApp</button></div></div></div>';
+    '<button class="btn" data-action="assinar-agora">' + (online ? 'Assinar por R$ ' + ASSINATURA_PRECO_MES + '/mês' : 'Assinar — falar no WhatsApp') + '</button></div></div></div>';
   enhanceModal();
   if(!overlayOpen) pushOverlayState('modal');
+}
+function registrarAceiteAssinaturaLocal(){
+  /* Aceite expresso neste aparelho (data/hora e valor na tela). NÃO
+     marca assinante nem libera link: quem destrava é o pagamento
+     confirmado no webhook — nada aqui simula pagamento feito. */
+  db.settings = db.settings || {};
+  const a = assinaturaAtual() || {plano: 'degustacao', inicioDegustacao: null, assinaturaAtivaAte: null,
+    carenciaAte: null, asaasCustomerId: '', asaasSubscriptionId: '', ownerId: ''};
+  a.aceiteAssinaturaEm = new Date().toISOString();
+  db.settings.assinatura = a;
+  saveDb();
+}
+function assinarWhatsApp(){
+  registrarAceiteAssinaturaLocal();
+  const empresa = sellerName() ? ' (' + sellerName() + ')' : '';
+  const msg = 'Olá! Quero assinar o Smart Insert por R$ ' + ASSINATURA_PRECO_MES + '/mês' + empresa + '. Acabei de registrar o aceite no aplicativo.';
+  toast('Aceite registrado. Nada foi cobrado — conclua pelo WhatsApp.');
+  location.href = 'https://wa.me/' + DIOGO_WHATSAPP + '?text=' + encodeURIComponent(msg);
+  return true;
+}
+function checkoutAssinaturaValido(url){
+  try{
+    const u = new URL(url);
+    return u.protocol === 'https:' && /(^|\.)mercadopago\.com(\.br)?$/i.test(u.hostname);
+  }catch(e){ return false; }
+}
+/* Chama a função criar-assinatura (JWT do vendedor; o servidor grava
+   o aceite, cria a assinatura individual pending e devolve o
+   checkout do Mercado Pago). Falhou: aviso claro na tela com botão
+   de WhatsApp — nunca recusa silenciosa, nunca cobra aqui. */
+async function assinarOnline(){
+  const btn = document.querySelector('[data-action="assinar-agora"]');
+  const erroBox = $('#assinatura-erro');
+  if(erroBox) erroBox.innerHTML = '';
+  if(btn){ btn.disabled = true; btn.textContent = 'Abrindo o pagamento...'; }
+  try{
+    const ok = await sbEnsureToken();
+    if(!ok) throw new Error('Sua sessão expirou. Entre de novo para assinar, ou fale pelo WhatsApp.');
+    const hash = await sha256Hex(ASSINATURA_ACEITE_DOCUMENTO + '\n' + ASSINATURA_ACEITE_TEXTO);
+    if(!hash) throw new Error('Não foi possível registrar o aceite neste aparelho. Nada foi cobrado; fale pelo WhatsApp.');
+    const c = sbConfig();
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 20000) : null;
+    let r;
+    try{
+      r = await fetch(c.url + '/functions/v1/criar-assinatura', {method: 'POST',
+        headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': 'application/json'},
+        body: JSON.stringify({aceite_expresso: true, documento: ASSINATURA_ACEITE_DOCUMENTO,
+          documento_hash: hash, valor_centavos: ASSINATURA_PRECO_MES * 100}),
+        signal: ctrl ? ctrl.signal : undefined});
+    }finally{ if(timer) clearTimeout(timer); }
+    const data = await r.json().catch(() => ({}));
+    if(r.ok && data && data.ok){
+      if(data.checkout_url && checkoutAssinaturaValido(data.checkout_url)){
+        toast('Abrindo o pagamento seguro do Mercado Pago. Nada foi cobrado ainda.');
+        location.href = data.checkout_url;
+        return true;
+      }
+      if(data.status === 'authorized'){
+        toast(data.mensagem || 'Sua assinatura já está autorizada no Mercado Pago.');
+        closeModal();
+        return true;
+      }
+    }
+    throw new Error((data && data.mensagem) ||
+      'Não foi possível abrir o pagamento agora. Nada foi cobrado. Tente de novo ou fale pelo WhatsApp.');
+  }catch(e){
+    const msg = (e && e.message) ||
+      'Não foi possível abrir o pagamento agora. Nada foi cobrado. Tente de novo ou fale pelo WhatsApp.';
+    if(erroBox) erroBox.innerHTML = '<p style="margin:0 0 8px">' + esc(msg) + '</p>' +
+      '<button class="btn secondary small" data-action="assinar-whatsapp">Assinar — falar no WhatsApp</button>';
+    toast(msg, true);
+    if(btn){ btn.disabled = false; btn.textContent = 'Assinar por R$ ' + ASSINATURA_PRECO_MES + '/mês'; }
+    return false;
+  }
 }
 function assinarAgora(){
   const chk = $('#assinatura-aceite');
@@ -1650,28 +1788,19 @@ function assinarAgora(){
     if(chk) chk.focus();
     return false;
   }
-  /* Registra o aceite expresso (data/hora e valor na tela). NÃO marca
-     assinante nem libera link: quem destrava é o pagamento confirmado
-     (webhook futuro) — nada aqui simula pagamento feito. */
-  db.settings = db.settings || {};
-  const a = assinaturaAtual() || {plano: 'degustacao', inicioDegustacao: null, assinaturaAtivaAte: null,
-    carenciaAte: null, asaasCustomerId: '', asaasSubscriptionId: '', ownerId: ''};
-  a.aceiteAssinaturaEm = new Date().toISOString();
-  db.settings.assinatura = a;
-  saveDb();
-  const empresa = sellerName() ? ' (' + sellerName() + ')' : '';
-  const msg = 'Olá! Quero assinar o Smart Insert por R$ ' + ASSINATURA_PRECO_MES + '/mês' + empresa + '. Acabei de registrar o aceite no aplicativo.';
-  toast('Aceite registrado. Nada foi cobrado — conclua pelo WhatsApp.');
-  location.href = 'https://wa.me/' + DIOGO_WHATSAPP + '?text=' + encodeURIComponent(msg);
-  return true;
+  registrarAceiteAssinaturaLocal();
+  if(assinaturaOnlineDisponivel()) return assinarOnline();
+  return assinarWhatsApp();
 }
 function renderAssinaturaAdmin(){
   const chk = $('#assinatura-flag'); if(!chk) return;
   chk.checked = assinaturaFlagLigada();
   const st = $('#assinatura-flag-estado');
-  if(st) st.textContent = assinaturaFlagLigada()
-    ? 'Ligado neste aparelho: conta nova criada aqui entra em degustação de 7 dias.'
-    : 'Desligado: comportamento atual para todo mundo, sem aviso e sem trava.';
+  if(st) st.textContent = assinaturaFlagServidorLigada()
+    ? 'Ligado NO SERVIDOR: conta nova entra em degustação de 7 dias em qualquer aparelho; desligar aqui não desliga a venda (é a flag do servidor).'
+    : (assinaturaFlagLigada()
+      ? 'Ligado só neste aparelho (teste): conta nova criada aqui entra em degustação de 7 dias.'
+      : 'Desligado: comportamento atual para todo mundo, sem aviso e sem trava.');
 }
 
 function loadDb(){
@@ -1872,10 +2001,18 @@ async function sbSignup(email, password, businessName, whatsapp){
 async function ensureProfile(email, businessName, whatsapp){
   if(!sbUserId()) return false;
   try{
+    await atualizarFlagAssinaturaServidor(); /* Frente A: flag do servidor */
     const rows = await sbRest('profiles', {query: 'select=*&id=eq.' + encodeURIComponent(sbUserId())});
     if(rows && rows.length){ aplicarPerfilAssinatura(rows[0]); return true; }
     const st = db.settings || {};
     await sbRest('profiles', {method: 'POST', prefer: 'return=minimal', body: {id: sbUserId(), email: email || (sbSession.user && sbSession.user.email) || '', business_name: businessName !== undefined ? businessName : (st.businessName || ''), whatsapp: digits(whatsapp !== undefined ? whatsapp : (st.whatsapp || '')), plano: isDiogo() ? 'dono' : 'piloto', status: 'ativo'}});
+    /* Conta nova com a flag do servidor ligada: o gatilho do banco ja
+       criou a degustacao e espelhou em profiles; rele para o aviso de
+       7 dias aparecer ja na primeira sessao, sem depender de relogar. */
+    try{
+      const novos = await sbRest('profiles', {query: 'select=*&id=eq.' + encodeURIComponent(sbUserId())});
+      if(novos && novos.length) aplicarPerfilAssinatura(novos[0]);
+    }catch(e){}
     return true;
   }catch(e){ return false; }
 }
@@ -6204,6 +6341,7 @@ document.addEventListener('click', e => {
     case 'aceitar-termos': registrarAceiteTermos(); closeModal(); toast('Termos aceitos. Obrigado!'); break;
     case 'ver-assinatura': mostrarTelaAssinatura(); break;
     case 'assinar-agora': assinarAgora(); break;
+    case 'assinar-whatsapp': assinarWhatsApp(); break;
     case 'delete-account': excluirConta(); break;
     case 'toggle-esgotado': toggleEsgotado(id); break;
     case 'add-client': addClient(); break;
@@ -6314,7 +6452,8 @@ document.addEventListener('change', e => {
     if(!isDiogo()){ el.checked = assinaturaFlagLigada(); return; } /* só o dono liga */
     try{ localStorage.setItem(ASSINATURA_FLAG_KEY, el.checked ? '1' : '0'); }catch(e){}
     renderAssinaturaAdmin(); renderAssinaturaAviso();
-    toast(el.checked ? 'Degustação/assinatura ligada neste aparelho.' : 'Degustação/assinatura desligada. Nada muda para ninguém.');
+    if(assinaturaFlagServidorLigada()) toast('A degustação está ligada no servidor; este interruptor local não desliga a venda.');
+    else toast(el.checked ? 'Degustação/assinatura ligada neste aparelho.' : 'Degustação/assinatura desligada. Nada muda para ninguém.');
   }
   else if(el.dataset.change === 'usa-servicos'){
     db.settings = db.settings || {};
@@ -6436,9 +6575,10 @@ sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, d
 buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes, catalogoLinkCurto, shortCode, shortUrl, saveShortLink, shortLinkFor, fetchShortLink, loadShortLink, showQuoteCustomer, showCustomerError, generateLink, quoteUrl, quoteUrlComPrevia,
  waNumber, validLinkFoto, saveOrderRecord, sendWhatsApp, resetCustomerState, previewGenerated, openPreview, closePreview, agendamentoValido, setDraftPrice, usaServicos, sbSettingsRow, sbRebuildFromServer, pedidoSetStatus, pedidoDelete, revokeQuoteLink, fetchShortLink, get previewMode(){ return previewMode; }, get customerData(){ return customerData; },
  get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; },
- assinaturaFlagLigada, estadoAssinatura, assinaturaBloqueiaLinkNovo, podeGerarLinkNovo, iniciarDegustacaoSeLigado,
+ assinaturaFlagLigada, assinaturaFlagServidorLigada, atualizarFlagAssinaturaServidor, estadoAssinatura, assinaturaBloqueiaLinkNovo, podeGerarLinkNovo, iniciarDegustacaoSeLigado,
  aceiteTermosOk, pedirAceiteTermos, produtoMetaAtual, validProdutoMeta, limparToast, renderSellerInfo,
  validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora,
+ assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
  ASSINATURA_PRECO_MES, ASSINATURA_DEGUSTACAO_DIAS};
 init();
 </script>
