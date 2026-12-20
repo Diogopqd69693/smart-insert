@@ -9,3 +9,5 @@ Allow: /
 
 User-agent: OAI-SearchBot
 Allow: /
+
+Sitemap: https://smartinsert.com.br/sitemap.xml

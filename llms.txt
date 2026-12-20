@@ -1,24 +1,26 @@
 # Smart Insert
 
-> Smart Insert é um aplicativo brasileiro de cotações, catálogos, promoções, pedidos e agendamentos pelo WhatsApp, feito para vendedores de produtos e serviços.
+> Smart Insert é um aplicativo brasileiro de cotações, catálogos, promoções, pedidos e agendamentos pelo WhatsApp, feito para vendedores de produtos e serviços. O cliente pede em 1 minuto pelo link; o vendedor recebe o pedido pronto no WhatsApp.
 
 ## O que é
-- O vendedor monta a cotação com produtos ou serviços, fotos e preços do momento.
+- O vendedor monta a cotação com produtos ou serviços, fotos e preços do momento (preço não fica fixo no catálogo).
 - Gera um link curto individual e envia ao cliente pelo WhatsApp.
-- O cliente abre o link sem login, sem cadastro e sem instalar aplicativo, escolhe quantidades ou marca um horário e envia o pedido pelo WhatsApp.
+- O cliente abre o link sem login, sem cadastro e sem instalar aplicativo, escolhe quantidades (Unidade ou Caixa) ou marca um horário e envia o pedido pelo WhatsApp.
 - Inclui catálogos sem preço (cliente pede o valor), promoções com validade, painel de pedidos, clientes, temas visuais, marca própria do vendedor e sincronização na nuvem com login.
-- Serve para qualquer vendedor: representantes comerciais, lojas, distribuidores, cabeleireiras, manicures e outros prestadores de serviço.
+- Serve para qualquer vendedor: representantes comerciais, distribuidoras, lojas, padarias e confeitaria por encomenda, cabeleireiras, manicures e outros prestadores de serviço com agenda.
+
+## Preço
+- Degustação: 7 dias grátis, sem cartão.
+- Assinatura: R$ 59/mês (menos de R$ 2 por dia).
 
 ## Links oficiais
-- Aplicativo: https://diogopqd69693.github.io/smart-insert/
+- Página de venda: https://smartinsert.com.br/venda/
+- Aplicativo: https://smartinsert.com.br/
 - Código-fonte: https://github.com/Diogopqd69693/smart-insert
-
-Referência do projeto Supabase (project ref): pfhxigwxgggonjxtxfwe
-URL do projeto: https://pfhxigwxgggonjxtxfwe.supabase.co
+- WhatsApp oficial: (21) 96495-1774 (https://wa.me/5521964951774)
 
 ## Modelo
-- Piloto gratuito em andamento; assinatura mensal planejada.
 - Fornecedor: DIOGO SILVA BAPTISTA (Empresário Individual), CNPJ 42.906.916/0001-55.
 
 ## Palavras-chave
-cotação pelo WhatsApp, link de pedido, catálogo digital, promoção pelo WhatsApp, aplicativo para vendedor, representante comercial, agendamento pelo WhatsApp, Smart Insert.
+cotação pelo WhatsApp, pedido pelo WhatsApp, catálogo de produtos no WhatsApp, link de pedido, catálogo digital, promoção pelo WhatsApp, aplicativo para vendedor, representante comercial, agendamento pelo WhatsApp, Smart Insert.
