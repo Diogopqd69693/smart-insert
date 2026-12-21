@@ -313,6 +313,29 @@ body{font-size:16px;letter-spacing:-.01em}
 .slot-btn,.agenda-btn{border-radius:99px;padding:10px 18px}
 .mode-toggle{border-radius:99px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Rodada 70 — QR Code para o balcão: cartaz limpo no celular e no A4. */
+.qr-cartaz{text-align:center;background:#fff;color:#1d1d1f;border:1px solid var(--line);border-radius:18px;padding:22px 18px}
+.qr-titulo{font-size:24px;font-weight:800;line-height:1.2;letter-spacing:-.01em}
+.qr-sub{font-size:15px;color:#424245;margin-top:4px}
+.qr-frase{font-size:18px;font-weight:700;margin:14px 0 4px;line-height:1.35}
+.qr-cartaz canvas{width:min(320px,78vw);height:auto;display:block;margin:14px auto 10px;image-rendering:pixelated;background:#fff}
+.qr-url{font-size:13px;color:#424245;word-break:break-all}
+.qr-controles{margin-top:16px;text-align:left}
+@page{size:A4 portrait;margin:12mm}
+@media print{
+  body:has(.qr-cartaz){background:#fff}
+  body:has(.qr-cartaz) .topbar,body:has(.qr-cartaz) .wrap,body:has(.qr-cartaz) #login-view,
+  body:has(.qr-cartaz) #customer-view,body:has(.qr-cartaz) .toast{display:none!important}
+  body:has(.qr-cartaz) .modal-backdrop{position:static;background:#fff;padding:0;display:block}
+  body:has(.qr-cartaz) .modal{width:100%;max-height:none;overflow:visible;box-shadow:none;padding:0}
+  body:has(.qr-cartaz) .qr-controles,body:has(.qr-cartaz) .modal>h2{display:none!important}
+  .qr-cartaz{border:none;border-radius:0;padding:10mm 6mm}
+  .qr-titulo{font-size:30pt}
+  .qr-sub{font-size:16pt}
+  .qr-frase{font-size:20pt;margin-top:8mm}
+  .qr-cartaz canvas{width:150mm;max-width:150mm;margin:8mm auto 6mm}
+  .qr-url{font-size:13pt}
+}
 </style>
 </head>
 <body>
@@ -416,6 +439,7 @@ body{font-size:16px;letter-spacing:-.01em}
         <button class="btn success small" id="btn-share-whatsapp" data-action="share-link-whatsapp">Enviar link no WhatsApp</button>
         <button class="btn secondary small" id="btn-copy-instruction" data-action="copy-instruction">Copiar mensagem com instrução</button>
         <button class="btn secondary small" data-action="preview-generated">Ver prévia do link</button>
+        <button class="btn secondary small" data-action="qr-gerada">QR Code para o balcão</button>
       </div>
       <p class="small" style="margin:12px 0 0"><strong>Mensagem para enviar junto com o link:</strong></p>
       <p class="small" id="link-instruction" style="margin:4px 0 0"></p>
@@ -4455,6 +4479,7 @@ function renderCotacoes(){
     '<div class="btn-row"><button class="btn small" data-action="copy-quote-link" data-id="' + esc(c.id) + '">Copiar link</button>' +
     '<button class="btn success small" data-action="share-quote-whatsapp" data-id="' + esc(c.id) + '">Enviar no WhatsApp</button>' +
     '<button class="btn secondary small" data-action="open-quote" data-id="' + esc(c.id) + '">Prévia do cliente</button>' +
+    '<button class="btn secondary small" data-action="qr-quote" data-id="' + esc(c.id) + '">QR Code para o balcão</button>' +
     '<button class="btn secondary small" data-action="reopen-quote" data-id="' + esc(c.id) + '">Reabrir</button>' +
     '<button class="btn secondary small" data-action="duplicate-quote" data-id="' + esc(c.id) + '">Duplicar</button>' +
     '<button class="btn secondary small" data-action="followup-quote" data-id="' + esc(c.id) + '">Chamar cliente</button>' +
@@ -4846,6 +4871,370 @@ async function shareCatalogoWhatsApp(id, tipo){
   const msg = catalogoInstrucao(lista, tipo) + '\n\n' + url;
   location.href = 'https://api.whatsapp.com/send?text=' + encodeURIComponent(msg);
 }
+
+/* ---- QR Code para o balcão (Rodada 70) ----
+   O QR é gerado no próprio aparelho, sem biblioteca externa e sem
+   serviço de terceiros: o link não sai para fora. Só link curto vira
+   QR — link enorme não cabe num código legível no balcão. */
+// QR Code em JavaScript puro, p/ embutir num HTML único: sem biblioteca,
+// sem serviço de terceiros, sem rede.
+// Uso: const qr = gerarQRCode("https://smartinsert.com.br/?s=AbCdEfGh12");
+//   qr = { versao, tamanho, mascara, modulos }; modulos[y][x] true = preto.
+//   A matriz NÃO inclui a zona silenciosa: ao desenhar em canvas/SVG,
+//   deixe margem branca de 4 módulos em todos os lados.
+// Escopo: modo byte UTF-8, correção nível M (~15%), menor versão automática
+//   da 1 à 10 (até 213 bytes; o link curto de ~40 caracteres cai na versão 3),
+//   máscara escolhida pela menor penalidade entre as 8 da norma.
+// Licença: código próprio a partir do algoritmo público da ISO/IEC 18004
+//   (tabelas numéricas são constantes da norma); estrutura conforme a
+//   descrição pública de Project Nayuki, "QR Code generator library"
+//   (MIT) — https://www.nayuki.io/page/qr-code-generator-library
+const gerarQRCode = (() => {
+  "use strict";
+  // Tabelas da norma, nível M, versões 1..10 (índice 0 não usado).
+  const ECC_POR_BLOCO = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
+  const NUM_BLOCOS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+  const TOTAL_CODEWORDS = [0, 26, 44, 70, 100, 134, 172, 196, 242, 292, 346];
+  const BITS_RESTO = [0, 0, 7, 7, 7, 7, 7, 0, 0, 0, 0]; // remainder bits
+  const ALINHAMENTO = [null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
+                       [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+
+  // Multiplicação em GF(256), polinômio primitivo 0x11D.
+  function gfMul(x, y) {
+    let z = 0;
+    for (let i = 7; i >= 0; i--) {
+      z = (z << 1) ^ ((z >>> 7) * 0x11d);
+      if (((y >>> i) & 1) !== 0) z ^= x;
+    }
+    return z;
+  }
+  // Polinômio gerador de Reed-Solomon do grau pedido.
+  function rsDivisor(grau) {
+    const r = new Array(grau).fill(0);
+    r[grau - 1] = 1;
+    let raiz = 1;
+    for (let i = 0; i < grau; i++) {
+      for (let j = 0; j < r.length; j++) {
+        r[j] = gfMul(r[j], raiz);
+        if (j + 1 < r.length) r[j] ^= r[j + 1];
+      }
+      raiz = gfMul(raiz, 0x02);
+    }
+    return r;
+  }
+  // Resto de Reed-Solomon = codewords de correção do bloco.
+  function rsResto(dados, divisor) {
+    const r = new Array(divisor.length).fill(0);
+    for (const b of dados) {
+      const fator = b ^ r.shift();
+      r.push(0);
+      divisor.forEach((coef, i) => { r[i] ^= gfMul(coef, fator); });
+    }
+    return r;
+  }
+  // Codewords de dados: modo byte (0100), contagem, bytes, terminador,
+  // alinhamento ao byte e preenchimento alternado 0xEC/0x11.
+  function codewordsDeDados(bytes, versao, capacidade) {
+    const bits = [];
+    const por = (valor, n) => { for (let i = n - 1; i >= 0; i--) bits.push((valor >>> i) & 1); };
+    por(0b0100, 4);
+    por(bytes.length, versao < 10 ? 8 : 16);
+    bytes.forEach((b) => por(b, 8));
+    const capBits = capacidade * 8;
+    por(0, Math.min(4, capBits - bits.length)); // terminador
+    por(0, (8 - (bits.length % 8)) % 8);        // fecha o byte
+    for (let pad = 0xec; bits.length < capBits; pad ^= 0xec ^ 0x11) por(pad, 8);
+    const saida = [];
+    for (let i = 0; i < bits.length; i += 8)
+      saida.push(bits.slice(i, i + 8).reduce((a, b) => (a << 1) | b, 0));
+    return saida;
+  }
+  // Divide em blocos, calcula a correção de cada um e intercala tudo.
+  function intercalar(dados, versao) {
+    const ecc = ECC_POR_BLOCO[versao], nBlocos = NUM_BLOCOS[versao];
+    const total = TOTAL_CODEWORDS[versao];
+    const curtos = nBlocos - (total % nBlocos); // blocos um codeword menores
+    const tamCurto = Math.floor(total / nBlocos);
+    const divisor = rsDivisor(ecc), blocos = [];
+    let k = 0;
+    for (let i = 0; i < nBlocos; i++) {
+      const tamDados = tamCurto - ecc + (i >= curtos ? 1 : 0);
+      const bloco = dados.slice(k, k + tamDados);
+      k += tamDados;
+      const correcao = rsResto(bloco, divisor);
+      if (i < curtos) bloco.push(0); // vaga pulada na intercalação
+      blocos.push(bloco.concat(correcao));
+    }
+    const saida = [];
+    for (let i = 0; i < blocos[0].length; i++)
+      for (let j = 0; j < nBlocos; j++)
+        if (i !== tamCurto - ecc || j >= curtos) saida.push(blocos[j][i]);
+    return saida;
+  }
+
+  function gerarQRCode(texto) {
+    if (typeof texto !== "string") throw new TypeError("gerarQRCode: texto deve ser string");
+    const bytes = Array.from(new TextEncoder().encode(texto)); // UTF-8
+    // Menor versão (1..10, nível M) que comporta os bytes.
+    let versao = 0, capacidade = 0;
+    for (let v = 1; v <= 10; v++) {
+      capacidade = TOTAL_CODEWORDS[v] - ECC_POR_BLOCO[v] * NUM_BLOCOS[v];
+      if (4 + (v < 10 ? 8 : 16) + bytes.length * 8 <= capacidade * 8) { versao = v; break; }
+    }
+    if (!versao) throw new Error("gerarQRCode: texto longo demais (máx. 213 bytes UTF-8 na versão 10-M)");
+
+    const tamanho = versao * 4 + 17;
+    const modulos = Array.from({ length: tamanho }, () => new Array(tamanho).fill(false));
+    const funcao = Array.from({ length: tamanho }, () => new Array(tamanho).fill(false));
+    const por = (x, y, preto) => {
+      if (0 <= x && x < tamanho && 0 <= y && y < tamanho) { modulos[y][x] = preto; funcao[y][x] = true; }
+    };
+    const bit = (valor, i) => ((valor >>> i) & 1) !== 0;
+
+    // Padrões fixos: temporização, localizadores (cantos) e alinhamento.
+    for (let i = 0; i < tamanho; i++) { por(6, i, i % 2 === 0); por(i, 6, i % 2 === 0); }
+    for (const [cx, cy] of [[3, 3], [tamanho - 4, 3], [3, tamanho - 4]])
+      for (let dy = -4; dy <= 4; dy++)
+        for (let dx = -4; dx <= 4; dx++) {
+          const dist = Math.max(Math.abs(dx), Math.abs(dy));
+          por(cx + dx, cy + dy, dist !== 2 && dist !== 4);
+        }
+    const pos = ALINHAMENTO[versao];
+    for (const cy of pos) for (const cx of pos) {
+      if ((cx === pos[0] && cy === pos[0]) || (cx === pos[0] && cy === pos[pos.length - 1]) ||
+          (cx === pos[pos.length - 1] && cy === pos[0])) continue; // cantos já têm localizador
+      for (let dy = -2; dy <= 2; dy++)
+        for (let dx = -2; dx <= 2; dx++)
+          por(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    }
+    // Informação de formato (nível M = bits 00 + máscara, com BCH), nas
+    // duas cópias; chamada já reserva as áreas antes de colocar os dados.
+    const gravarFormato = (mascara) => {
+      let rem = mascara;
+      for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+      const bits = (mascara << 10 | rem) ^ 0x5412;
+      for (let i = 0; i <= 5; i++) por(8, i, bit(bits, i));
+      por(8, 7, bit(bits, 6)); por(8, 8, bit(bits, 7)); por(7, 8, bit(bits, 8));
+      for (let i = 9; i < 15; i++) por(14 - i, 8, bit(bits, i));
+      for (let i = 0; i < 8; i++) por(tamanho - 1 - i, 8, bit(bits, i));
+      for (let i = 8; i < 15; i++) por(8, tamanho - 15 + i, bit(bits, i));
+      por(8, tamanho - 8, true); // módulo escuro fixo
+    };
+    gravarFormato(0);
+    if (versao >= 7) { // informação de versão, também com BCH
+      let rem = versao;
+      for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+      const bits = versao << 12 | rem;
+      for (let i = 0; i < 18; i++) {
+        por(tamanho - 11 + (i % 3), Math.floor(i / 3), bit(bits, i));
+        por(Math.floor(i / 3), tamanho - 11 + (i % 3), bit(bits, i));
+      }
+    }
+    // Bits (dados + correção intercalados + resto) em zigue-zague de
+    // colunas duplas, da direita p/ esquerda, pulando coluna 6 e função.
+    const codewords = intercalar(codewordsDeDados(bytes, versao, capacidade), versao);
+    const bitsDados = [];
+    codewords.forEach((b) => { for (let i = 7; i >= 0; i--) bitsDados.push((b >>> i) & 1); });
+    for (let i = 0; i < BITS_RESTO[versao]; i++) bitsDados.push(0);
+    let idx = 0;
+    for (let direita = tamanho - 1; direita >= 1; direita -= 2) {
+      if (direita === 6) direita = 5;
+      for (let vert = 0; vert < tamanho; vert++)
+        for (let j = 0; j < 2; j++) {
+          const x = direita - j;
+          const y = ((direita + 1) & 2) === 0 ? tamanho - 1 - vert : vert; // sobe/desce
+          if (!funcao[y][x] && idx < bitsDados.length) modulos[y][x] = bitsDados[idx++] === 1;
+        }
+    }
+    // Máscaras da norma: invertem só módulos de dados.
+    const condicao = [
+      (x, y) => (x + y) % 2 === 0,
+      (x, y) => y % 2 === 0,
+      (x) => x % 3 === 0,
+      (x, y) => (x + y) % 3 === 0,
+      (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0,
+      (x, y) => (x * y) % 2 + (x * y) % 3 === 0,
+      (x, y) => ((x * y) % 2 + (x * y) % 3) % 2 === 0,
+      (x, y) => ((x + y) % 2 + (x * y) % 3) % 2 === 0,
+    ];
+    const aplicarMascara = (m) => {
+      for (let y = 0; y < tamanho; y++)
+        for (let x = 0; x < tamanho; x++)
+          if (!funcao[y][x] && condicao[m](x, y)) modulos[y][x] = !modulos[y][x];
+    };
+    // Penalidade das 4 regras da norma (menor = mais legível p/ o leitor).
+    const penalidade = () => {
+      let p = 0, pretos = 0;
+      const linhas = modulos.concat(modulos[0].map((_, x) => modulos.map((linha) => linha[x])));
+      for (const linha of linhas) {
+        let cor = linha[0], seq = 1;
+        for (let i = 1; i <= linha.length; i++) {
+          if (i < linha.length && linha[i] === cor) seq++;
+          else { if (seq >= 5) p += 3 + (seq - 5); cor = linha[i]; seq = 1; }
+        }
+        const s = "0000" + linha.map((v) => (v ? "1" : "0")).join("") + "0000";
+        for (let i = 0; i + 11 <= s.length; i++) {
+          const trecho = s.slice(i, i + 11);
+          if (trecho === "10111010000" || trecho === "00001011101") p += 40;
+        }
+      }
+      for (let y = 0; y < tamanho; y++)
+        for (let x = 0; x < tamanho; x++) {
+          if (modulos[y][x]) pretos++;
+          if (x + 1 < tamanho && y + 1 < tamanho &&
+              modulos[y][x] === modulos[y][x + 1] && modulos[y][x] === modulos[y + 1][x] &&
+              modulos[y][x] === modulos[y + 1][x + 1]) p += 3;
+        }
+      const total = tamanho * tamanho;
+      const k = Math.max(0, Math.ceil(Math.abs(pretos * 20 - total * 10) / total) - 1);
+      return p + k * 10;
+    };
+    let melhorMascara = 0, menorPenalidade = Infinity;
+    for (let m = 0; m < 8; m++) {
+      aplicarMascara(m);
+      gravarFormato(m);
+      const p = penalidade();
+      if (p < menorPenalidade) { menorPenalidade = p; melhorMascara = m; }
+      aplicarMascara(m); // desfaz (inverter de novo restaura)
+    }
+    aplicarMascara(melhorMascara);
+    gravarFormato(melhorMascara);
+    return { versao, tamanho, mascara: melhorMascara, modulos };
+  }
+  return gerarQRCode;
+})();
+let qrAtual = null; /* {url, titulo, sub, frase} do cartaz aberto */
+function ehLinkCurto(url){ return /[?#]s=[A-Za-z0-9_-]+/.test(String(url || '')); }
+function desenharQr(canvas, url){
+  let m; try{ m = gerarQRCode(url); }catch(e){ return false; }
+  const quiet = 4, total = m.tamanho + quiet * 2, escala = Math.max(4, Math.floor(720 / total));
+  canvas.width = total * escala; canvas.height = total * escala;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#000000';
+  for(let y = 0; y < m.tamanho; y++) for(let x = 0; x < m.tamanho; x++)
+    if(m.modulos[y][x]) ctx.fillRect((x + quiet) * escala, (y + quiet) * escala, escala, escala);
+  return true;
+}
+function abrirQrBalcao(url, sub){
+  if(!ehLinkCurto(url)){
+    toast('Para o QR Code, gere primeiro o link curto — entre na sua conta e toque em gerar o link. Link enorme não vira QR legível.', true);
+    return;
+  }
+  qrAtual = {url, titulo: sellerName() || 'Minha loja', sub: sub || '',
+             frase: 'Aponte a câmera e peça pelo WhatsApp'};
+  $('#modal-root').innerHTML =
+    '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>QR Code para o balcão</h2>' +
+    '<div class="qr-cartaz"><div class="qr-titulo">' + esc(qrAtual.titulo) + '</div>' +
+    (qrAtual.sub ? '<div class="qr-sub">' + esc(qrAtual.sub) + '</div>' : '') +
+    '<div class="qr-frase">' + esc(qrAtual.frase) + '</div>' +
+    '<canvas id="qr-canvas" role="img" aria-label="QR Code do link ' + esc(url) + '"></canvas>' +
+    '<div class="qr-url">' + esc(url) + '</div></div>' +
+    '<div class="qr-controles"><div class="field"><label for="qr-frase-input">Frase do cartaz</label>' +
+    '<input id="qr-frase-input" maxlength="90" value="' + esc(qrAtual.frase) + '" data-input="qr-frase"></div>' +
+    '<p class="small muted" style="margin:0 0 12px">Imprima ou baixe a imagem e coloque no balcão. O cliente aponta a câmera do celular e abre direto, sem login.</p>' +
+    '<div class="btn-row"><button class="btn" data-action="qr-baixar">Baixar imagem</button>' +
+    '<button class="btn secondary" data-action="qr-compartilhar">Compartilhar</button>' +
+    '<button class="btn secondary" data-action="qr-imprimir">Imprimir</button>' +
+    '<button class="btn ghost" data-action="close-modal">Fechar</button></div></div>' +
+    '</div></div>';
+  if(!desenharQr($('#qr-canvas'), url)){
+    closeModal();
+    toast('Não foi possível gerar o QR Code deste link. Gere o link curto de novo e tente outra vez.', true);
+    return;
+  }
+  if(!overlayOpen) pushOverlayState('modal');
+  enhanceModal();
+}
+async function qrLista(id, tipo){
+  const lista = findListaForLink(id, tipo); if(!lista) return;
+  const url = await catalogoLinkCurto(lista, tipo); if(!url) return;
+  const sub = tipo === 'promocao' ? lista.nome
+    : (lista.geral ? 'Catálogo completo' : 'Catálogo · ' + lista.nome);
+  abrirQrBalcao(url, sub);
+}
+function qrCotacao(id){
+  const c = findQuote(id); if(!c) return;
+  if(!ehLinkCurto(c.url || '')){
+    toast('Esta cotação ainda não tem link curto. Toque em Reabrir, gere o link curto e depois o QR Code.', true);
+    return;
+  }
+  abrirQrBalcao(c.url, 'Cotação para ' + c.cliente);
+}
+function qrGerada(){
+  const url = ($('#generated-link') || {}).textContent || '';
+  if(!url){ toast('Gere o link do pedido primeiro.'); return; }
+  abrirQrBalcao(url, draft.cliente ? 'Cotação para ' + draft.cliente : 'Cotação');
+}
+function quebrarTextoQr(ctx, texto, larguraMax){
+  const palavras = String(texto || '').split(/\s+/).filter(Boolean);
+  const linhas = []; let atual = '';
+  for(const palavra of palavras){
+    const teste = atual ? atual + ' ' + palavra : palavra;
+    if(ctx.measureText(teste).width <= larguraMax || !atual) atual = teste;
+    else { linhas.push(atual); atual = palavra; }
+  }
+  if(atual) linhas.push(atual);
+  return linhas.length ? linhas : [''];
+}
+function cartazQrCanvas(){
+  /* Cartaz A4 em PNG (1240×1754): mesmo conteúdo da tela, pronto para
+     imprimir ou mandar para a gráfica. */
+  if(!qrAtual) return null;
+  const c = document.createElement('canvas'); c.width = 1240; c.height = 1754;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = '#1d1d1f'; ctx.textAlign = 'center';
+  let y = 190;
+  ctx.font = '800 76px system-ui, Arial, sans-serif';
+  for(const linha of quebrarTextoQr(ctx, qrAtual.titulo, 1040)){ ctx.fillText(linha, 620, y); y += 92; }
+  if(qrAtual.sub){
+    ctx.font = '600 46px system-ui, Arial, sans-serif'; ctx.fillStyle = '#424245';
+    for(const linha of quebrarTextoQr(ctx, qrAtual.sub, 1040)){ ctx.fillText(linha, 620, y + 8); y += 60; }
+  }
+  y += 66;
+  ctx.font = '700 56px system-ui, Arial, sans-serif'; ctx.fillStyle = '#1d1d1f';
+  for(const linha of quebrarTextoQr(ctx, qrAtual.frase, 1040)){ ctx.fillText(linha, 620, y); y += 70; }
+  const qr = document.createElement('canvas');
+  if(!desenharQr(qr, qrAtual.url)) return null;
+  const lado = 880;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(qr, (1240 - lado) / 2, y + 36, lado, lado);
+  ctx.fillStyle = '#424245';
+  let fonteUrl = 38;
+  ctx.font = '500 ' + fonteUrl + 'px system-ui, Arial, sans-serif';
+  while(ctx.measureText(qrAtual.url).width > 1080 && fonteUrl > 20){
+    fonteUrl -= 2;
+    ctx.font = '500 ' + fonteUrl + 'px system-ui, Arial, sans-serif';
+  }
+  ctx.fillText(qrAtual.url, 620, y + 36 + lado + 86);
+  return c;
+}
+function baixarQr(){
+  const c = cartazQrCanvas(); if(!c){ toast('Não foi possível gerar a imagem do cartaz.', true); return; }
+  c.toBlob(blob => {
+    if(!blob){ toast('Não foi possível gerar a imagem do cartaz.', true); return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'qr-code-balcao.png';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Imagem do cartaz baixada.');
+  }, 'image/png');
+}
+async function compartilharQr(){
+  const c = cartazQrCanvas(); if(!c){ toast('Não foi possível gerar a imagem do cartaz.', true); return; }
+  const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+  if(!blob){ toast('Não foi possível gerar a imagem do cartaz.', true); return; }
+  const arquivo = new File([blob], 'qr-code-balcao.png', {type: 'image/png'});
+  if(navigator.canShare && navigator.canShare({files: [arquivo]})){
+    try{ await navigator.share({files: [arquivo], title: 'QR Code para o balcão', text: qrAtual.frase + '\n' + qrAtual.url}); return; }
+    catch(e){ if(e && e.name === 'AbortError') return; }
+  }
+  baixarQr();
+  toast('Compartilhar imagem não está disponível aqui — baixei a imagem para você enviar.');
+}
+function imprimirQr(){ window.print(); }
 function createCatalogo(){
   const nome = ($('#catalogo-nome').value || '').trim();
   if(!nome){ toast('Dê um nome para a lista (ex.: Padaria).'); $('#catalogo-nome').focus(); return; }
@@ -4909,7 +5298,8 @@ function renderCatalogos(){
   const total = db.products.length;
   let html = '<div class="list-row"><div><h3>Geral — todos os produtos</h3><div class="meta">' + total + ' produtos · copie ou envie o link de novo para atualizar o que o cliente vê</div></div>' +
     '<div class="btn-row"><button class="btn small" data-action="copy-catalogo-link" data-id="geral">Copiar link</button>' +
-    '<button class="btn success small" data-action="share-catalogo-whatsapp" data-id="geral">Enviar no WhatsApp</button></div></div>';
+    '<button class="btn success small" data-action="share-catalogo-whatsapp" data-id="geral">Enviar no WhatsApp</button>' +
+    '<button class="btn secondary small" data-action="qr-catalogo" data-id="geral">QR Code para o balcão</button></div></div>';
   const listas = db.catalogos || [];
   if(!listas.length) html += '<div class="empty">Você ainda não criou nenhuma lista. Dê um nome acima e toque em “Criar lista”.</div>';
   html += listas.map(l =>
@@ -4917,6 +5307,7 @@ function renderCatalogos(){
     '<div class="btn-row"><button class="btn small" data-action="copy-catalogo-link" data-id="' + esc(l.id) + '">Copiar link</button>' +
     '<button class="btn success small" data-action="share-catalogo-whatsapp" data-id="' + esc(l.id) + '">Enviar no WhatsApp</button>' +
     '<button class="btn secondary small" data-action="preview-catalogo" data-id="' + esc(l.id) + '">Ver prévia do link</button>' +
+    '<button class="btn secondary small" data-action="qr-catalogo" data-id="' + esc(l.id) + '">QR Code para o balcão</button>' +
     '<button class="btn secondary small" data-action="edit-catalogo" data-id="' + esc(l.id) + '">Editar</button>' +
     '<button class="btn danger small" data-action="delete-catalogo" data-id="' + esc(l.id) + '">Excluir</button></div></div>'
   ).join('');
@@ -4932,6 +5323,7 @@ function renderPromocoes(){
     '<div class="btn-row"><button class="btn small" data-action="copy-promocao-link" data-id="' + esc(l.id) + '">Copiar link</button>' +
     '<button class="btn success small" data-action="share-promocao-whatsapp" data-id="' + esc(l.id) + '">Enviar no WhatsApp</button>' +
     '<button class="btn secondary small" data-action="preview-promocao" data-id="' + esc(l.id) + '">Ver prévia do link</button>' +
+    '<button class="btn secondary small" data-action="qr-promocao" data-id="' + esc(l.id) + '">QR Code para o balcão</button>' +
     '<button class="btn secondary small" data-action="edit-promocao" data-id="' + esc(l.id) + '">Editar</button>' +
     '<button class="btn danger small" data-action="delete-promocao" data-id="' + esc(l.id) + '">Excluir</button></div></div>';
   }).join('');
@@ -6700,6 +7092,13 @@ document.addEventListener('click', e => {
     case 'edit-catalogo': openCatalogoEditor(id); break;
     case 'delete-catalogo': deleteCatalogo(id); break;
     case 'copy-catalogo-link': copyCatalogoLink(id, 'catalogo'); break;
+    case 'qr-catalogo': qrLista(id, 'catalogo'); break;
+    case 'qr-promocao': qrLista(id, 'promocao'); break;
+    case 'qr-quote': qrCotacao(id); break;
+    case 'qr-gerada': qrGerada(); break;
+    case 'qr-baixar': baixarQr(); break;
+    case 'qr-compartilhar': compartilharQr(); break;
+    case 'qr-imprimir': imprimirQr(); break;
     case 'share-catalogo-whatsapp': shareCatalogoWhatsApp(id, 'catalogo'); break;
     case 'save-catalogo': saveCatalogoEditor(); break;
     case 'cancel-catalogo': closeCatalogoEditor(); break;
@@ -6780,6 +7179,7 @@ document.addEventListener('input', e => {
   if(el.dataset.input === 'missing-url') previewMissingUrl(el);
   else if(el.dataset.input === 'logo-url') previewLogoUrl(el);
   else if(el.dataset.input === 'modal-image') previewModalImage();
+    else if(el.dataset.input === 'qr-frase' && qrAtual){ qrAtual.frase = el.value.slice(0, 90); const f = document.querySelector('.qr-frase'); if(f) f.textContent = qrAtual.frase; }
   else if(el.dataset.input === 'custom-preview') updateCustomPreview();
   else if(el.dataset.input === 'custom-preview-catalogo') updateCustomPreviewCatalogo();
   else if(el.dataset.input === 'custom-preview-promocao') updateCustomPreviewPromocao();
@@ -6855,7 +7255,7 @@ buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo,
  aceiteTermosOk, pedirAceiteTermos, produtoMetaAtual, validProdutoMeta, fotosDe, aplicarFotos, validFotos, fotosParaLink, buildQuoteDataV2, buildCatalogoData, decodeQuote, decodeCatalogo, limparToast, renderSellerInfo,
  validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora,
  podeCancelarAssinatura, confirmarCancelamentoAssinatura, cancelarAssinaturaOnline, atualizarAssinaturaServidor,
- assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
+ assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, gerarQRCode, abrirQrBalcao, ehLinkCurto, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
  ASSINATURA_PRECO_MES, ASSINATURA_DEGUSTACAO_DIAS};
 init();
 </script>
