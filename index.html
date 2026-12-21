@@ -420,6 +420,8 @@ body{font-size:16px;letter-spacing:-.01em}
         <label><input type="checkbox" data-change="draft-payment" value="boleto"> Boleto</label>
         <label><input type="checkbox" data-change="draft-payment" value="cartao"> Cartão de crédito</label>
         <label><input type="checkbox" data-change="draft-payment" value="debito"> Cartão de débito</label>
+        <label><input type="checkbox" data-change="draft-payment" value="vr"> Vale-Refeição (VR)</label>
+        <label><input type="checkbox" data-change="draft-payment" value="va"> Vale-Alimentação (VA)</label>
         <label><input type="checkbox" data-change="draft-payment" value="entrega"> Pagamento na entrega</label>
       </div>
       <div class="form-grid" style="margin-top:8px">
@@ -642,6 +644,8 @@ body{font-size:16px;letter-spacing:-.01em}
         <label><input type="checkbox" data-change="seller-payment" value="boleto"> Boleto</label>
         <label><input type="checkbox" data-change="seller-payment" value="cartao"> Cartão de crédito</label>
         <label><input type="checkbox" data-change="seller-payment" value="debito"> Cartão de débito</label>
+        <label><input type="checkbox" data-change="seller-payment" value="vr"> Vale-Refeição (VR)</label>
+        <label><input type="checkbox" data-change="seller-payment" value="va"> Vale-Alimentação (VA)</label>
         <label><input type="checkbox" data-change="seller-payment" value="entrega"> Pagamento na entrega</label>
       </div>
       <div class="form-grid" style="margin-top:8px">
@@ -658,6 +662,12 @@ body{font-size:16px;letter-spacing:-.01em}
         <span class="small muted">O cliente que escolher Pix vê o QR Code e o código copia e cola já com o valor do pedido. O dinheiro cai direto na sua conta — o Smart Insert não fica no meio. Você confirma o recebimento no seu banco e marca "Pix recebido" na aba Pedidos.</span></span>
         <span class="switch"><input type="checkbox" id="seller-pix-direto" data-change="seller-payment"><span class="track"></span></span></label>
       <span class="small muted">Com a chave informada e Pix marcado, o Pix direto já vai no link. Desligando aqui e salvando, a chave não sai no link nem na mensagem. Parcelas acima de 1 mostram "em até Nx" para quem escolher cartão de crédito.</span>
+      <div class="field" style="margin-top:10px"><label for="seller-vale-obs">Bandeiras de VR/VA aceitas (opcional)</label><input id="seller-vale-obs" placeholder="Escreva as bandeiras que você aceita" autocomplete="off" maxlength="120"></div>
+      <div class="field" style="margin-top:10px"><label for="seller-cartao-link">Link de pagamento no cartão (opcional)</label><input id="seller-cartao-link" type="url" inputmode="url" autocomplete="off" placeholder="Cole o link gerado no seu banco ou maquininha" maxlength="500"></div>
+      <label class="switch-row"><span class="sw-text"><strong>Receber no cartão pelo link</strong>
+        <span class="small muted">O cliente que escolher cartão de crédito é direcionado para a página do seu banco para pagar. O dinheiro cai direto na sua conta — o Smart Insert não fica no meio, não cobra taxa e não vê dado de cartão. Você confirma o recebimento e marca "Cartão recebido" na aba Pedidos.</span></span>
+        <span class="switch"><input type="checkbox" id="seller-cartao-direto" data-change="seller-payment"><span class="track"></span></span></label>
+      <span class="small muted">Por segurança, só aceitamos link oficial de Mercado Pago, InfinitePay, Ton, Stone (Pagar.me), Cielo e Getnet — link encurtado ou de outro endereço é recusado. Se o seu link tiver valor fixo, confira se ele serve para o total do pedido; o cliente é avisado de que juros e taxas do cartão e das parcelas podem mudar o valor final na página do banco, sem a loja aumentar o preço.</span>
       <span class="small muted">Pedido mínimo é opcional: 0 desliga o aviso. Preenchido, o cliente vê um aviso quando o total fica abaixo do mínimo da forma de pagamento escolhida.</span>
       <span class="small muted">Novas cotações já nascem com estas formas marcadas; dá para mudar na hora de enviar o link.</span>
     </div>
@@ -834,7 +844,8 @@ body{font-size:16px;letter-spacing:-.01em}
         <div id="cust-payment-list" class="check-list" role="radiogroup" aria-label="Forma de pagamento"></div>
         <p id="cust-payment-info" class="small muted" style="margin:8px 0 0"></p>
         <div class="btn-row" style="margin-top:8px"><button type="button" class="btn secondary small hidden" id="cust-pix-copy" data-action="copy-pix">Copiar chave Pix</button>
-        <button type="button" class="btn success small hidden" id="cust-pix-pagar" data-action="pix-pagar">Pagar com Pix</button></div>
+        <button type="button" class="btn success small hidden" id="cust-pix-pagar" data-action="pix-pagar">Pagar com Pix</button>
+        <button type="button" class="btn success small hidden" id="cust-cartao-pagar" data-action="cartao-pagar">Pagar no cartão</button></div>
         <div id="cust-pix-box" class="pix-box hidden">
           <strong id="cust-pix-valor"></strong>
           <canvas id="cust-pix-qr" role="img" aria-label="QR Code para pagar com Pix"></canvas>
@@ -843,6 +854,13 @@ body{font-size:16px;letter-spacing:-.01em}
           <div class="btn-row" style="justify-content:center"><button type="button" class="btn secondary small" data-action="copy-pix-codigo">Copiar código Pix</button></div>
           <p class="small muted" id="cust-pix-aviso" style="margin:8px 0 0">Confira o nome do recebedor no seu banco antes de confirmar. Depois de pagar, envie o pedido no WhatsApp — o vendedor confirma o recebimento na conta dele.</p>
         </div>
+        <div id="cust-cartao-box" class="pix-box hidden">
+          <strong id="cust-cartao-total"></strong>
+          <p class="small" id="cust-cartao-aviso" style="margin:8px 0"></p>
+          <div class="btn-row" style="justify-content:center"><a class="btn success small" id="cust-cartao-abrir" href="#" target="_blank" rel="noopener noreferrer">Abrir página do banco para pagar</a></div>
+          <p class="small muted" style="margin:8px 0 0">Depois de pagar, envie o pedido no WhatsApp — o vendedor confirma o recebimento na conta dele.</p>
+        </div>
+        <p id="cust-cartao-guia" class="small muted hidden" style="margin:8px 0 0"></p>
         <p id="cust-pix-guia" class="small muted hidden" style="margin:8px 0 0"></p>
         <p id="cust-min-warning" class="small hidden" style="margin:8px 0 0;color:var(--red)"></p>
       </div>
@@ -934,9 +952,17 @@ function saveSeller(){
   } else if(chavePixRaw && !validarChavePix(chavePixRaw)){
     toast('Confira a chave Pix: ela não parece CPF, CNPJ, e-mail, telefone com DDD ou chave aleatória válida.', true); return;
   }
+  const cartaoDireto = !!(($('#seller-cartao-direto') || {}).checked);
+  const cartaoLinkRaw = (($('#seller-cartao-link') || {}).value || '').trim();
+  if(cartaoLinkRaw && !validarLinkCartao(cartaoLinkRaw).ok){ toast(validarLinkCartao(cartaoLinkRaw).erro, true); return; }
+  if(cartaoDireto){
+    if(!sm.includes('cartao')){ toast('Para receber no cartão pelo link, marque também a forma de pagamento Cartão de crédito.', true); return; }
+    if(!cartaoLinkRaw){ toast('Cole o seu link de pagamento no cartão para ligar esta opção.', true); return; }
+  }
   db.settings.pagamentos = normPagamentos({metodos: sm, boletoDias: sbd, descontoPix: sdc, minAvista: sma, minPrazo: smp,
     chavePix: chavePixRaw ? normalizarChavePix(chavePixRaw) : '', parcelas: Number((($('#seller-parcelas') || {}).value)) || 1,
-    pixDireto, pixDiretoOff: !pixDireto && !!chavePixRaw, pixNome, pixCidade});
+    pixDireto, pixDiretoOff: !pixDireto && !!chavePixRaw, pixNome, pixCidade,
+    cartaoLink: cartaoLinkRaw, cartaoDireto, valeObs: (($('#seller-vale-obs') || {}).value || '').trim()});
   const oldSb = sbConfig();
   const sbUrl = ($('#sb-url') || {}).value || '';
   const sbKey = ($('#sb-key') || {}).value || '';
@@ -965,6 +991,9 @@ function renderSellerPayments(){
   const pd = $('#seller-pix-direto'); if(pd) pd.checked = !!pg.pixDireto;
   const pn = $('#seller-pix-nome'); if(pn) pn.value = pg.pixNome || '';
   const pcd = $('#seller-pix-cidade'); if(pcd) pcd.value = pg.pixCidade || '';
+  const cl = $('#seller-cartao-link'); if(cl) cl.value = pg.cartaoLink || '';
+  const cd = $('#seller-cartao-direto'); if(cd) cd.checked = !!pg.cartaoDireto;
+  const vo = $('#seller-vale-obs'); if(vo) vo.value = pg.valeObs || '';
 }
 function onWorkerUrlChange(el){
   db.settings = db.settings || {};
@@ -1291,14 +1320,16 @@ const PAGAMENTOS = [
   {id: 'boleto', nome: 'Boleto'},
   {id: 'cartao', nome: 'Cartão de crédito'},
   {id: 'debito', nome: 'Cartão de débito'},
+  {id: 'vr', nome: 'Vale-Refeição (VR)'},
+  {id: 'va', nome: 'Vale-Alimentação (VA)'},
   {id: 'entrega', nome: 'Pagamento na entrega'}
 ];
 const PAGAMENTO_NOME = id => (PAGAMENTOS.find(p => p.id === id) || {}).nome || id;
-const PAGAMENTO_AVISTA = ['pix', 'dinheiro', 'debito', 'entrega'];
+const PAGAMENTO_AVISTA = ['pix', 'dinheiro', 'debito', 'vr', 'va', 'entrega'];
 const MIN_AVISTA = 250, MIN_PRAZO = 350, BOLETO_DIAS_MAX = 7;
-function defaultPagamentos(comMinimos){ return {metodos: PAGAMENTOS.map(p => p.id), boletoDias: 7, descontoPix: 0,
+function defaultPagamentos(comMinimos){ return {metodos: PAGAMENTOS.filter(p => p.id !== 'vr' && p.id !== 'va').map(p => p.id), boletoDias: 7, descontoPix: 0,
   minAvista: comMinimos ? MIN_AVISTA : 0, minPrazo: comMinimos ? MIN_PRAZO : 0,
-  chavePix: '', parcelas: 1, pixDireto: false, pixDiretoOff: false, pixNome: '', pixCidade: ''}; }
+  chavePix: '', parcelas: 1, pixDireto: false, pixDiretoOff: false, pixNome: '', pixCidade: '', cartaoLink: '', cartaoDireto: false, valeObs: ''}; }
 function normPagamentos(p){
   if(!p || typeof p !== 'object') return defaultPagamentos();
   let m = Array.isArray(p.metodos) ? p.metodos.filter(x => PAGAMENTOS.some(pp => pp.id === x)) : defaultPagamentos().metodos;
@@ -1322,7 +1353,37 @@ function normPagamentos(p){
   const pixDireto = !pixDiretoOff && (p.pixDireto === true || (!!chavePix && m.includes('pix')));
   const pixNome = typeof p.pixNome === 'string' ? p.pixNome.trim().slice(0, 60) : '';
   const pixCidade = typeof p.pixCidade === 'string' ? p.pixCidade.trim().slice(0, 40) : '';
-  return {metodos: m, boletoDias: b, descontoPix: dc, minAvista: ma, minPrazo: mp, parcelas: pc, chavePix, pixDireto, pixDiretoOff, pixNome, pixCidade};
+  const cartaoLink = typeof p.cartaoLink === 'string' ? p.cartaoLink.trim().slice(0, 500) : '';
+  const cartaoDireto = p.cartaoDireto === true;
+  const valeObs = typeof p.valeObs === 'string' ? p.valeObs.trim().slice(0, 120) : '';
+  return {metodos: m, boletoDias: b, descontoPix: dc, minAvista: ma, minPrazo: mp, parcelas: pc, chavePix, pixDireto, pixDiretoOff, pixNome, pixCidade, cartaoLink, cartaoDireto, valeObs};
+}
+/* ---- Link de cartão do vendedor (Rodada 79) ----
+   Lista fechada de domínios oficiais de checkout, conferidos em fonte
+   oficial em 2026-12-21. Domínio não confirmado não entra (PagBank e
+   Nubank ficaram fora até confirmar o endereço exato de pagamento).
+   Encurtador, domínio parecido, http sem s e IP são recusados. */
+const CARTAO_DOMINIOS = {
+  'link.mercadopago.com.br': 'Mercado Pago',
+  'pay.infinitepay.io': 'InfinitePay',
+  'checkout.infinitepay.com.br': 'InfinitePay',
+  'payment-link-v3.ton.com.br': 'Ton',
+  'checkout.pagar.me': 'Stone (Pagar.me)',
+  'cieloecommerce.cielo.com.br': 'Cielo',
+  'pag.getnet.com.br': 'Getnet'
+};
+function validarLinkCartao(url){
+  const bruto = String(url || '').trim();
+  if(!bruto) return {ok: false, erro: 'Cole o seu link de pagamento no cartão.'};
+  let u;
+  try{ u = new URL(bruto); }catch(e){ return {ok: false, erro: 'Esse link de cartão não parece um endereço válido. Copie o link inteiro gerado no seu banco.'}; }
+  if(u.protocol !== 'https:') return {ok: false, erro: 'O link de cartão precisa começar com https:// — link sem o "s" não é aceito por segurança.'};
+  if(u.username || u.password) return {ok: false, erro: 'Esse link de cartão tem formato suspeito e não foi aceito. Copie o link direto do aplicativo do seu banco.'};
+  const host = u.hostname.toLowerCase();
+  const provedor = CARTAO_DOMINIOS[host];
+  if(!provedor) return {ok: false, erro: 'Por segurança, só aceitamos link oficial de Mercado Pago, InfinitePay, Ton, Stone (Pagar.me), Cielo ou Getnet. Link encurtado ou de outro endereço não entra.'};
+  if(!u.pathname || u.pathname === '/') return {ok: false, erro: 'Esse endereço é a página inicial do ' + provedor + ', não o seu link de pagamento. Gere o link no aplicativo e cole o endereço completo.'};
+  return {ok: true, provedor, url: u.href};
 }
 /* ---- Pix direto no link (Rodada 77) ----
    QR Code e copia e cola gerados no aparelho, no padrão EMV do Banco
@@ -1521,7 +1582,10 @@ function decodePagamentos(pg){
   const pixDireto = pg.pd === 1 || (pg.pd === undefined && !!chavePix && metodos.includes('pix'));
   const pixNome = typeof pg.pxn === 'string' ? pg.pxn.slice(0, 60) : '';
   const pixCidade = typeof pg.pxc === 'string' ? pg.pxc.slice(0, 40) : '';
-  return {metodos, boletoDias: b, descontoPix: d, minAvista: ma, minPrazo: mp, parcelas: pc, chavePix, pixDireto, pixNome, pixCidade};
+  const clv = typeof pg.cl === 'string' ? validarLinkCartao(pg.cl) : {ok: false};
+  const cartaoLink = (clv.ok && metodos.includes('cartao')) ? clv.url : '';
+  const valeObs = (typeof pg.vo === 'string' && (metodos.includes('vr') || metodos.includes('va'))) ? pg.vo.slice(0, 120) : '';
+  return {metodos, boletoDias: b, descontoPix: d, minAvista: ma, minPrazo: mp, parcelas: pc, chavePix, pixDireto, pixNome, pixCidade, cartaoLink, cartaoDireto: !!cartaoLink, valeObs};
 }
 function pagamentoDesconto(pg, id){ return (pg && (id === 'pix' || id === 'dinheiro') && pg.descontoPix) ? pg.descontoPix : 0; }
 /* Pagamentos que viajam no link: a chave Pix só sai quando o Pix está
@@ -1542,6 +1606,12 @@ function pagamentosPayload(pg, semDesconto){
     const cidade = fontePix.pixCidade || pg.pixCidade || sp.pixCidade || 'BRASIL';
     if(nome) out.pxn = nome.slice(0, 60);
     if(cidade) out.pxc = cidade.slice(0, 40);
+  }
+  if((pg.metodos.includes('vr') || pg.metodos.includes('va')) && (pg.valeObs || sp.valeObs)) out.vo = (pg.valeObs || sp.valeObs).slice(0, 120);
+  const fonteCartao = sp.cartaoLink ? sp : pg;
+  if(fonteCartao.cartaoDireto && pg.metodos.includes('cartao')){
+    const v = validarLinkCartao(fonteCartao.cartaoLink);
+    if(v.ok) out.cl = v.url;
   }
   return out;
 }
@@ -3606,10 +3676,13 @@ function renderPedidos(){
         '<div class="meta">' + dataTxt + ' · Total ' + money(p.total) + (p.pagamento ? ' · ' + esc(PAGAMENTO_NOME(p.pagamento)) : '') + (p.pagamento_detalhe ? ' · ' + esc(p.pagamento_detalhe) : '') + '</div>' +
         (p.pagamento === 'pix' && !/pix recebido/i.test(p.pagamento_detalhe || '') && p.status !== 'cancelado' ? '<div class="small" style="margin-top:4px"><strong>Aguardando Pix</strong> — confira o recebimento no seu banco e marque quando cair. O aplicativo não confirma Pix sozinho.</div>' : '') +
         (p.pagamento === 'pix' && /pix recebido/i.test(p.pagamento_detalhe || '') ? '<div class="small" style="margin-top:4px"><strong>Pix recebido</strong> (marcado por você).</div>' : '') +
+        (p.pagamento === 'cartao' && /cartão aguardando/i.test(p.pagamento_detalhe || '') && p.status !== 'cancelado' ? '<div class="small" style="margin-top:4px"><strong>Aguardando cartão</strong> — confira o recebimento na sua conta e marque quando cair. O aplicativo não confirma cartão sozinho.</div>' : '') +
+        (p.pagamento === 'cartao' && /cartão recebido/i.test(p.pagamento_detalhe || '') ? '<div class="small" style="margin-top:4px"><strong>Cartão recebido</strong> (marcado por você).</div>' : '') +
         '<div class="small" style="margin-top:6px">' + itens.map(it => esc(it.nome || '') + ' — ' + esc(it.opcao === 'caixa' ? it.quantidade + (it.quantidade === 1 ? ' caixa' : ' caixas') + (it.quantidade_unidades ? ' (' + it.quantidade_unidades + ' unidades)' : '') : it.opcao === 'unidade' ? it.quantidade + (it.quantidade === 1 ? ' unidade' : ' unidades') : it.quantidade) + ' × ' + (it.preco_unitario == null ? 'a verificar' : money(it.preco_unitario) + (it.opcao === 'caixa' ? ' (caixa)' : '')) + ' = ' + (it.total == null ? 'a verificar' : money(it.total))).join('<br>') + '</div>' +
         (Math.abs(itens.reduce((sm, it) => sm + (it.total || 0), 0) - (p.total || 0)) > 0.01 ? '<div class="small" style="color:var(--red);font-weight:700;margin-top:4px">Confira: o total não bate com a soma dos itens.</div>' : '') + '</div>' +
         '<div class="btn-row">' +
         (p.pagamento === 'pix' && !/pix recebido/i.test(p.pagamento_detalhe || '') && p.status !== 'cancelado' ? '<button class="btn success small" data-action="pedido-pix-recebido" data-id="' + esc(p.id) + '">Pix recebido</button>' : '') +
+        (p.pagamento === 'cartao' && /cartão aguardando/i.test(p.pagamento_detalhe || '') && p.status !== 'cancelado' ? '<button class="btn success small" data-action="pedido-cartao-recebido" data-id="' + esc(p.id) + '">Cartão recebido</button>' : '') +
         (p.status !== 'confirmado' ? '<button class="btn success small" data-action="pedido-confirm" data-id="' + esc(p.id) + '">Confirmar</button>' : '') +
         (p.status !== 'cancelado' ? '<button class="btn small" data-action="pedido-cancel" data-id="' + esc(p.id) + '">Cancelar</button>' : '') +
         (wa ? '<button class="btn secondary small" data-action="pedido-whatsapp" data-id="' + esc(p.id) + '">WhatsApp</button>' : '') +
@@ -3652,6 +3725,25 @@ async function pedidoPixRecebido(id){
     const atual = pedidoById(id); if(atual) atual.pagamento_detalhe = anterior;
     p.pagamento_detalhe = anterior; renderPedidos();
     toast('Não foi possível marcar o Pix no banco. Ele continua aguardando.', true);
+  }
+}
+async function pedidoCartaoRecebido(id){
+  const p = pedidoById(id); if(!p) return;
+  const anterior = p.pagamento_detalhe || null;
+  const novo = anterior && /aguardando/i.test(anterior)
+    ? anterior.replace(/cartão aguardando confirmação/i, 'Cartão recebido')
+    : (anterior ? anterior + ' · Cartão recebido' : 'Cartão recebido');
+  p.pagamento_detalhe = novo;
+  renderPedidos();
+  try{
+    const rows = await sbRest('pedidos', {method: 'PATCH', query: 'id=eq.' + encodeURIComponent(id) + '&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + filtroLoja(), prefer: 'return=representation', body: {pagamento_detalhe: novo}});
+    if(!Array.isArray(rows) || !rows.length) throw new Error('pedido não encontrado');
+    try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
+    toast('Cartão marcado como recebido.');
+  }catch(e){
+    const atual = pedidoById(id); if(atual) atual.pagamento_detalhe = anterior;
+    p.pagamento_detalhe = anterior; renderPedidos();
+    toast('Não foi possível marcar o cartão no banco. Ele continua aguardando.', true);
   }
 }
 async function pedidoDelete(id){
@@ -4376,13 +4468,13 @@ function renderCatalog(){
   renderRemoved();
 }
 function loadMore(){ catalogShown += BATCH; renderCatalog(); }
-const TERMOS_VERSAO = '2026-12-12';
+const TERMOS_VERSAO = '2026-12-21';
 const APP_VERSAO = '2026-12-15';
 /* Texto canônico dos termos/privacidade exibidos em showTermos(): é dele
    que sai o hash gravado no aceite do servidor. Mudou o texto da tela,
    mude aqui e suba a TERMOS_VERSAO. */
 const TERMOS_TEXTO = [
-  'O que é: o Smart Insert ajuda vendedores a montar cotações, catálogos e promoções e receber pedidos e agendamentos pelo WhatsApp. O pedido é fechado entre vendedor e cliente no WhatsApp; o aplicativo não vende, não entrega e não intermedia pagamentos: quando o vendedor liga o Pix direto, o cliente paga na chave do próprio vendedor e quem confirma o recebimento é o vendedor, no banco dele.',
+  'O que é: o Smart Insert ajuda vendedores a montar cotações, catálogos e promoções e receber pedidos e agendamentos pelo WhatsApp. O pedido é fechado entre vendedor e cliente no WhatsApp; o aplicativo não vende, não entrega e não intermedia pagamentos: quando o vendedor liga o Pix direto, o cliente paga na chave do próprio vendedor; quando liga o link de cartão, o cliente paga na página do banco do vendedor, e juros e taxas do cartão e das parcelas são do provedor e do cartão do cliente, podendo mudar o valor final sem a loja aumentar o preço. Quem confirma o recebimento é o vendedor, na conta dele, conferindo valor e recebedor.',
   'Responsabilidade do vendedor: preços, estoque, prazos, frete e condições anunciados nos links são de responsabilidade de quem os cadastra. Confira sempre antes de gerar o link.',
   'Dados guardados: nome e WhatsApp da empresa, produtos, clientes cadastrados pelo vendedor, cotações e pedidos recebidos pelo link. Esses dados servem só para o funcionamento da conta e sincronizam entre os aparelhos do vendedor.',
   'Degustação grátis: para a degustação ser uma por pessoa e não ser abusada com contas repetidas, guardamos um código embaralhado (hash) do navegador/aparelho e do endereço de rede, sem identificar o aparelho pelo nome ou número de série. Isso serve só para conferir se a degustação já foi usada; quem assina usa normalmente, e aparelho compartilhado da loja pode pedir revisão pelo WhatsApp de suporte.',
@@ -4537,7 +4629,7 @@ function showTermos(){
   $('#modal-root').innerHTML =
     '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Termos de uso e privacidade</h2>' +
     '<div class="small" style="display:grid;gap:10px">' +
-    '<p><strong>O que é:</strong> o Smart Insert ajuda vendedores a montar cotações, catálogos e promoções e receber pedidos e agendamentos pelo WhatsApp. O pedido é fechado entre vendedor e cliente no WhatsApp; o aplicativo não vende, não entrega e não intermedia pagamentos: quando o vendedor liga o Pix direto, o cliente paga na chave do próprio vendedor e quem confirma o recebimento é o vendedor, no banco dele.</p>' +
+    '<p><strong>O que é:</strong> o Smart Insert ajuda vendedores a montar cotações, catálogos e promoções e receber pedidos e agendamentos pelo WhatsApp. O pedido é fechado entre vendedor e cliente no WhatsApp; o aplicativo não vende, não entrega e não intermedia pagamentos: quando o vendedor liga o Pix direto, o cliente paga na chave do próprio vendedor; quando liga o link de cartão, o cliente paga na página do banco do vendedor, e juros e taxas do cartão e das parcelas são do provedor e do cartão do cliente, podendo mudar o valor final sem a loja aumentar o preço. Quem confirma o recebimento é o vendedor, na conta dele, conferindo valor e recebedor.</p>' +
     '<p><strong>Responsabilidade do vendedor:</strong> preços, estoque, prazos, frete e condições anunciados nos links são de responsabilidade de quem os cadastra. Confira sempre antes de gerar o link.</p>' +
     '<p><strong>Dados guardados:</strong> nome e WhatsApp da empresa, produtos, clientes cadastrados pelo vendedor, cotações e pedidos recebidos pelo link. Esses dados servem só para o funcionamento da conta e sincronizam entre os aparelhos do vendedor.</p>' +
     '<p><strong>Dados dos clientes do vendedor:</strong> nome e WhatsApp que o vendedor cadastra, e o nome que o cliente informa na página do pedido, ficam na conta do vendedor. O vendedor é responsável por usar esses dados conforme a LGPD.</p>' +
@@ -7060,8 +7152,8 @@ function resetCustomerState(){
   customerPayment = null; custSearchTerm = '';
   ['cust-search', 'cust-nome', 'cust-ag-data', 'cust-ag-hora'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
   const slots = $('#cust-slots'); if(slots) slots.innerHTML = '';
-  pixBoxAberta = false; pixCodigoAtual = '';
-  ['cust-pix-box', 'cust-pix-pagar', 'cust-pix-guia'].forEach(id => { const el = document.getElementById(id); if(el) el.classList.add('hidden'); });
+  pixBoxAberta = false; pixCodigoAtual = ''; cartaoBoxAberta = false;
+  ['cust-pix-box', 'cust-pix-pagar', 'cust-pix-guia', 'cust-cartao-box', 'cust-cartao-pagar', 'cust-cartao-guia'].forEach(id => { const el = document.getElementById(id); if(el) el.classList.add('hidden'); });
   if(customerData) customerData.agendamentoEscolhido = null;
 }
 /* Rodada 59: escolha Unidade | Caixa do cliente. Só item novo (pu) com
@@ -7089,6 +7181,7 @@ function buildOrderMessage(data, qtys, opts){
   if(data.modo === 'promocao') lines.push('Promoção: ' + cleanText(data.nome, 100) + (data.validade ? ' · válido até ' + fmtDate(data.validade) : ''));
   if(data.agendamentoEscolhido) lines.push('Agendamento: ' + fmtDate(data.agendamentoEscolhido.data) + ' às ' + data.agendamentoEscolhido.hora);
   if(data.pagamento) lines.push('Pagamento: ' + PAGAMENTO_NOME(data.pagamento));
+  if((data.pagamento === 'vr' || data.pagamento === 'va') && data.pagamentos && data.pagamentos.valeObs) lines.push('Bandeiras aceitas: ' + cleanText(data.pagamentos.valeObs, 120));
   if(data.pagamento === 'boleto') lines.push('Vencimento do boleto: ' + fmtDate(addDaysISO(todayISO(), (data.pagamentos && data.pagamentos.boletoDias) || 7)));
   lines.push('');
   const unit = it => { const base = precoBaseEscolha(it, it.escolha); return (data.pagamento && data.pagamentos) ? precoComDesconto(base, pagamentoDesconto(data.pagamentos, data.pagamento)) : base; };
@@ -7122,7 +7215,12 @@ function buildOrderMessage(data, qtys, opts){
       ? '\nPagamento Pix: ' + money(valorPix) + (data.sinalPct > 0 ? ' (sinal)' : '') + ' — aguardando confirmação do vendedor'
       : '\nPagamento Pix: valor a fechar com o vendedor';
   }
-  if(data.pagamento === 'cartao' && data.pagamentos && data.pagamentos.parcelas > 1 && total > 0) msg += '\nParcelamento: em até ' + data.pagamentos.parcelas + 'x de ' + money((total + frete) / data.pagamentos.parcelas);
+  if(data.pagamento === 'cartao' && data.pagamentos && data.pagamentos.cartaoLink){
+    const valorCartao = (!semPreco && total > 0) ? (data.sinalPct > 0 ? Math.round(total * data.sinalPct) / 100 : total + frete) : 0;
+    msg += valorCartao > 0
+      ? '\nPagamento no cartão: total do pedido ' + money(valorCartao) + (data.sinalPct > 0 ? ' (sinal)' : '') + ' — aguardando confirmação do vendedor. O valor final no cartão pode mudar por juros e taxas das parcelas.'
+      : '\nPagamento no cartão: valor a fechar com o vendedor';
+  } else if(data.pagamento === 'cartao' && data.pagamentos && data.pagamentos.parcelas > 1 && total > 0) msg += '\nParcelamento: em até ' + data.pagamentos.parcelas + 'x de ' + money((total + frete) / data.pagamentos.parcelas);
   if(!opts.hideTotal && data.sinalPct > 0 && total > 0){
     const sinal = Math.round(total * data.sinalPct) / 100;
     msg += '\nSinal para agendar (' + data.sinalPct + '%): ' + money(sinal);
@@ -7815,16 +7913,19 @@ function updateCustomerPaymentInfo(){
   if(customerPayment === 'boleto') parts.push('Boleto com vencimento em ' + fmtDate(boletoVencimento()) + '.');
   if(customerPayment === 'pix' && pg.chavePix && !pg.pixDireto) parts.push('Chave Pix: ' + pg.chavePix);
   if(customerPayment === 'pix' && pg.pixDireto) parts.push('Pix direto para ' + (pg.pixNome || customerData.vendedor || 'o vendedor') + ': o dinheiro cai na conta do vendedor.');
-  if(customerPayment === 'cartao' && pg.parcelas > 1){
+  if(customerPayment === 'cartao' && pg.cartaoLink) parts.push('Pagamento no cartão na página do banco do vendedor: o dinheiro cai direto na conta dele.');
+  else if(customerPayment === 'cartao' && pg.parcelas > 1){
     const tot = customerTotalValue() + (Object.values(quantities).some(q => q > 0) ? (Number(customerData.frete) || 0) : 0);
     parts.push(tot > 0 ? 'Em até ' + pg.parcelas + 'x de ' + money(tot / pg.parcelas) + ' no cartão de crédito.'
                         : 'Em até ' + pg.parcelas + 'x no cartão de crédito.');
   }
+  if((customerPayment === 'vr' || customerPayment === 'va') && pg.valeObs) parts.push('Bandeiras aceitas: ' + pg.valeObs + '.');
   if(customerPayment === 'entrega') parts.push('Pagamento no ato da entrega.');
   info.textContent = parts.join(' ');
   const pixBtn = $('#cust-pix-copy');
   if(pixBtn) pixBtn.classList.toggle('hidden', !(customerPayment === 'pix' && pg.chavePix && !pg.pixDireto));
   updatePixBox();
+  updateCartaoBox();
   updateMinWarning();
 }
 /* Valor que o Pix cobra: total fechado do pedido (com frete), ou o sinal
@@ -7876,6 +7977,40 @@ function abrirPixBox(){
   const box = $('#cust-pix-box');
   if(box && !box.classList.contains('hidden')) box.scrollIntoView({behavior: 'smooth', block: 'center'});
 }
+let cartaoBoxAberta = false;
+function updateCartaoBox(){
+  const pagar = $('#cust-cartao-pagar'), box = $('#cust-cartao-box'), guia = $('#cust-cartao-guia');
+  if(!pagar || !box || !guia) return;
+  const pg = customerData && customerData.pagamentos;
+  const ativo = !!(pg && customerPayment === 'cartao' && pg.cartaoLink && validarLinkCartao(pg.cartaoLink).ok);
+  if(!ativo){ pagar.classList.add('hidden'); box.classList.add('hidden'); guia.classList.add('hidden'); cartaoBoxAberta = false; return; }
+  const v = pixValorPedido();
+  if(!v.fechado){
+    pagar.classList.add('hidden'); box.classList.add('hidden'); cartaoBoxAberta = false;
+    const temItem = customerData.itens.some((p, i) => (quantities[i] || 0) > 0) || Object.keys(priceRequests).some(k => priceRequests[k]);
+    guia.textContent = temItem
+      ? 'O total ainda está a confirmar, então o pagamento no cartão não é liberado agora. Envie o pedido no WhatsApp e feche o valor com o vendedor antes de pagar.'
+      : 'Escolha os itens: o botão de pagar no cartão aparece com o total do pedido.';
+    guia.classList.remove('hidden');
+    return;
+  }
+  guia.classList.add('hidden');
+  pagar.classList.remove('hidden');
+  pagar.textContent = 'Pagar no cartão — ' + money(v.valor) + (v.sinal ? ' (sinal)' : '');
+  const tot = $('#cust-cartao-total');
+  if(tot) tot.textContent = 'Total do pedido: ' + money(v.valor) + (v.sinal ? ' (sinal)' : '');
+  const av = $('#cust-cartao-aviso');
+  if(av) av.textContent = 'Na página do banco, o valor final pode mudar por juros e taxas do seu cartão e das parcelas que você escolher — não é a loja aumentando o preço. Se a página pedir o valor, digite ' + money(v.valor) + '. Confira o valor final e quem recebe antes de confirmar.';
+  const abrir = $('#cust-cartao-abrir');
+  if(abrir) abrir.href = pg.cartaoLink;
+  box.classList.toggle('hidden', !cartaoBoxAberta);
+}
+function abrirCartaoBox(){
+  cartaoBoxAberta = true;
+  updateCartaoBox();
+  const box = $('#cust-cartao-box');
+  if(box && !box.classList.contains('hidden')) box.scrollIntoView({behavior: 'smooth', block: 'center'});
+}
 function updateMinWarning(){
   const w = $('#cust-min-warning'); if(!w) return;
   const pg = customerData && customerData.pagamentos;
@@ -7922,7 +8057,8 @@ function saveOrderRecord(){
   const pagamento = customerData.pagamento || null;
   if(!customerData._pedidoId) customerData._pedidoId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : null;
   const body = {...(customerData._pedidoId ? {id: customerData._pedidoId} : {}), owner_id: pd.owner, cotacao_id: null, cliente: cleanText(customerData.cliente, 200), cliente_whatsapp: '', itens, total, pagamento, pagamento_detalhe: (() => { const ag = customerData.agendamentoEscolhido ? 'Agendamento ' + fmtDate(customerData.agendamentoEscolhido.data) + ' ' + customerData.agendamentoEscolhido.hora : null;
-    const px = (pagamento === 'pix' && customerData.pagamentos && customerData.pagamentos.pixDireto) ? 'Pix aguardando confirmação' : null;
+    const px = (pagamento === 'pix' && customerData.pagamentos && customerData.pagamentos.pixDireto) ? 'Pix aguardando confirmação'
+      : (pagamento === 'cartao' && customerData.pagamentos && customerData.pagamentos.cartaoLink) ? 'Cartão aguardando confirmação' : null;
     return [ag, px].filter(Boolean).join(' · ') || (pagamento === 'boleto' ? fmtDate(boletoVencimento()) : null); })(), origem: 'link', link_codigo: customerData.linkCodigo || null, ...(pd.loja && pd.loja !== 'principal' ? {loja_id: pd.loja} : {})};
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 5000);
@@ -8010,6 +8146,8 @@ document.addEventListener('click', e => {
     case 'pix-pagar': abrirPixBox(); break;
     case 'copy-pix-codigo': { if(pixCodigoAtual){ if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pixCodigoAtual).then(() => toast('Código Pix copiado. Cole no aplicativo do seu banco.')).catch(() => prompt('Copie o código Pix:', pixCodigoAtual)); else prompt('Copie o código Pix:', pixCodigoAtual); } break; }
     case 'pedido-pix-recebido': pedidoPixRecebido(id); break;
+    case 'cartao-pagar': abrirCartaoBox(); break;
+    case 'pedido-cartao-recebido': pedidoCartaoRecebido(id); break;
     case 'close-lightbox': closeLightbox(); break;
     case 'add-from-lightbox': addToDraftFromLightbox(); break;
     case 'lightbox-backdrop': if(e.target === el) closeLightbox(); break;
@@ -8248,7 +8386,7 @@ buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo,
  aceiteTermosOk, pedirAceiteTermos, produtoMetaAtual, validProdutoMeta, fotosDe, aplicarFotos, validFotos, fotosParaLink, buildQuoteDataV2, buildCatalogoData, decodeQuote, decodeCatalogo, limparToast, renderSellerInfo,
  validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora, souMembroEquipe, sbDataOwnerId, mostrarTelaEquipe, confirmarConviteEquipe, confirmarRemoverEquipe, convidarEquipe, precoFormula, precoContratadoAtual, funcionariosAdicionaisAtual, contaAssinaturaHTML, chamarEquipe, atualizarEquipeServidor,
  podeCancelarAssinatura, confirmarCancelamentoAssinatura, cancelarAssinaturaOnline, atualizarAssinaturaServidor,
- assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, lojasLista, lojaAtivaId, lojaAtiva, lojasExtrasAtivas, precoAssinaturaTotal, aceiteAssinaturaDoc, aceiteAssinaturaTexto, mostrarTelaLojas, trocarLoja, atualizarLojasServidor, confirmarExcluirLoja, confirmarExcluirLojaEtapa2, excluirLoja, digitacaoExcluirLojaOk, showLojaExcluidaCustomer, renderLojaSwitch, emailDescartavel, emailNormalizadoDegustacao, registrarDegustacaoAparelho, gerarQRCode, abrirQrBalcao, pixPayloadEMV, validarChavePix, normalizarChavePix, pixValorPedido, pagamentosPayload, ehLinkCurto, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
+ assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, lojasLista, lojaAtivaId, lojaAtiva, lojasExtrasAtivas, precoAssinaturaTotal, aceiteAssinaturaDoc, aceiteAssinaturaTexto, mostrarTelaLojas, trocarLoja, atualizarLojasServidor, confirmarExcluirLoja, confirmarExcluirLojaEtapa2, excluirLoja, digitacaoExcluirLojaOk, showLojaExcluidaCustomer, renderLojaSwitch, emailDescartavel, emailNormalizadoDegustacao, registrarDegustacaoAparelho, gerarQRCode, abrirQrBalcao, pixPayloadEMV, validarChavePix, normalizarChavePix, pixValorPedido, pagamentosPayload, validarLinkCartao, CARTAO_DOMINIOS, decodePagamentos, TERMOS_TEXTO, TERMOS_VERSAO, defaultPagamentos, normPagamentos, ehLinkCurto, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
  ASSINATURA_PRECO_MES, ASSINATURA_DEGUSTACAO_DIAS};
 init();
 </script>
