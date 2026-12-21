@@ -667,7 +667,7 @@ body{font-size:16px;letter-spacing:-.01em}
       <label class="switch-row"><span class="sw-text"><strong>Receber no cartão pelo link</strong>
         <span class="small muted">O cliente que escolher cartão de crédito é direcionado para a página do seu banco para pagar. O dinheiro cai direto na sua conta — o Smart Insert não fica no meio, não cobra taxa e não vê dado de cartão. Você confirma o recebimento e marca "Cartão recebido" na aba Pedidos.</span></span>
         <span class="switch"><input type="checkbox" id="seller-cartao-direto" data-change="seller-payment"><span class="track"></span></span></label>
-      <span class="small muted">Por segurança, só aceitamos link oficial de Mercado Pago, InfinitePay, Ton, Stone (Pagar.me), Cielo e Getnet — link encurtado ou de outro endereço é recusado. Se o seu link tiver valor fixo, confira se ele serve para o total do pedido; o cliente é avisado de que juros e taxas do cartão e das parcelas podem mudar o valor final na página do banco, sem a loja aumentar o preço.</span>
+      <span class="small muted">Por segurança, só aceitamos link oficial de Mercado Pago, InfinitePay, Ton, Stone (Pagar.me), Cielo, Getnet e Nubank — link encurtado ou de outro endereço é recusado. Se o seu link tiver valor fixo, confira se ele serve para o total do pedido; o cliente é avisado de que juros e taxas do cartão e das parcelas podem mudar o valor final na página do banco, sem a loja aumentar o preço.</span>
       <span class="small muted">Pedido mínimo é opcional: 0 desliga o aviso. Preenchido, o cliente vê um aviso quando o total fica abaixo do mínimo da forma de pagamento escolhida.</span>
       <span class="small muted">Novas cotações já nascem com estas formas marcadas; dá para mudar na hora de enviar o link.</span>
     </div>
@@ -1360,8 +1360,9 @@ function normPagamentos(p){
 }
 /* ---- Link de cartão do vendedor (Rodada 79) ----
    Lista fechada de domínios oficiais de checkout, conferidos em fonte
-   oficial em 2026-12-21. Domínio não confirmado não entra (PagBank e
-   Nubank ficaram fora até confirmar o endereço exato de pagamento).
+   oficial em 2026-12-21. Domínio não confirmado não entra (PagBank
+   ficou fora até confirmar o endereço exato de pagamento). Nubank
+   entrou com link real do vendedor: só checkout.nubank.com.br exato.
    Encurtador, domínio parecido, http sem s e IP são recusados. */
 const CARTAO_DOMINIOS = {
   'link.mercadopago.com.br': 'Mercado Pago',
@@ -1370,7 +1371,8 @@ const CARTAO_DOMINIOS = {
   'payment-link-v3.ton.com.br': 'Ton',
   'checkout.pagar.me': 'Stone (Pagar.me)',
   'cieloecommerce.cielo.com.br': 'Cielo',
-  'pag.getnet.com.br': 'Getnet'
+  'pag.getnet.com.br': 'Getnet',
+  'checkout.nubank.com.br': 'Nubank'
 };
 function validarLinkCartao(url){
   const bruto = String(url || '').trim();
@@ -1381,7 +1383,7 @@ function validarLinkCartao(url){
   if(u.username || u.password) return {ok: false, erro: 'Esse link de cartão tem formato suspeito e não foi aceito. Copie o link direto do aplicativo do seu banco.'};
   const host = u.hostname.toLowerCase();
   const provedor = CARTAO_DOMINIOS[host];
-  if(!provedor) return {ok: false, erro: 'Por segurança, só aceitamos link oficial de Mercado Pago, InfinitePay, Ton, Stone (Pagar.me), Cielo ou Getnet. Link encurtado ou de outro endereço não entra.'};
+  if(!provedor) return {ok: false, erro: 'Por segurança, só aceitamos link oficial de Mercado Pago, InfinitePay, Ton, Stone (Pagar.me), Cielo, Getnet ou Nubank. Link encurtado ou de outro endereço não entra.'};
   if(!u.pathname || u.pathname === '/') return {ok: false, erro: 'Esse endereço é a página inicial do ' + provedor + ', não o seu link de pagamento. Gere o link no aplicativo e cole o endereço completo.'};
   return {ok: true, provedor, url: u.href};
 }
