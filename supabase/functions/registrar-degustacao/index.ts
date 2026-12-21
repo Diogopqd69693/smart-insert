@@ -152,6 +152,8 @@ export async function handler(reqIn) {
   const ipHash = ipCru ? await sha256Hex("smart-insert-ip:" + serviceKey + ":" + ipCru) : "";
   const emailHash = email ? await sha256Hex("smart-insert-email:" + emailNormalizado(email)) : "";
   const hoje = hojeSP();
+  const mResp = await sb(base, serviceKey, "/rest/v1/empresa_membros?select=owner_id&status=eq.ativo&papel=eq.membro&membro_id=eq." + uid).catch(() => null);
+  if (mResp && mResp.ok) { const mm = await mResp.json().catch(() => []); if (Array.isArray(mm) && mm[0]) return json(200, { ok: true, degustacao: "equipe", owner_id: mm[0].owner_id }); }
 
   // Estado atual: isento/assinante/carência nunca são mexidos.
   const aResp = await sb(base, serviceKey,

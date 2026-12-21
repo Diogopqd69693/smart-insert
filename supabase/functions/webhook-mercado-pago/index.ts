@@ -205,7 +205,7 @@ export async function handler(reqIn) {
   if (!base || !serviceKey || !mpToken || !mpSegredo) {
     return json(500, { erro: "servidor-sem-config" });
   }
-  const precoCentavos = Math.round(Number(env("ASSINATURA_PRECO_CENTAVOS")) || 5900);
+  const PLANOS_POR_VALOR = {5900:{codigo:"individual",limite:1},9900:{codigo:"equipe",limite:3},14900:{codigo:"empresa",limite:5}};
   const carenciaDias = Math.min(15, Math.max(0,
     Math.round(Number(env("ASSINATURA_CARENCIA_DIAS")) || 5)));
 
@@ -265,9 +265,11 @@ export async function handler(reqIn) {
 
     /* 3. Quem é o vendedor: external_reference = UUID (criar-assinatura
        grava assim). Sem UUID, tenta pelo mp_preapproval_id conhecido. */
-    let ownerId = [recurso && recurso.external_reference,
-      preapproval && preapproval.external_reference]
-      .find((v) => typeof v === "string" && UUID_RE.test(v)) || null;
+    const refs = [recurso && recurso.external_reference, preapproval && preapproval.external_reference].filter((v) => typeof v === "string");
+    let planoRef = null;
+    let ownerId = refs.find((v) => UUID_RE.test(v)) || null;
+    if (!ownerId) { for (const r of refs) { const m = r.match(/^si1-([0-9a-f-]{36})-(individual|equipe|empresa)$/i); if (m) { ownerId = m[1]; planoRef = m[2]; break; } } }
+    else planoRef = "individual";
     const preapprovalId = (preapproval && preapproval.id) ||
       (recurso && recurso.preapproval_id) || null;
     if (!ownerId && preapprovalId) {
@@ -351,7 +353,10 @@ export async function handler(reqIn) {
     const mudanca = { owner_id: ownerId };
     let resultado = "registrado";
     const valorCentavos = valorDoRecurso(topico, recurso, preapproval);
-    const valorConfere = valorCentavos === precoCentavos;
+    const planoDoValor = PLANOS_POR_VALOR[valorCentavos] || null;
+    const valorConfere = !!planoDoValor && (!planoRef || planoDoValor.codigo === planoRef ||
+      planoDoValor.codigo === atual.plano_pendente || planoDoValor.codigo === atual.plano_assinatura ||
+      (atual.mp_preapproval_id && preapprovalId && String(atual.mp_preapproval_id) === String(preapprovalId)));
 
     const concederPeriodo = (baseData, pagamentoId) => {
       /* Cobrança aprovada antes do fim da degustação (não deveria, o
@@ -366,6 +371,14 @@ export async function handler(reqIn) {
       mudanca.assinatura_ativa_ate = maiorData(atual.assinatura_ativa_ate, fim);
       mudanca.carencia_ate = null;
       if (pagamentoId) mudanca.mp_ultimo_pagamento_id = String(pagamentoId);
+      if (planoDoValor && atual.plano_pendente && planoDoValor.codigo === atual.plano_pendente) {
+        mudanca.plano_assinatura = planoDoValor.codigo; mudanca.limite_vendedores = planoDoValor.limite;
+        mudanca.valor_centavos = valorCentavos; mudanca.plano_pendente = null; mudanca.plano_pendente_em = null;
+      } else if (planoDoValor && !atual.plano_pendente) {
+        mudanca.plano_assinatura = atual.plano_assinatura || planoDoValor.codigo;
+        mudanca.limite_vendedores = atual.limite_vendedores || planoDoValor.limite;
+        mudanca.valor_centavos = atual.valor_centavos || valorCentavos;
+      }
       resultado = "destrava-pagamento-aprovado";
     };
     const aplicarCarencia = (vencimento) => {

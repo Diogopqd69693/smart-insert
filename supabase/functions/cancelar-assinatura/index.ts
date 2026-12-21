@@ -178,6 +178,8 @@ export async function handler(reqIn) {
   }
 
   try {
+    const respMembro = await sb(base, serviceKey, `/rest/v1/empresa_membros?membro_id=eq.${encodeURIComponent(uid)}&status=eq.ativo&papel=eq.membro&select=owner_id`);
+    if (respMembro.ok) { const mm = await respMembro.json().catch(() => []); if (Array.isArray(mm) && mm[0]) return recusa(403, "membro-nao-dono", "Só o dono da loja cancela a assinatura da equipe. Para sair da equipe, use a tela Equipe."); }
     /* 2. Estado atual no servidor. */
     const [respEstado, respPerfil] = await Promise.all([
       sb(base, serviceKey,
@@ -282,7 +284,7 @@ export async function handler(reqIn) {
         "Não foi possível cancelar agora. Sua assinatura continua como estava; tente de novo em alguns minutos ou fale pelo WhatsApp.");
     }
     if (existente.external_reference &&
-        String(existente.external_reference).toLowerCase() !== uid.toLowerCase()) {
+        ![uid.toLowerCase(),("si1-"+uid+"-individual").toLowerCase(),("si1-"+uid+"-equipe").toLowerCase(),("si1-"+uid+"-empresa").toLowerCase()].includes(String(existente.external_reference).toLowerCase())) {
       console.error("cancelar-assinatura: preapproval de outro vendedor");
       return recusa(502, "assinatura-inconsistente",
         "Encontramos uma assinatura diferente na sua conta e não cancelamos nada. Fale com o suporte do Smart Insert pelo WhatsApp.");

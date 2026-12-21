@@ -1553,6 +1553,17 @@ function validPromocoes(v){
    Diogo (DIOGO_UUID) nunca trava. Dado quebrado/ausente = isento
    (fail-open): nunca travar vendedor por erro nosso. */
 const ASSINATURA_PRECO_MES = 59;
+const PLANOS_ASSINATURA = {
+  individual: {codigo:'individual', rotulo:'Individual', preco:59, limite:1, texto:'1 pessoa — menos de R$ 2 por dia'},
+  equipe: {codigo:'equipe', rotulo:'Equipe', preco:99, limite:3, texto:'até 3 pessoas'},
+  empresa: {codigo:'empresa', rotulo:'Empresa', preco:149, limite:5, texto:'até 5 pessoas'}
+};
+let planoEscolhidoAssinatura = 'individual';
+function planoAssinaturaAtual(){ const a=assinaturaAtual(); return PLANOS_ASSINATURA[a && a.planoAssinatura] || PLANOS_ASSINATURA.individual; }
+function aceiteAssinaturaDoc(plano){ return plano==='individual' ? ASSINATURA_ACEITE_DOCUMENTO : 'assinatura-smart-insert-' + plano + '-v2'; }
+function aceiteAssinaturaTexto(plano){ const pl=PLANOS_ASSINATURA[plano]||PLANOS_ASSINATURA.individual;
+  if(pl.codigo==='individual') return ASSINATURA_ACEITE_TEXTO;
+  return 'Aceito assinar o Smart Insert plano ' + pl.rotulo + ' (até ' + pl.limite + ' pessoas) por R$ ' + pl.preco + ',00 por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; depois, todo mês no meio de pagamento autorizado. Troca de plano: subir libera as vagas na hora e o valor novo entra na próxima cobrança; descer vale a partir da próxima cobrança. Posso cancelar e continuo com acesso até o fim do período já pago; dados e links já enviados não são apagados.'; }
 const ASSINATURA_DEGUSTACAO_DIAS = 7;
 const ASSINATURA_FLAG_PADRAO = false; /* desligado: nada muda */
 const ASSINATURA_FLAG_KEY = KEY + '.assinaturaFlag';
@@ -1618,7 +1629,10 @@ function validAssinatura(a){
     asaasCustomerId: texto(a.asaasCustomerId, 80),
     asaasSubscriptionId: texto(a.asaasSubscriptionId, 80),
     ownerId: texto(a.ownerId, 64),
-    degustacaoRepetida: !!a.degustacaoRepetida
+    degustacaoRepetida: !!a.degustacaoRepetida,
+    planoAssinatura: PLANOS_ASSINATURA[a.planoAssinatura] ? a.planoAssinatura : 'individual',
+    limiteVendedores: [1,3,5].indexOf(Number(a.limiteVendedores))>=0 ? Number(a.limiteVendedores) : 1,
+    planoPendente: PLANOS_ASSINATURA[a.planoPendente] ? a.planoPendente : null
   };
 }
 function assinaturaAtual(){
@@ -1626,7 +1640,7 @@ function assinaturaAtual(){
   if(!a) return null;
   let uidAtual = '';
   try{ uidAtual = sbUserId() || ''; }catch(e){}
-  if(a.ownerId && uidAtual && a.ownerId !== uidAtual) return null; /* estado de outra conta */
+  if(a.ownerId && uidAtual && a.ownerId !== uidAtual && a.ownerId !== sbDataOwnerId()) return null;
   return a;
 }
 function diffDiasISO(de, ate){
@@ -1852,30 +1866,42 @@ function mostrarTelaAssinatura(semAtualizar){
   const gerenciar = e.estado === 'assinante' && !e.cancelada;
   const online = assinaturaOnlineDisponivel();
   const primeira = online ? primeiraCobrancaAssinatura() : null;
-  const pagamento = !online
+  const planoAtual = planoAssinaturaAtual();
+  if(!planoEscolhidoAssinatura || !PLANOS_ASSINATURA[planoEscolhidoAssinatura]) planoEscolhidoAssinatura = planoAtual.codigo;
+  const planoSel = PLANOS_ASSINATURA[planoEscolhidoAssinatura];
+  const membro = souMembroEquipe();
+  const cartoesPlanos = Object.values(PLANOS_ASSINATURA).map(pl =>
+    '<label style="display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border,#ddd);border-radius:12px;padding:10px;min-height:44px">' +
+    '<input type="radio" name="plano-assinatura" value="' + pl.codigo + '"' + (pl.codigo===planoSel.codigo?' checked':'') + ' data-change="plano-assinatura" style="width:22px;height:22px;margin-top:2px">' +
+    '<span><strong>' + pl.rotulo + ' — R$ ' + pl.preco + '/mês</strong><br><span class="muted">' + pl.texto + ', cada um no seu aparelho, mesmo catálogo e pedidos.</span></span></label>').join('') +
+    '<p style="margin:0" class="muted">Mais de 5 pessoas? Fale no <a href="https://wa.me/' + DIOGO_WHATSAPP + '" target="_blank" rel="noopener">WhatsApp</a>. Na degustação de 7 dias a equipe completa já pode usar; o plano é escolhido ao pagar.</p>' +
+    '<div class="btn-row"><button class="btn secondary small" data-action="ver-equipe">Equipe da loja</button></div>';
+  const pagamento = membro
+    ? '<p style="margin:0">Você faz parte da equipe desta loja. Quem paga e cancela a assinatura é o dono; você usa tudo normalmente no seu aparelho.</p>'
+    : !online
     ? '<p style="margin:0">Pagamento online em breve: hoje o botão abaixo só registra o seu aceite e abre o WhatsApp do Smart Insert para concluir. <strong>Nada é cobrado agora</strong> e nenhuma assinatura é criada sem o seu aceite.</p>'
     : primeira
-      ? '<p style="margin:0">Pagamento pelo Mercado Pago: você autoriza o cartão lá e <strong>nada é cobrado agora</strong>. A primeira cobrança de R$ ' + ASSINATURA_PRECO_MES + ' acontece em <strong>' + fmtDate(primeira) + '</strong>, no fim da degustação, e depois todo mês até cancelar. Cancelando antes dessa data, nada é cobrado. Use no Mercado Pago o mesmo e-mail da sua conta Smart Insert. Nenhuma assinatura é criada sem o seu aceite.</p>'
-      : '<p style="margin:0">Pagamento pelo Mercado Pago: <strong>nada é cobrado nesta tela</strong>. A primeira cobrança de R$ ' + ASSINATURA_PRECO_MES + ' acontece ao autorizar o pagamento no Mercado Pago, e depois todo mês até cancelar. Use no Mercado Pago o mesmo e-mail da sua conta Smart Insert. Nenhuma assinatura é criada sem o seu aceite.</p>';
+      ? '<p style="margin:0">Pagamento pelo Mercado Pago: você autoriza o cartão lá e <strong>nada é cobrado agora</strong>. A primeira cobrança de R$ ' + planoSel.preco + ' acontece em <strong>' + fmtDate(primeira) + '</strong>, no fim da degustação, e depois todo mês até cancelar. Cancelando antes dessa data, nada é cobrado. Use no Mercado Pago o mesmo e-mail da sua conta Smart Insert. Nenhuma assinatura é criada sem o seu aceite.</p>'
+      : '<p style="margin:0">Pagamento pelo Mercado Pago: <strong>nada é cobrado nesta tela</strong>. A primeira cobrança de R$ ' + planoSel.preco + ' acontece ao autorizar o pagamento no Mercado Pago, e depois todo mês até cancelar. Use no Mercado Pago o mesmo e-mail da sua conta Smart Insert. Nenhuma assinatura é criada sem o seu aceite.</p>';
   $('#modal-root').innerHTML =
     '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>' +
     (acabou ? 'Sua degustação grátis acabou' : 'Assinatura do Smart Insert') + '</h2>' +
-    '<p style="margin:6px 0"><strong style="font-size:22px">R$ ' + ASSINATURA_PRECO_MES + '/mês</strong> <span class="muted">— menos de R$ 2 por dia</span></p>' +
+    '<p style="margin:6px 0"><strong style="font-size:22px">' + planoSel.rotulo + ' — R$ ' + planoSel.preco + '/mês</strong> <span class="muted">' + planoSel.texto + '</span></p>' + cartoesPlanos +
     '<div class="small" style="display:grid;gap:8px">' +
     '<p style="margin:0">Com a assinatura, você continua gerando links novos de cotação, catálogo e promoção, sem limite de links.</p>' +
     '<p style="margin:0">Seus dados continuam salvos e os links já enviados continuam funcionando, assinando ou não.</p>' +
-    (gerenciar ? '<p style="margin:0">Sua assinatura está ativa até <strong>' + fmtDate(e.assinatura.assinaturaAtivaAte) + '</strong> e renova por R$ ' + ASSINATURA_PRECO_MES + '/mês no Mercado Pago.</p>' : pagamento) +
+    (membro ? pagamento : gerenciar ? '<p style="margin:0">Sua assinatura está ativa até <strong>' + fmtDate(e.assinatura.assinaturaAtivaAte) + '</strong> e renova por R$ ' + planoAtual.preco + '/mês no Mercado Pago.</p>' : pagamento) +
     ((e.assinatura && e.assinatura.degustacaoRepetida && acabou)
       ? '<p style="margin:0"><strong>Este aparelho já usou a degustação grátis.</strong> Por isso esta conta não ganha outra degustação — mas você pode assinar agora e usar tudo normalmente. Se for aparelho compartilhado da loja e outra pessoa já usou a degustação aqui, fale com a gente pelo <a href="https://wa.me/' + DIOGO_WHATSAPP + '" target="_blank" rel="noopener">WhatsApp de suporte</a> que resolvemos sem punir ninguém.</p>'
       : '') +
     blocoCancelamentoAssinatura(e) +
     '</div>' +
-    (gerenciar
+    (membro
       ? '<div class="modal-actions"><button class="btn secondary" data-action="close-modal">Fechar</button></div></div></div>'
-      : '<label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0;min-height:44px"><input type="checkbox" id="assinatura-aceite" style="width:22px;height:22px;margin-top:2px"><span class="small">Li e aceito assinar o Smart Insert por R$ ' + ASSINATURA_PRECO_MES + '/mês, até cancelar. Sei que nada é cobrado nesta tela.</span></label>' +
+      : '<label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0;min-height:44px"><input type="checkbox" id="assinatura-aceite" style="width:22px;height:22px;margin-top:2px"><span class="small">Li e aceito assinar o Smart Insert ' + planoSel.rotulo + ' por R$ ' + planoSel.preco + '/mês, até cancelar. Sei que nada é cobrado nesta tela.</span></label>' +
         '<div id="assinatura-erro" class="small" style="margin-top:10px"></div>' +
         '<div class="modal-actions"><button class="btn secondary" data-action="close-modal">Agora não</button>' +
-        '<button class="btn" data-action="assinar-agora">' + (online ? 'Assinar por R$ ' + ASSINATURA_PRECO_MES + '/mês' : 'Assinar — falar no WhatsApp') + '</button></div></div></div>');
+        '<button class="btn" data-action="assinar-agora">' + (membro ? 'Entendi' : online ? 'Assinar ' + planoSel.rotulo + ' por R$ ' + planoSel.preco + '/mês' : 'Assinar — falar no WhatsApp') + '</button></div></div></div>');
   enhanceModal();
   if(!overlayOpen) pushOverlayState('modal');
 }
@@ -1887,7 +1913,7 @@ function mostrarTelaAssinatura(semAtualizar){
    resultado. Erro vira aviso claro, nunca finge cancelamento. */
 function podeCancelarAssinatura(){
   try{
-    if(!sbSession || !sbUserId() || isDiogo()) return false;
+    if(!sbSession || !sbUserId() || isDiogo() || souMembroEquipe()) return false;
     const a = assinaturaAtual();
     if(!a || a.plano === 'piloto' || a.plano === 'dono') return false;
     return true;
@@ -1980,7 +2006,7 @@ async function cancelarAssinaturaOnline(){
 async function atualizarAssinaturaServidor(){
   try{
     if(!sbSession || !sbUserId() || isDiogo()) return false;
-    const rows = await sbRest('assinaturas', {query: 'select=plano,inicio_degustacao,assinatura_ativa_ate,carencia_ate,mp_status,cancelada_em&owner_id=eq.' + encodeURIComponent(sbUserId())});
+    const rows = await sbRest('assinaturas', {query: 'select=plano,inicio_degustacao,assinatura_ativa_ate,carencia_ate,mp_status,cancelada_em,plano_assinatura,limite_vendedores,plano_pendente&owner_id=eq.' + encodeURIComponent(sbDataOwnerId())});
     const row = Array.isArray(rows) && rows[0];
     if(!row) return false;
     const atual = assinaturaAtual() || {};
@@ -1993,7 +2019,7 @@ async function atualizarAssinaturaServidor(){
       canceladaEm: row.cancelada_em || (row.mp_status === 'cancelled' ? (atual.canceladaEm || new Date().toISOString()) : null),
       asaasCustomerId: atual.asaasCustomerId,
       asaasSubscriptionId: atual.asaasSubscriptionId,
-      ownerId: sbUserId()
+      ownerId: sbDataOwnerId(), planoAssinatura: row.plano_assinatura, limiteVendedores: row.limite_vendedores, planoPendente: row.plano_pendente
     });
     if(!nova) return false;
     if(JSON.stringify(validAssinatura(db.settings && db.settings.assinatura)) === JSON.stringify(nova)) return false;
@@ -2019,7 +2045,8 @@ function registrarAceiteAssinaturaLocal(){
 function assinarWhatsApp(){
   registrarAceiteAssinaturaLocal();
   const empresa = sellerName() ? ' (' + sellerName() + ')' : '';
-  const msg = 'Olá! Quero assinar o Smart Insert por R$ ' + ASSINATURA_PRECO_MES + '/mês' + empresa + '. Acabei de registrar o aceite no aplicativo.';
+  const plW = PLANOS_ASSINATURA[planoEscolhidoAssinatura] || PLANOS_ASSINATURA.individual;
+  const msg = 'Olá! Quero assinar o Smart Insert ' + plW.rotulo + ' por R$ ' + plW.preco + '/mês' + empresa + '. Acabei de registrar o aceite no aplicativo.';
   toast('Aceite registrado. Nada foi cobrado — conclua pelo WhatsApp.');
   location.href = 'https://wa.me/' + DIOGO_WHATSAPP + '?text=' + encodeURIComponent(msg);
   return true;
@@ -2042,7 +2069,8 @@ async function assinarOnline(){
   try{
     const ok = await sbEnsureToken();
     if(!ok) throw new Error('Sua sessão expirou. Entre de novo para assinar, ou fale pelo WhatsApp.');
-    const hash = await sha256Hex(ASSINATURA_ACEITE_DOCUMENTO + '\n' + ASSINATURA_ACEITE_TEXTO);
+    const planoSel = PLANOS_ASSINATURA[planoEscolhidoAssinatura] || PLANOS_ASSINATURA.individual;
+    const hash = await sha256Hex(aceiteAssinaturaDoc(planoSel.codigo) + '\n' + aceiteAssinaturaTexto(planoSel.codigo));
     if(!hash) throw new Error('Não foi possível registrar o aceite neste aparelho. Nada foi cobrado; fale pelo WhatsApp.');
     const c = sbConfig();
     const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -2051,8 +2079,8 @@ async function assinarOnline(){
     try{
       r = await fetch(c.url + '/functions/v1/criar-assinatura', {method: 'POST',
         headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': 'application/json'},
-        body: JSON.stringify({aceite_expresso: true, documento: ASSINATURA_ACEITE_DOCUMENTO,
-          documento_hash: hash, valor_centavos: ASSINATURA_PRECO_MES * 100}),
+        body: JSON.stringify({aceite_expresso: true, documento: aceiteAssinaturaDoc(planoSel.codigo),
+          documento_hash: hash, valor_centavos: planoSel.preco * 100, plano_assinatura: planoSel.codigo}),
         signal: ctrl ? ctrl.signal : undefined});
     }finally{ if(timer) clearTimeout(timer); }
     const data = await r.json().catch(() => ({}));
@@ -2076,7 +2104,7 @@ async function assinarOnline(){
     if(erroBox) erroBox.innerHTML = '<p style="margin:0 0 8px">' + esc(msg) + '</p>' +
       '<button class="btn secondary small" data-action="assinar-whatsapp">Assinar — falar no WhatsApp</button>';
     toast(msg, true);
-    if(btn){ btn.disabled = false; btn.textContent = 'Assinar por R$ ' + ASSINATURA_PRECO_MES + '/mês'; }
+    if(btn){ btn.disabled = false; btn.textContent = 'Assinar por R$ ' + planoSel.preco + '/mês'; }
     return false;
   }
 }
@@ -2090,6 +2118,45 @@ function assinarAgora(){
   registrarAceiteAssinaturaLocal();
   if(assinaturaOnlineDisponivel()) return assinarOnline();
   return assinarWhatsApp();
+}
+async function mostrarTelaEquipe(){
+  $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Equipe da loja</h2><p class="muted">Carregando…</p></div></div>';
+  enhanceModal(); if(!overlayOpen) pushOverlayState('modal');
+  try{
+    const d = await chamarEquipe({acao:'listar'});
+    const dono = d.papel !== 'membro';
+    const membros = (d.membros || []).map(m =>
+      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--border,#ddd);padding:8px 0"><span>' + esc(m.email || 'Pessoa da equipe') + '</span>' +
+      (dono ? '<button class="btn danger small" data-action="equipe-remover" data-id="' + esc(m.membro_id) + '">Remover</button>' : '') + '</div>').join('') || '<p class="muted">Ninguém além de você por enquanto.</p>';
+    const convites = (d.convites || []).map(c =>
+      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--border,#ddd);padding:8px 0"><span>Convite: ' + esc(c.email) + '</span>' +
+      '<button class="btn secondary small" data-action="equipe-revogar" data-id="' + esc(c.id) + '">Revogar</button></div>').join('');
+    $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Equipe da loja</h2>' +
+      '<p style="margin:6px 0">Plano <strong>' + esc((PLANOS_ASSINATURA[d.plano_assinatura]||{}).rotulo || 'Individual') + '</strong> — até ' + d.limite_vendedores + ' pessoa(s). Todos veem o mesmo catálogo, clientes e pedidos, cada um no seu aparelho.</p>' +
+      '<p style="margin:6px 0"><strong>Você</strong> (' + (dono ? 'dono' : 'membro') + ')</p>' + membros + convites +
+      (dono ? '<label class="small" style="display:block;margin-top:12px">E-mail da pessoa para convidar<input id="equipe-email" type="email" placeholder="pessoa@email.com" style="width:100%;min-height:44px;margin-top:6px"></label>' +
+        '<div id="equipe-erro" class="small" style="margin-top:8px"></div>' +
+        '<div class="modal-actions"><button class="btn secondary" data-action="ver-assinatura">Voltar</button><button class="btn" data-action="equipe-convidar">Convidar</button></div>'
+      : '<div class="modal-actions"><button class="btn secondary" data-action="equipe-sair">Sair da equipe</button><button class="btn" data-action="close-modal">Fechar</button></div>') +
+      '</div></div>';
+    enhanceModal();
+  }catch(e){
+    $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Equipe da loja</h2><p>' + esc(e.message) + '</p><div class="modal-actions"><button class="btn" data-action="close-modal">Fechar</button></div></div></div>';
+    enhanceModal();
+  }
+}
+async function convidarEquipe(){
+  const email = ($('#equipe-email') && $('#equipe-email').value || '').trim();
+  try{
+    const d = await chamarEquipe({acao:'convidar', email});
+    const link = d.link;
+    $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Convite criado</h2>' +
+      '<p>Envie este link para <strong>' + esc(d.email) + '</strong>. Vale por 7 dias e só para esse e-mail. A pessoa entra ou cria a conta com esse e-mail e já cai na sua loja.</p>' +
+      '<p style="word-break:break-all" class="small">' + esc(link) + '</p>' +
+      '<div class="modal-actions"><button class="btn secondary" data-action="equipe-copiar" data-link="' + esc(link) + '">Copiar link</button>' +
+      '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Você foi convidado para a equipe da loja no Smart Insert. Entre com o e-mail ' + d.email + ' por este link: ' + link) + '">Enviar no WhatsApp</a></div></div></div>';
+    enhanceModal();
+  }catch(e){ const b=$('#equipe-erro'); if(b) b.innerHTML='<p style="margin:0">'+esc(e.message)+'</p>'; toast(e.message,true); }
 }
 function renderAssinaturaAdmin(){
   const chk = $('#assinatura-flag'); if(!chk) return;
@@ -2231,6 +2298,30 @@ let sbApplying = false; /* true enquanto o pull reconstrói o db: não re-empurr
 let sbStatusText = '';
 try{ sbSession = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); }catch(e){ sbSession = null; }
 function sbUserId(){ return sbSession && sbSession.user && sbSession.user.id; }
+const EQUIPE_KEY = KEY + '.equipe';
+let equipeEstado = null;
+try{ equipeEstado = JSON.parse(localStorage.getItem(EQUIPE_KEY) || 'null'); }catch(e){ equipeEstado = null; }
+function sbDataOwnerId(){ const uid = sbUserId(); if(uid && equipeEstado && equipeEstado.uid === uid && equipeEstado.ownerId) return equipeEstado.ownerId; return uid; }
+function souMembroEquipe(){ return !!(equipeEstado && equipeEstado.uid === sbUserId() && equipeEstado.papel === 'membro' && equipeEstado.ownerId && equipeEstado.ownerId !== sbUserId()); }
+function salvarEquipeEstado(ownerId, papel){ equipeEstado = {uid: sbUserId() || '', ownerId: ownerId || sbUserId() || '', papel: papel || 'dono'}; try{ localStorage.setItem(EQUIPE_KEY, JSON.stringify(equipeEstado)); }catch(e){} }
+async function atualizarEquipeServidor(){
+  try{
+    if(!sbSession || !sbUserId() || !sbReady()) return false;
+    const rows = await sbRest('empresa_membros', {query:'select=owner_id,papel&membro_id=eq.' + encodeURIComponent(sbUserId()) + '&status=eq.ativo'});
+    const row = Array.isArray(rows) && rows.find(r => r.papel === 'membro');
+    const antes = sbDataOwnerId();
+    if(row) salvarEquipeEstado(row.owner_id, 'membro'); else salvarEquipeEstado(sbUserId(), 'dono');
+    return antes !== sbDataOwnerId();
+  }catch(e){ return false; }
+}
+async function chamarEquipe(corpo){
+  const ok = await sbEnsureToken(); if(!ok) throw new Error('Sua sessão expirou. Entre de novo.');
+  const c = sbConfig();
+  const r = await fetch(c.url + '/functions/v1/equipe', {method:'POST', headers:{'apikey':c.anonKey,'Authorization':'Bearer ' + sbSession.access_token,'Content-Type':'application/json'}, body:JSON.stringify(corpo||{})});
+  const data = await r.json().catch(() => ({}));
+  if(!r.ok || !data.ok) throw new Error(data.mensagem || 'Não foi possível agora. Tente de novo.');
+  return data;
+}
 function sbTokenValid(){ return !!(sbSession && sbSession.access_token && sbSession.expires_at && Date.now() < sbSession.expires_at - 60000); }
 function sbSaveSession(sess){ sbSession = sess; try{ localStorage.setItem(SESSION_KEY, JSON.stringify(sess)); }catch(e){} }
 function sbClearSession(){ sbSession = null; try{ localStorage.removeItem(SESSION_KEY); }catch(e){} }
@@ -2302,7 +2393,7 @@ async function ensureProfile(email, businessName, whatsapp){
   try{
     await atualizarFlagAssinaturaServidor(); /* Frente A: flag do servidor */
     const rows = await sbRest('profiles', {query: 'select=*&id=eq.' + encodeURIComponent(sbUserId())});
-    if(rows && rows.length){ aplicarPerfilAssinatura(rows[0]); registrarDegustacaoAparelho(); return true; }
+    if(rows && rows.length){ if(!souMembroEquipe()){ aplicarPerfilAssinatura(rows[0]); registrarDegustacaoAparelho(); } return true; }
     const st = db.settings || {};
     await sbRest('profiles', {method: 'POST', prefer: 'return=minimal', body: {id: sbUserId(), email: email || (sbSession.user && sbSession.user.email) || '', business_name: businessName !== undefined ? businessName : (st.businessName || ''), whatsapp: digits(whatsapp !== undefined ? whatsapp : (st.whatsapp || '')), plano: isDiogo() ? 'dono' : 'piloto', status: 'ativo'}});
     /* Conta nova com a flag do servidor ligada: o gatilho do banco ja
@@ -2378,8 +2469,8 @@ async function sbRest(table, opts){
    sem foto vão com local_id 'cat-<id>' e origem 'catalogo'; removidos do
    catálogo vão na mesma linha com removido: true (o índice único de
    (owner_id, catalogo_id) só permite uma linha por produto). */
-function sbClientRows(){ return db.clients.map(c => ({owner_id: sbUserId(), local_id: String(c.id), nome: c.nome, whatsapp: c.whatsapp || ''})); }
-function sbQuoteRows(){ return db.cotacoes.map(c => ({owner_id: sbUserId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
+function sbClientRows(){ return db.clients.map(c => ({owner_id: sbDataOwnerId(), local_id: String(c.id), nome: c.nome, whatsapp: c.whatsapp || ''})); }
+function sbQuoteRows(){ return db.cotacoes.map(c => ({owner_id: sbDataOwnerId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
 /* Duração/categoria/esgotado por produto (Rodada 65): não têm coluna
    própria em produtos_custom, então viajam no JSONB já existente
    configuracoes.servico (campo produtoMeta), sem SQL novo. Se a coluna
@@ -2415,7 +2506,7 @@ function produtoMetaAtual(){
 }
 function sbSettingsRow(){
   const st = db.settings || {};
-  const row = {owner_id: sbUserId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', mensagem_catalogo: st.mensagemCatalogo || '', mensagem_promocao: st.mensagemPromocao || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}, servico: {...servicoSettings(), itemModes: validItemModes(db.itemModes), produtoMeta: produtoMetaAtual()}};
+  const row = {owner_id: sbDataOwnerId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', mensagem_catalogo: st.mensagemCatalogo || '', mensagem_promocao: st.mensagemPromocao || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}, servico: {...servicoSettings(), itemModes: validItemModes(db.itemModes), produtoMeta: produtoMetaAtual()}};
   /* O logo sincroniza quando cabe: URL sempre; upload comprimido só até
      50 KB — maior que isso, fica só neste aparelho e o resto do sync não
      trava (o fallback abaixo tenta sem o logo se a coluna não existir). */
@@ -2432,20 +2523,20 @@ function sbProductRows(){
     if(catIds[id]){
       const cat = CATALOGO.find(cp => String(cp.id) === id);
       if(!p.editado && (p.foto || '') === (cat.foto || '') && !p.fotoRemoved && !p.unidadesPorCaixa && fotosDe(p).length <= 1) return;
-      rows.push({owner_id: sbUserId(), local_id: 'cat-' + id, catalogo_id: id, origem: 'catalogo', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: !!p.editado, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)});
+      rows.push({owner_id: sbDataOwnerId(), local_id: 'cat-' + id, catalogo_id: id, origem: 'catalogo', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: !!p.editado, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)});
     } else {
-      rows.push({owner_id: sbUserId(), local_id: id, catalogo_id: null, origem: 'custom', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: true, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)});
+      rows.push({owner_id: sbDataOwnerId(), local_id: id, catalogo_id: null, origem: 'custom', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: true, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)});
     }
   });
   (db.removedCatalogIds || []).forEach(id => {
-    rows.push({owner_id: sbUserId(), local_id: 'cat-' + String(id), catalogo_id: String(id), origem: 'catalogo', nome: '', embalagem: '', foto: '', foto_removed: false, editado: false, removido: true, unidades_por_caixa: null});
+    rows.push({owner_id: sbDataOwnerId(), local_id: 'cat-' + String(id), catalogo_id: String(id), origem: 'catalogo', nome: '', embalagem: '', foto: '', foto_removed: false, editado: false, removido: true, unidades_por_caixa: null});
   });
   (db.removedCustomProducts || []).forEach(x => {
-    rows.push({owner_id: sbUserId(), local_id: String(x.id), catalogo_id: null, origem: 'custom', nome: x.nome, embalagem: x.embalagem || '', foto: x.foto || '', foto_removed: false, editado: false, removido: true, unidades_por_caixa: null});
+    rows.push({owner_id: sbDataOwnerId(), local_id: String(x.id), catalogo_id: null, origem: 'custom', nome: x.nome, embalagem: x.embalagem || '', foto: x.foto || '', foto_removed: false, editado: false, removido: true, unidades_por_caixa: null});
   });
   return rows;
 }
-function sbLastPriceRows(){ return Object.keys(db.lastPrices || {}).map(k => ({owner_id: sbUserId(), produto_id: String(k), preco: Number(db.lastPrices[k])})).filter(r => Number.isFinite(r.preco) && r.preco > 0); }
+function sbLastPriceRows(){ return Object.keys(db.lastPrices || {}).map(k => ({owner_id: sbDataOwnerId(), produto_id: String(k), preco: Number(db.lastPrices[k])})).filter(r => Number.isFinite(r.preco) && r.preco > 0); }
 async function sbUpsert(table, rows, onConflict){
   if(!rows.length) return;
   /* Rodada 63: o PostgREST recusa lote com chaves diferentes entre as
@@ -2475,7 +2566,7 @@ async function sbPush(force){
   /* Rodada 61: base local de outro dono nunca é empurrada para a conta
      da sessão — o sbSync guarda cópia e puxa os dados certos. */
   const donoLocalPush = sbLocalOwner();
-  if(donoLocalPush && donoLocalPush !== sbUserId()) return false;
+  if(donoLocalPush && donoLocalPush !== sbDataOwnerId()) return false;
   /* Rodada 60: origem nova com base vazia nunca sincronizada nao empurra
      (apagava configuracoes/listas do servidor); puxa primeiro. */
   if(!force && !sbLastSync() && !sbLocalOwner() && sbLocalVazia()) return false;
@@ -2529,7 +2620,7 @@ async function sbPush(force){
   const tb = sbTombstones();
   for(const table of ['clientes', 'cotacoes']){
     for(const lid of (tb[table] || [])){
-      await sbRest(table, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(sbUserId()) + '&local_id=eq.' + encodeURIComponent(lid), prefer: 'return=minimal'});
+      await sbRest(table, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + '&local_id=eq.' + encodeURIComponent(lid), prefer: 'return=minimal'});
     }
   }
   if(full){
@@ -2542,7 +2633,7 @@ async function sbPush(force){
     for(const spec of specs){
       const serverRows = await sbPullTable(spec.t);
       for(const row of (serverRows || [])){
-        if(!spec.have.has(String(row[spec.k]))) await sbRest(spec.t, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(sbUserId()) + '&' + spec.k + '=eq.' + encodeURIComponent(String(row[spec.k])), prefer: 'return=minimal'});
+        if(!spec.have.has(String(row[spec.k]))) await sbRest(spec.t, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + '&' + spec.k + '=eq.' + encodeURIComponent(String(row[spec.k])), prefer: 'return=minimal'});
       }
     }
     try{ localStorage.removeItem(FULLRESYNC_KEY); }catch(e){}
@@ -2670,7 +2761,7 @@ async function sbPullTable(t){
      volta truncada para reconstruir o aplicativo pela metade. */
   const out = [];
   for(let from = 0; ; from += 1000){
-    const page = await sbRest(t, {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbUserId() || '') + '&limit=1000&offset=' + from});
+    const page = await sbRest(t, {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + '&limit=1000&offset=' + from});
     if(!Array.isArray(page) || !page.length) break;
     out.push(...page);
     if(page.length < 1000) break;
@@ -2732,7 +2823,18 @@ function clearLocalOwnerState(){
     if(a && a.ownerId && a.ownerId !== sbUserId()) delete db.settings.assinatura;
   }catch(e){}
 }
-function sbStampOwner(){ const id = sbUserId(); if(id){ try{ localStorage.setItem(OWNER_KEY, id); }catch(e){} } }
+function sbStampOwner(){ const id = sbDataOwnerId(); if(id){ try{ localStorage.setItem(OWNER_KEY, id); }catch(e){} } }
+async function aceitarConvitePendente(){
+  try{
+    const token = localStorage.getItem(KEY + '.convitePendente') || '';
+    if(!token || !sbSession || !sbUserId()) return false;
+    const data = await chamarEquipe({acao:'aceitar', token});
+    localStorage.removeItem(KEY + '.convitePendente');
+    salvarEquipeEstado(data.owner_id, 'membro');
+    toast(data.mensagem || 'Você entrou na equipe.');
+    return true;
+  }catch(e){ toast(e.message || 'Convite inválido ou expirado.', true); try{ localStorage.removeItem(KEY + '.convitePendente'); }catch(_){} return false; }
+}
 async function sbSync(){
   if(sbSyncing) return false;
   if(!sbReady() || !sbSession) return false;
@@ -2742,13 +2844,16 @@ async function sbSync(){
   try{
     const ok = await sbEnsureToken();
     if(!ok) throw new Error('Sessão expirada. Entre novamente.');
+    await aceitarConvitePendente();
+    await atualizarEquipeServidor();
     await ensureProfile();
+    if(souMembroEquipe()) await atualizarAssinaturaServidor();
     if(await sbCheckBlocked()) return false;
     /* Rodada 48: base local de outro vendedor neste aparelho não é
        empurrada para a conta de quem entrou — guarda cópia e puxa do
        servidor, sem misturar clientes e preços de duas pessoas. */
     const localOwner = sbLocalOwner();
-    if(localOwner && localOwner !== sbUserId()){
+    if(localOwner && localOwner !== sbDataOwnerId()){
       try{ localStorage.setItem(KEY + '.bak', JSON.stringify(db)); }catch(e){}
       clearLocalOwnerState();
       sbClearDirty();
@@ -2865,7 +2970,7 @@ async function pedidoSetStatus(id, status){
   p.status = status;
   renderPedidos();
   try{
-    const rows = await sbRest('pedidos', {method: 'PATCH', query: 'id=eq.' + encodeURIComponent(id) + '&owner_id=eq.' + encodeURIComponent(sbUserId() || ''), prefer: 'return=representation', body: {status}});
+    const rows = await sbRest('pedidos', {method: 'PATCH', query: 'id=eq.' + encodeURIComponent(id) + '&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || ''), prefer: 'return=representation', body: {status}});
     if(!Array.isArray(rows) || !rows.length) throw new Error('pedido não encontrado');
     try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
     toast(status === 'confirmado' ? 'Pedido confirmado.' : 'Pedido cancelado.');
@@ -2882,7 +2987,7 @@ async function pedidoDelete(id){
   pedidosCache = pedidosCache.filter(x => x.id !== id);
   renderPedidos();
   try{
-    const rows = await sbRest('pedidos', {method: 'DELETE', query: 'id=eq.' + encodeURIComponent(id) + '&owner_id=eq.' + encodeURIComponent(sbUserId() || ''), prefer: 'return=representation'});
+    const rows = await sbRest('pedidos', {method: 'DELETE', query: 'id=eq.' + encodeURIComponent(id) + '&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || ''), prefer: 'return=representation'});
     if(!Array.isArray(rows) || !rows.length) throw new Error('pedido não encontrado');
     try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
   }catch(e){
@@ -2899,7 +3004,7 @@ function pedidoWhatsApp(id){
 async function sbPullPedidos(){
   if(!sbReady() || !sbSession) return;
   try{
-    const rows = await sbRest('pedidos', {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbUserId() || '') + '&order=criado_em.desc&limit=200'});
+    const rows = await sbRest('pedidos', {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + '&order=criado_em.desc&limit=200'});
     pedidosCache = (Array.isArray(rows) ? rows : []).map(sanitizePedido).filter(Boolean);
     pedidosMissing = false;
     try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
@@ -4190,7 +4295,7 @@ function buildQuoteDataV2(){
      link é exatamente o de hoje, sem esses campos. */
   if(sbSession && sbReady()){
     const ref = sbProjectRef();
-    if(sbUserId() && ref) { data.o = sbUserId(); data.k = sbConfig().anonKey; data.u = ref; }
+    if(sbUserId() && ref) { data.o = sbDataOwnerId(); data.k = sbConfig().anonKey; data.u = ref; }
   }
   return data;
 }
@@ -4597,7 +4702,7 @@ async function revokeQuoteLink(id){
   if(!sbSession || !sbReady()){ toast('Entre na sua conta para desativar o link.', true); return; }
   try{
     await sbEnsureToken();
-    const apagadas = await sbRest('links_curtos', {method: 'DELETE', query: 'code=eq.' + encodeURIComponent(m[1]) + '&owner_id=eq.' + encodeURIComponent(sbUserId() || ''), prefer: 'return=representation'});
+    const apagadas = await sbRest('links_curtos', {method: 'DELETE', query: 'code=eq.' + encodeURIComponent(m[1]) + '&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || ''), prefer: 'return=representation'});
     if(!Array.isArray(apagadas) || !apagadas.length) throw new Error('link não encontrado');
     c.url = ''; saveDb(); renderCotacoes();
     toast('Link desativado. Gere um novo em Reabrir, se precisar.');
@@ -4838,7 +4943,7 @@ function buildCatalogoData(lista, tipo){
   servicoPayload(data);
   /* Registro do pedido (Rodada 14): igual ao link de cotação — só com login
      e Supabase configurado, para o pedido do catálogo aparecer no Painel. */
-  if(sbSession && sbReady()){ const ref = sbProjectRef(); if(sbUserId() && ref){ data.o = sbUserId(); data.ak = sbConfig().anonKey; data.u = ref; } }
+  if(sbSession && sbReady()){ const ref = sbProjectRef(); if(sbUserId() && ref){ data.o = sbDataOwnerId(); data.ak = sbConfig().anonKey; data.u = ref; } }
   return data;
 }
 function catalogoUrl(lista, tipo){
@@ -4864,7 +4969,7 @@ async function saveShortLink(payload, tipo){
   for(let attempt = 0; attempt < 3; attempt++){
     const code = shortCode(10);
     try{
-      await sbRest('links_curtos', {method: 'POST', prefer: 'return=minimal', body: {code, owner_id: sbUserId(), tipo, payload}});
+      await sbRest('links_curtos', {method: 'POST', prefer: 'return=minimal', body: {code, owner_id: sbDataOwnerId(), tipo, payload}});
       return code;
     }catch(e){
       if(String((e && e.message) || '').indexOf('409') < 0) return null;
@@ -5808,8 +5913,8 @@ async function exportData(){
   const copia = {...db, formatVersion: BACKUP_FORMAT_VERSION, exportadoEm: new Date().toISOString(), pedidos: pedidosCache};
   if(sbSession && sbUserId()){
     try{
-      copia.pedidos = await sbRest('pedidos', {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbUserId()) + '&order=criado_em.desc&limit=1000'});
-      copia.linksCurtos = await sbRest('links_curtos', {query: 'select=code,criado_em&owner_id=eq.' + encodeURIComponent(sbUserId()) + '&limit=1000'});
+      copia.pedidos = await sbRest('pedidos', {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + '&order=criado_em.desc&limit=1000'});
+      copia.linksCurtos = await sbRest('links_curtos', {query: 'select=code,criado_em&owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + '&limit=1000'});
     }catch(e){ toast('Não consegui buscar pedidos e links no servidor; a cópia saiu com os dados deste aparelho.', true); }
   }
   const blob = new Blob([JSON.stringify(copia, null, 2)], {type: 'application/json'});
@@ -7103,6 +7208,12 @@ document.addEventListener('click', e => {
     case 'termos': showTermos(); break;
     case 'aceitar-termos': registrarAceiteTermos(); closeModal(); toast('Termos aceitos. Obrigado!'); break;
     case 'ver-assinatura': mostrarTelaAssinatura(); break;
+    case 'ver-equipe': mostrarTelaEquipe(); break;
+    case 'equipe-convidar': convidarEquipe(); break;
+    case 'equipe-remover': chamarEquipe({acao:'remover', membro_id:id}).then(d=>{toast(d.mensagem);mostrarTelaEquipe();}).catch(e=>toast(e.message,true)); break;
+    case 'equipe-revogar': chamarEquipe({acao:'revogar', convite_id:id}).then(d=>{toast(d.mensagem);mostrarTelaEquipe();}).catch(e=>toast(e.message,true)); break;
+    case 'equipe-sair': chamarEquipe({acao:'sair'}).then(d=>{salvarEquipeEstado(sbUserId(),'dono');toast(d.mensagem);closeModal();sbSync();}).catch(e=>toast(e.message,true)); break;
+    case 'equipe-copiar': navigator.clipboard && navigator.clipboard.writeText(el.dataset.link||''); toast('Link do convite copiado.'); break;
     case 'assinar-agora': assinarAgora(); break;
     case 'assinar-whatsapp': assinarWhatsApp(); break;
     case 'cancelar-assinatura': confirmarCancelamentoAssinatura(); break;
@@ -7229,6 +7340,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target.closest('[data-change]');
   if(!el) return;
+  if(el.dataset.change === 'plano-assinatura'){ planoEscolhidoAssinatura = el.value; mostrarTelaAssinatura(true); return; }
   if(el.dataset.change === 'assinatura-flag'){
     if(!isDiogo()){ el.checked = assinaturaFlagLigada(); return; } /* só o dono liga */
     try{ localStorage.setItem(ASSINATURA_FLAG_KEY, el.checked ? '1' : '0'); }catch(e){}
@@ -7298,6 +7410,7 @@ document.addEventListener('input', e => {
 /* ---- init ---- */
 document.addEventListener('click', e => { if(e.target && e.target.id === 'lightbox-img') e.target.classList.toggle('zoomed'); });
 function init(){
+  try{ const conv = new URLSearchParams(location.search).get('convite'); if(conv){ localStorage.setItem(KEY + '.convitePendente', conv); history.replaceState(null,'',location.pathname); toast('Convite da equipe recebido. Entre ou crie sua conta com o e-mail convidado para entrar na loja.'); } }catch(e){}
   $('#draft-client').value = draft.cliente || '';
   $('#draft-client').addEventListener('input', () => { draft.cliente = $('#draft-client').value; updateClientSuggestions(); saveDraft(); });
   $('#catalog-search').addEventListener('input', e => { catalogQuery = e.target.value; catalogShown = BATCH; renderCatalog(); });
@@ -7359,7 +7472,7 @@ buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo,
  get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; },
  assinaturaFlagLigada, assinaturaFlagServidorLigada, atualizarFlagAssinaturaServidor, estadoAssinatura, assinaturaBloqueiaLinkNovo, podeGerarLinkNovo, iniciarDegustacaoSeLigado,
  aceiteTermosOk, pedirAceiteTermos, produtoMetaAtual, validProdutoMeta, fotosDe, aplicarFotos, validFotos, fotosParaLink, buildQuoteDataV2, buildCatalogoData, decodeQuote, decodeCatalogo, limparToast, renderSellerInfo,
- validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora,
+ validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora, souMembroEquipe, sbDataOwnerId, mostrarTelaEquipe, chamarEquipe, atualizarEquipeServidor,
  podeCancelarAssinatura, confirmarCancelamentoAssinatura, cancelarAssinaturaOnline, atualizarAssinaturaServidor,
  assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, emailDescartavel, emailNormalizadoDegustacao, registrarDegustacaoAparelho, gerarQRCode, abrirQrBalcao, ehLinkCurto, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
  ASSINATURA_PRECO_MES, ASSINATURA_DEGUSTACAO_DIAS};

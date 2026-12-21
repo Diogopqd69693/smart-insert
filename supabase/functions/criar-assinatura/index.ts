@@ -230,7 +230,7 @@ export async function handler(reqIn) {
     return recusa(500, "servidor-sem-config",
       "A assinatura online ainda não está liberada. Fale com o suporte do Smart Insert pelo WhatsApp.");
   }
-  const precoCentavos = Math.round(Number(env("ASSINATURA_PRECO_CENTAVOS")) || 5900);
+  const PLANOS={individual:{valor:5900,limite:1,rotulo:"Individual"},equipe:{valor:9900,limite:3,rotulo:"Equipe"},empresa:{valor:14900,limite:5,rotulo:"Empresa"}};
   const backUrl = env("ASSINATURA_BACK_URL") || "https://smartinsert.com.br";
 
   /* 1. Quem chama: JWT do vendedor validado pelo Auth. Sem login,
@@ -260,6 +260,13 @@ export async function handler(reqIn) {
   }
 
   const corpo = await reqIn.json().catch(() => ({}));
+  const planoCodigo = String((corpo && corpo.plano_assinatura) || "individual");
+  const planoSel = PLANOS[planoCodigo];
+  if (!planoSel) return recusa(422, "plano-invalido", "Plano não encontrado. Escolha Individual, Equipe ou Empresa.");
+  const precoCentavos = planoSel.valor;
+  const aceiteDoc = planoCodigo === "individual" ? ACEITE_DOCUMENTO : "assinatura-smart-insert-" + planoCodigo + "-v2";
+  const aceiteTexto = planoCodigo === "individual" ? ACEITE_TEXTO :
+    "Aceito assinar o Smart Insert plano " + planoSel.rotulo + " (até " + planoSel.limite + " pessoas) por R$ " + (precoCentavos/100).toFixed(2).replace(".", ",") + " por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; depois, todo mês no meio de pagamento autorizado. Troca de plano: subir libera as vagas na hora e o valor novo entra na próxima cobrança; descer vale a partir da próxima cobrança. Posso cancelar e continuo com acesso até o fim do período já pago; dados e links já enviados não são apagados.";
   const pedidoOutro = [corpo && corpo.owner_id, corpo && corpo.user_id,
     corpo && corpo.uid, corpo && corpo.external_reference]
     .some((v) => typeof v === "string" && v && v.toLowerCase() !== uid.toLowerCase());
@@ -270,9 +277,9 @@ export async function handler(reqIn) {
 
   /* 2. Aceite expresso: sem checkbox + documento + hash do texto
      canônico, recusa antes de qualquer criação. */
-  const hashEsperado = await sha256Hex(ACEITE_DOCUMENTO + "\n" + ACEITE_TEXTO);
+  const hashEsperado = await sha256Hex(aceiteDoc + "\n" + aceiteTexto);
   const aceiteOk = corpo && corpo.aceite_expresso === true &&
-    corpo.documento === ACEITE_DOCUMENTO &&
+    corpo.documento === aceiteDoc &&
     typeof corpo.documento_hash === "string" &&
     corpo.documento_hash.toLowerCase() === hashEsperado &&
     (corpo.valor_centavos === undefined ||
@@ -323,6 +330,11 @@ export async function handler(reqIn) {
         "A assinatura da sua conta ainda não está pronta no servidor. Nada foi cobrado; fale com o suporte do Smart Insert pelo WhatsApp.");
     }
 
+    const respMembro = await sb(base, serviceKey, `/rest/v1/empresa_membros?membro_id=eq.${encodeURIComponent(uid)}&status=eq.ativo&papel=eq.membro&select=owner_id`);
+    if (respMembro.ok) { const mm = await respMembro.json().catch(() => []); if (Array.isArray(mm) && mm[0]) return recusa(403, "membro-nao-dono", "Quem paga é o dono da equipe. Para assinar por conta própria, saia da equipe antes."); }
+    const respEquipe = await sb(base, serviceKey, `/rest/v1/empresa_membros?owner_id=eq.${encodeURIComponent(uid)}&status=eq.ativo&papel=eq.membro&select=membro_id`);
+    if (respEquipe.ok) { const ee = await respEquipe.json().catch(() => []); const totalPessoas = 1 + (Array.isArray(ee) ? ee.length : 0);
+      if (totalPessoas > planoSel.limite) return recusa(422, "equipe-maior-que-plano", "Sua equipe tem " + totalPessoas + " pessoas e o plano " + planoSel.rotulo + " permite até " + planoSel.limite + ". Escolha um plano maior ou remova pessoas antes."); }
     const hoje = hojeSP();
     const primeira = primeiraCobranca(atual.inicio_degustacao, hoje);
 
@@ -334,12 +346,13 @@ export async function handler(reqIn) {
       body: JSON.stringify({
         owner_id: uid,
         valor_centavos: precoCentavos,
-        documento: ACEITE_DOCUMENTO,
+        documento: aceiteDoc, plano_assinatura: planoCodigo, limite_vendedores: planoSel.limite,
         documento_hash: hashEsperado,
       }),
     });
     if (!respAceite.ok) throw new Error(`aceites_assinatura HTTP ${respAceite.status}`);
 
+    atual.plano_assinatura = planoCodigo; atual.limite_vendedores = planoSel.limite; atual.valor_centavos = precoCentavos; atual.plano_pendente = null; atual.plano_pendente_em = null;
     /* 5. Idempotência: assinatura já criada não duplica. A verdade
        do status vem do Mercado Pago, não só do banco. */
     if (atual.mp_preapproval_id &&
@@ -350,14 +363,33 @@ export async function handler(reqIn) {
         const existente = await r.json().catch(() => null);
         if (existente && existente.id) {
           if (existente.external_reference &&
-              String(existente.external_reference).toLowerCase() !== uid.toLowerCase()) {
+              ![uid.toLowerCase(), ("si1-" + uid + "-" + planoCodigo).toLowerCase(), ("si1-" + uid + "-individual").toLowerCase(), ("si1-" + uid + "-equipe").toLowerCase(), ("si1-" + uid + "-empresa").toLowerCase()].includes(String(existente.external_reference).toLowerCase())) {
             console.error("criar-assinatura: preapproval de outro vendedor");
             return recusa(502, "assinatura-inconsistente",
               "Encontramos uma assinatura diferente na sua conta. Nada foi cobrado agora; fale com o suporte do Smart Insert pelo WhatsApp.");
           }
           if (!valorConfere(existente, precoCentavos)) {
-            return recusa(502, "assinatura-inconsistente",
-              "A assinatura encontrada está com valor diferente. Nada foi cobrado agora; fale com o suporte do Smart Insert pelo WhatsApp.");
+            const stTroca = String(existente.status || "");
+            if (stTroca === "paused") return recusa(409, "assinatura-pausada", "Sua assinatura está pausada no Mercado Pago. Fale pelo WhatsApp para reativar antes de trocar de plano.");
+            if (stTroca !== "pending" && stTroca !== "authorized") return recusa(502, "assinatura-inconsistente", "A assinatura encontrada está com valor diferente. Nada foi cobrado agora; fale pelo WhatsApp.");
+            const rPut = await mp(mpToken, `/preapproval/${encodeURIComponent(existente.id)}`, { method: "PUT", body: JSON.stringify({ reason: "Smart Insert " + planoSel.rotulo, external_reference: "si1-" + uid + "-" + planoCodigo, auto_recurring: { transaction_amount: precoCentavos / 100, currency_id: "BRL" } }) });
+            if (!rPut.ok) return recusa(502, "mercado-pago-indisponivel", "Não foi possível trocar de plano agora. Nada mudou; tente de novo.");
+            const trocada = await rPut.json().catch(() => existente);
+            const downgrade = precoCentavos < Math.round(Number(atual.valor_centavos || 5900));
+            const periodoPago = atual.assinatura_ativa_ate && hoje <= atual.assinatura_ativa_ate;
+            const agendar = stTroca === "authorized" && downgrade && periodoPago;
+            const novoEstado = { ...atual, plano_assinatura: agendar ? (atual.plano_assinatura || "individual") : planoCodigo,
+              limite_vendedores: agendar ? (atual.limite_vendedores || 1) : planoSel.limite,
+              valor_centavos: agendar ? (atual.valor_centavos || 5900) : precoCentavos,
+              plano_pendente: agendar ? planoCodigo : null, plano_pendente_em: agendar ? new Date().toISOString() : null,
+              mp_preapproval_id: String(existente.id), mp_status: stTroca, cancelada_em: null };
+            delete novoEstado.criado_em; delete novoEstado.atualizado_em;
+            const rGrava = await sb(base, serviceKey, "/rest/v1/assinaturas?on_conflict=owner_id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(novoEstado) });
+            if (!rGrava.ok) return recusa(502, "falha-transitoria", "Troca feita no Mercado Pago, mas não gravamos aqui. Fale pelo WhatsApp antes de tentar de novo.");
+            return json(200, { ok: true, ja_existia: true, status: stTroca, troca: agendar ? "downgrade-agendado" : "imediato",
+              checkout_url: stTroca === "pending" ? checkoutUrl(trocada.init_point || existente.init_point, existente.id) : null,
+              primeira_cobranca: primeira, valor_centavos: precoCentavos, plano_assinatura: planoCodigo, limite_vendedores: planoSel.limite,
+              mensagem: agendar ? "Plano menor agendado: vale a partir da próxima cobrança. Até lá, sua equipe continua como está." : "Plano atualizado. Nada é cobrado agora; o valor novo entra na próxima cobrança." });
           }
           const status = String(existente.status || "");
           if (status === "pending") {
@@ -409,8 +441,8 @@ export async function handler(reqIn) {
     const respMp = await mp(mpToken, "/preapproval", {
       method: "POST",
       body: JSON.stringify({
-        reason: "Smart Insert",
-        external_reference: uid,
+        reason: "Smart Insert " + planoSel.rotulo,
+        external_reference: "si1-" + uid + "-" + planoCodigo,
         payer_email: email,
         back_url: backUrl,
         status: "pending",
@@ -425,7 +457,7 @@ export async function handler(reqIn) {
     const criada = await respMp.json().catch(() => null);
     if (!criada || !criada.id ||
         (criada.external_reference &&
-          String(criada.external_reference).toLowerCase() !== uid.toLowerCase()) ||
+          String(criada.external_reference).toLowerCase() !== ("si1-" + uid + "-" + planoCodigo).toLowerCase()) ||
         !valorConfere(criada, precoCentavos)) {
       console.error("criar-assinatura: resposta MP inesperada");
       return recusa(502, "mercado-pago-indisponivel",
