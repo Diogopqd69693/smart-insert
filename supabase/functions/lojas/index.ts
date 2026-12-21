@@ -1,7 +1,11 @@
-// Lojas Rodadas 74/75: criar/arquivar/restaurar/excluir/listar lojas extras.
+// Lojas Rodadas 74/75/76: criar/arquivar/restaurar/excluir/listar lojas extras.
 // Verify JWT LIGADO. So o dono mexe em loja e assinatura; membro da
 // equipe (por loja) nunca cria, arquiva nem paga. Preco derivado AQUI:
-// plano (59/99/149) + R$ 29 por loja extra ATIVA, na mesma assinatura
+// Rodada 76, formula unica R$ 59 (dono) + R$ 29 por funcionario
+// adicional + R$ 29 por loja extra ATIVA, na mesma assinatura
+// (assinante antigo Equipe/Empresa mantem o valor contratado e so
+// soma +R$ 29 por pessoa/loja alem das incluidas; ninguem cobrado a
+// mais sem aceite novo),
 // do Mercado Pago (PUT no preapproval existente; valor novo entra na
 // proxima cobranca). Na degustacao a loja extra ja pode ser testada e
 // o total e derivado de novo ao assinar (criar-assinatura). Isento
@@ -13,30 +17,31 @@
 const ADMIN_UUID = "0bff3b1a-5d08-436c-abed-ab961f274993";
 const MP_API = "https://api.mercadopago.com";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const PLANOS = {
-  individual: { valor: 5900, limite: 1, rotulo: "Individual" },
-  equipe: { valor: 9900, limite: 3, rotulo: "Equipe" },
-  empresa: { valor: 14900, limite: 5, rotulo: "Empresa" },
-};
+export const PRECO_BASE_CENTAVOS = 5900;
 export const LOJA_EXTRA_CENTAVOS = 2900;
+export const FUNCIONARIO_ADICIONAL_CENTAVOS = 2900;
 export const MAX_LOJAS_EXTRAS = 20;
 export const RETENCAO_EXCLUIDA_DIAS = 90;
 const TEMAS = ["azul","vermelho","verde","roxo","rosa","laranja","turquesa","dourado","grafite","escuro","natal","pascoa","namorados","maes","pais","junina","blackfriday","carnaval","anonovo","primavera","verao","outono","inverno"];
-export function precoTotalCentavos(planoCodigo, extras) {
-  const pl = PLANOS[planoCodigo] || PLANOS.individual;
+/* Formula unica: 5900 + 2900*funcionarios + 2900*lojas extras.
+   Assinante antigo (plano_assinatura equipe/empresa) mantem o valor
+   contratado: base antiga com as pessoas incluidas + 2900 por
+   pessoa/loja alem do incluido. */
+export function precoTotalCentavos(planoCodigo, extras, funcionarios) {
   const n = Math.max(0, Math.min(MAX_LOJAS_EXTRAS, Math.floor(Number(extras) || 0)));
-  return pl.valor + LOJA_EXTRA_CENTAVOS * n;
+  const f = Math.max(0, Math.min(4, Math.floor(Number(funcionarios) || 0)));
+  if (planoCodigo === "equipe") return 9900 + LOJA_EXTRA_CENTAVOS * (Math.max(0, f - 2) + n);
+  if (planoCodigo === "empresa") return 14900 + LOJA_EXTRA_CENTAVOS * (Math.max(0, f - 4) + n);
+  return PRECO_BASE_CENTAVOS + FUNCIONARIO_ADICIONAL_CENTAVOS * f + LOJA_EXTRA_CENTAVOS * n;
 }
 /* Texto canonico do aceite com lojas extras: identico ao do
    index.html (aceiteAssinaturaTexto). Mudou um, mude o outro e a
    versao do documento. */
-export function textoAceiteLojas(planoCodigo, extras) {
-  const pl = PLANOS[planoCodigo] || PLANOS.individual;
-  const total = precoTotalCentavos(planoCodigo, extras) / 100;
-  return "Aceito assinar o Smart Insert plano " + pl.rotulo + " (até " + pl.limite +
-    " pessoa(s)) por R$ " + (pl.valor / 100) + ",00 por mês, mais " + extras +
-    " loja(s) extra(s) a R$ 29,00 por mês cada, total de R$ " + total +
-    ",00 por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; se a degustação já tiver acabado, a primeira cobrança acontece ao autorizar o pagamento no Mercado Pago. Depois, o total por mês no meio de pagamento autorizado, com renovação automática. Criar ou restaurar loja extra soma R$ 29,00 por mês a partir da próxima cobrança; arquivar loja extra tira R$ 29,00 por mês a partir da próxima cobrança, sem apagar os dados dela. Posso cancelar a assinatura em um clique e continuo com acesso até o fim do período já pago; meus dados e os links já enviados não são apagados pelo cancelamento.";
+export function textoAceiteLojas(planoCodigo, extras, funcionarios) {
+  const f = Math.max(0, Math.min(4, Math.floor(Number(funcionarios) || 0)));
+  const total = precoTotalCentavos(planoCodigo, extras, f) / 100;
+  return "Aceito o novo total da assinatura do Smart Insert de R$ " + total +
+    ",00 por mês (R$ 59,00 do dono, mais R$ 29,00 por mês por funcionário adicional e R$ 29,00 por mês por loja extra; assinante de plano antigo mantém o valor contratado e só soma R$ 29,00 por pessoa ou loja além das incluídas), a partir da próxima cobrança, com renovação automática no meio de pagamento autorizado, até cancelar. Remover funcionário, arquivar ou excluir loja extra tira R$ 29,00 por mês a partir da próxima cobrança. Posso cancelar a assinatura em um clique e continuo com acesso até o fim do período já pago; meus dados e os links já enviados não são apagados pelo cancelamento.";
 }
 export function validarNovaLoja(corpo) {
   const nome = String((corpo && corpo.nome) || "").trim().slice(0, 80);
@@ -62,7 +67,7 @@ async function mpPutValor(token, preapprovalId, centavos, planoCodigo) {
   const r = await fetch(MP_API + "/preapproval/" + encodeURIComponent(preapprovalId), {
     method: "PUT",
     headers: { Authorization: "Bearer " + token, "content-type": "application/json" },
-    body: JSON.stringify({ reason: "Smart Insert " + (PLANOS[planoCodigo] || PLANOS.individual).rotulo,
+    body: JSON.stringify({ reason: "Smart Insert",
       auto_recurring: { transaction_amount: centavos / 100, currency_id: "BRL" } }),
   });
   return r.ok;
@@ -90,11 +95,17 @@ export async function handler(req) {
     const perfil = (await rows(base, key, `/rest/v1/profiles?id=eq.${uid}&select=id,plano`))[0] || null;
     const isento = uid.toLowerCase() === ADMIN_UUID || !ass || ass.plano === "dono" || ass.plano === "piloto" ||
       (perfil && (perfil.plano === "dono" || perfil.plano === "piloto"));
-    const planoCodigo = PLANOS[ass?.plano_assinatura] ? ass.plano_assinatura : "individual";
+    const planoCodigo = ["equipe", "empresa"].includes(ass?.plano_assinatura) ? ass.plano_assinatura : "formula";
+    /* Funcionarios adicionais ativos contados no servidor. */
+    let funcionarios = Math.max(0, Math.min(4, Math.floor(Number(ass?.funcionarios_adicionais) || 0)));
+    try {
+      const mm = await rows(base, key, `/rest/v1/empresa_membros?owner_id=eq.${uid}&status=eq.ativo&papel=eq.membro&select=membro_id`);
+      if (Array.isArray(mm)) funcionarios = Math.min(4, new Set(mm.map((x) => x.membro_id)).size);
+    } catch (e) { /* mantem o gravado */ }
     const extrasAtivas = lojas.filter((l) => l.id !== "principal" && !l.arquivada_em && !l.excluida_em).length;
     if (acao === "listar") {
       return json(200, { ok: true, lojas: lojas.filter((l) => !l.excluida_em), lojas_extras: extrasAtivas,
-        valor_centavos: isento ? 0 : precoTotalCentavos(planoCodigo, extrasAtivas), plano_assinatura: planoCodigo });
+        valor_centavos: isento ? 0 : precoTotalCentavos(planoCodigo, extrasAtivas, funcionarios), plano_assinatura: planoCodigo, funcionarios_adicionais: funcionarios });
     }
     if (!["criar", "arquivar", "restaurar", "excluir"].includes(acao)) return recusa(422, "acao-invalida", "Pedido não aceito.");
 
@@ -111,7 +122,7 @@ export async function handler(req) {
       if (alvo.excluida_em && acao === "excluir") {
         /* Idempotente: excluir de novo nao cobra nem muda nada. */
         return json(200, { ok: true, acao, ja_excluida: true, loja: alvo, lojas_extras: extrasAtivas,
-          valor_centavos: isento ? 0 : precoTotalCentavos(planoCodigo, extrasAtivas),
+          valor_centavos: isento ? 0 : precoTotalCentavos(planoCodigo, extrasAtivas, funcionarios),
           mensagem: "Esta loja já estava excluída do aplicativo. Nada mudou." });
       }
       if (alvo.excluida_em)
@@ -122,8 +133,8 @@ export async function handler(req) {
       delta = acao === "restaurar" ? 1 : (alvo.arquivada_em ? 0 : -1);
     }
     const novosExtras = extrasAtivas + delta;
-    const novoValor = precoTotalCentavos(planoCodigo, novosExtras);
-    const valorAnterior = precoTotalCentavos(planoCodigo, extrasAtivas);
+    const novoValor = precoTotalCentavos(planoCodigo, novosExtras, funcionarios);
+    const valorAnterior = precoTotalCentavos(planoCodigo, extrasAtivas, funcionarios);
     const temAssinaturaMp = !isento && ass && ass.mp_preapproval_id &&
       ["pending", "authorized"].includes(String(ass.mp_status || ""));
     if (!isento && ass && ass.mp_status === "paused")
@@ -131,13 +142,13 @@ export async function handler(req) {
     /* Aceite do novo total registrado antes de mexer no MP (quando ja
        existe assinatura; na degustacao o aceite vem ao assinar). */
     if (temAssinaturaMp && delta > 0) {
-      const doc = "assinatura-smart-insert-lojas-v3";
-      const hash = await sha(doc + "\n" + textoAceiteLojas(planoCodigo, novosExtras));
+      const doc = "assinatura-smart-insert-adicional-v4";
+      const hash = await sha(doc + "\n" + textoAceiteLojas(planoCodigo, novosExtras, funcionarios));
       const rAceite = await sb(base, key, "/rest/v1/aceites_assinatura", { method: "POST",
         headers: { Prefer: "return=minimal" },
         body: JSON.stringify({ owner_id: uid, valor_centavos: novoValor, documento: doc,
           documento_hash: hash, plano_assinatura: planoCodigo,
-          limite_vendedores: PLANOS[planoCodigo].limite, lojas_extras: novosExtras }) });
+          limite_vendedores: 1 + funcionarios, lojas_extras: novosExtras, funcionarios_adicionais: funcionarios }) });
       if (!rAceite.ok) throw new Error("aceite " + rAceite.status);
     }
     /* Mercado Pago primeiro: se o valor novo nao entra, nada muda
@@ -180,7 +191,7 @@ export async function handler(req) {
       if (!isento && ass) {
         const rAss = await sb(base, key, `/rest/v1/assinaturas?owner_id=eq.${uid}`,
           { method: "PATCH", headers: { Prefer: "return=minimal" },
-            body: JSON.stringify({ lojas_extras: novosExtras, valor_centavos: novoValor }) });
+            body: JSON.stringify({ lojas_extras: novosExtras, valor_centavos: novoValor, funcionarios_adicionais: funcionarios, limite_vendedores: 1 + funcionarios }) });
         if (!rAss.ok) throw new Error("assinaturas " + rAss.status);
       }
     } catch (e) {

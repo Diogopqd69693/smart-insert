@@ -205,7 +205,6 @@ export async function handler(reqIn) {
   if (!base || !serviceKey || !mpToken || !mpSegredo) {
     return json(500, { erro: "servidor-sem-config" });
   }
-  const PLANOS_POR_VALOR = {5900:{codigo:"individual",limite:1},9900:{codigo:"equipe",limite:3},14900:{codigo:"empresa",limite:5}};
   const carenciaDias = Math.min(15, Math.max(0,
     Math.round(Number(env("ASSINATURA_CARENCIA_DIAS")) || 5)));
 
@@ -268,8 +267,8 @@ export async function handler(reqIn) {
     const refs = [recurso && recurso.external_reference, preapproval && preapproval.external_reference].filter((v) => typeof v === "string");
     let planoRef = null;
     let ownerId = refs.find((v) => UUID_RE.test(v)) || null;
-    if (!ownerId) { for (const r of refs) { const m = r.match(/^si1-([0-9a-f-]{36})-(individual|equipe|empresa)$/i); if (m) { ownerId = m[1]; planoRef = m[2]; break; } } }
-    else planoRef = "individual";
+    if (!ownerId) { for (const r of refs) { const m = r.match(/^si1-([0-9a-f-]{36})-(individual|equipe|empresa|formula)$/i); if (m) { ownerId = m[1]; planoRef = m[2]; break; } } }
+    else planoRef = "formula";
     const preapprovalId = (preapproval && preapproval.id) ||
       (recurso && recurso.preapproval_id) || null;
     if (!ownerId && preapprovalId) {
@@ -353,25 +352,26 @@ export async function handler(reqIn) {
     const mudanca = { owner_id: ownerId };
     let resultado = "registrado";
     const valorCentavos = valorDoRecurso(topico, recurso, preapproval);
-    const planoDoValor = PLANOS_POR_VALOR[valorCentavos] || null;
-    /* Rodada 74: com lojas extras o valor e plano + 2900/extra. O
-       esperado vem do estado gravado pelo servidor (valor_centavos /
-       lojas_extras), nunca do corpo do webhook. Sem extras, regra de
-       sempre. */
+    /* Rodada 76: formula 5900 + 2900*funcionarios + 2900*lojas.
+       Assinante antigo Equipe/Empresa mantem o valor contratado
+       (base antiga + 2900 alem do incluido) ate aceitar a formula.
+       O esperado vem do estado gravado pelo servidor, nunca do
+       corpo do webhook; pagamento de outro valor nao destrava. */
     const extrasGravadas = Math.max(0, Math.floor(Number(atual.lojas_extras) || 0));
-    const basePlano = {individual:5900,equipe:9900,empresa:14900};
-    const valoresEsperados = new Set();
+    const funcGravados = Math.max(0, Math.min(4, Math.floor(Number(atual.funcionarios_adicionais) || 0)));
+    const formula = 5900 + 2900 * (funcGravados + extrasGravadas);
+    const contratado = atual.plano_assinatura === "equipe"
+      ? 9900 + 2900 * (Math.max(0, funcGravados - 2) + extrasGravadas)
+      : atual.plano_assinatura === "empresa"
+        ? 14900 + 2900 * (Math.max(0, funcGravados - 4) + extrasGravadas)
+        : formula;
+    const valoresEsperados = new Set([formula, contratado]);
     if (Number(atual.valor_centavos) > 0) valoresEsperados.add(Math.round(Number(atual.valor_centavos)));
-    for (const cod of [atual.plano_assinatura, atual.plano_pendente, planoRef]) {
-      if (basePlano[cod]) valoresEsperados.add(basePlano[cod] + 2900 * extrasGravadas);
-    }
-    const valorConfere = (extrasGravadas > 0
-      ? valoresEsperados.has(valorCentavos)
-      : !!planoDoValor && (!planoRef || planoDoValor.codigo === planoRef ||
-        planoDoValor.codigo === atual.plano_pendente || planoDoValor.codigo === atual.plano_assinatura ||
-        (atual.mp_preapproval_id && preapprovalId && String(atual.mp_preapproval_id) === String(preapprovalId))))
-      || (extrasGravadas === 0 && valoresEsperados.has(valorCentavos) &&
-        atual.mp_preapproval_id && preapprovalId && String(atual.mp_preapproval_id) === String(preapprovalId));
+    const mesmoPreapproval = atual.mp_preapproval_id && preapprovalId &&
+      String(atual.mp_preapproval_id) === String(preapprovalId);
+    const valorConfere = valoresEsperados.has(valorCentavos) &&
+      (!!mesmoPreapproval || planoRef === "formula" || planoRef === atual.plano_assinatura ||
+       planoRef === atual.plano_pendente || !atual.mp_preapproval_id);
 
     const concederPeriodo = (baseData, pagamentoId) => {
       /* Cobrança aprovada antes do fim da degustação (não deveria, o
@@ -386,20 +386,12 @@ export async function handler(reqIn) {
       mudanca.assinatura_ativa_ate = maiorData(atual.assinatura_ativa_ate, fim);
       mudanca.carencia_ate = null;
       if (pagamentoId) mudanca.mp_ultimo_pagamento_id = String(pagamentoId);
-      if (extrasGravadas > 0) {
-        /* Mantem plano/extras gravados; o valor pago ja conferiu. */
-        mudanca.plano_assinatura = atual.plano_pendente || atual.plano_assinatura || "individual";
-        mudanca.limite_vendedores = atual.limite_vendedores || {individual:1,equipe:3,empresa:5}[mudanca.plano_assinatura] || 1;
-        mudanca.valor_centavos = valorCentavos; mudanca.lojas_extras = extrasGravadas;
-        mudanca.plano_pendente = null; mudanca.plano_pendente_em = null;
-      } else if (planoDoValor && atual.plano_pendente && planoDoValor.codigo === atual.plano_pendente) {
-        mudanca.plano_assinatura = planoDoValor.codigo; mudanca.limite_vendedores = planoDoValor.limite;
-        mudanca.valor_centavos = valorCentavos; mudanca.plano_pendente = null; mudanca.plano_pendente_em = null;
-      } else if (planoDoValor && !atual.plano_pendente) {
-        mudanca.plano_assinatura = atual.plano_assinatura || planoDoValor.codigo;
-        mudanca.limite_vendedores = atual.limite_vendedores || planoDoValor.limite;
-        mudanca.valor_centavos = atual.valor_centavos || valorCentavos;
-      }
+      mudanca.plano_assinatura = atual.plano_pendente || atual.plano_assinatura || "formula";
+      mudanca.funcionarios_adicionais = funcGravados;
+      mudanca.limite_vendedores = 1 + funcGravados;
+      mudanca.valor_centavos = valorCentavos;
+      mudanca.lojas_extras = extrasGravadas;
+      mudanca.plano_pendente = null; mudanca.plano_pendente_em = null;
       resultado = "destrava-pagamento-aprovado";
     };
     const aplicarCarencia = (vencimento) => {

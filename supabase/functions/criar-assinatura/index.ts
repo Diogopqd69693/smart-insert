@@ -86,16 +86,22 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
    na tela (com a data da primeira cobrança em destaque) e manda o
    hash de DOCUMENTO + "\n" + TEXTO. Mudou o texto, mude a versão do
    documento aqui E no index.html, senão o aceite é recusado. */
-export const ACEITE_DOCUMENTO = "assinatura-smart-insert-59-v1";
-export const ACEITE_TEXTO =
-  "Aceito assinar o Smart Insert por R$ 59,00 por mês, até cancelar. " +
-  "A primeira cobrança nunca acontece antes do fim dos 7 dias de " +
-  "degustação grátis; se a degustação já tiver acabado, a primeira " +
-  "cobrança acontece ao autorizar o pagamento no Mercado Pago. " +
-  "Depois, R$ 59,00 por mês no meio de pagamento autorizado. " +
-  "Posso cancelar a assinatura e continuo com acesso até o fim do " +
-  "período já pago; meus dados e os links já enviados não são " +
-  "apagados pelo cancelamento.";
+/* Rodada 76: formula unica R$ 59 (dono) + R$ 29 por funcionario
+   adicional + R$ 29 por loja extra. Aceite novo versionado; assinante
+   antigo Equipe/Empresa so migra para a formula com este aceite. */
+export const ACEITE_DOCUMENTO = "assinatura-smart-insert-formula-v4";
+export function precoFormulaCentavos(funcionarios, lojasExtras) {
+  const f = Math.max(0, Math.min(4, Math.floor(Number(funcionarios) || 0)));
+  const l = Math.max(0, Math.min(20, Math.floor(Number(lojasExtras) || 0)));
+  return 5900 + 2900 * (f + l);
+}
+export function textoAceiteFormula(funcionarios, lojasExtras) {
+  const f = Math.max(0, Math.min(4, Math.floor(Number(funcionarios) || 0)));
+  const l = Math.max(0, Math.min(20, Math.floor(Number(lojasExtras) || 0)));
+  const total = precoFormulaCentavos(f, l) / 100;
+  return "Aceito assinar o Smart Insert por R$ 59,00 por mês (dono da conta), mais R$ 29,00 por mês por funcionário adicional e R$ 29,00 por mês por loja extra. Hoje são " + f + " funcionário(s) adicional(is) e " + l + " loja(s) extra(s), total de R$ " + total + ",00 por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; se a degustação já tiver acabado, a primeira cobrança acontece ao autorizar o pagamento no Mercado Pago. Depois, o total por mês no meio de pagamento autorizado, com renovação automática. Convidar funcionário ou criar loja extra soma R$ 29,00 por mês a partir da próxima cobrança, sempre com a minha confirmação antes; remover funcionário, arquivar ou excluir loja extra tira R$ 29,00 por mês a partir da próxima cobrança. Posso cancelar a assinatura em um clique e continuo com acesso até o fim do período já pago; meus dados e os links já enviados não são apagados pelo cancelamento.";
+}
+export const ACEITE_TEXTO = textoAceiteFormula(0, 0);
 
 function env(name) {
   try {
@@ -230,7 +236,7 @@ export async function handler(reqIn) {
     return recusa(500, "servidor-sem-config",
       "A assinatura online ainda não está liberada. Fale com o suporte do Smart Insert pelo WhatsApp.");
   }
-  const PLANOS={individual:{valor:5900,limite:1,rotulo:"Individual"},equipe:{valor:9900,limite:3,rotulo:"Equipe"},empresa:{valor:14900,limite:5,rotulo:"Empresa"}};
+  const planoCodigo="formula";
   const backUrl = env("ASSINATURA_BACK_URL") || "https://smartinsert.com.br";
 
   /* 1. Quem chama: JWT do vendedor validado pelo Auth. Sem login,
@@ -260,9 +266,8 @@ export async function handler(reqIn) {
   }
 
   const corpo = await reqIn.json().catch(() => ({}));
-  const planoCodigo = String((corpo && corpo.plano_assinatura) || "individual");
-  const planoSel = PLANOS[planoCodigo];
-  if (!planoSel) return recusa(422, "plano-invalido", "Plano não encontrado. Escolha Individual, Equipe ou Empresa.");
+  /* Rodada 76: sem escolha de plano; corpo.plano_assinatura antigo e
+     ignorado e o total e derivado no servidor pela formula. */
   /* Rodada 74: lojas extras ativas contadas NO SERVIDOR (tabela
      lojas); o cliente nunca manda a quantidade nem o preco. Tabela
      ausente (migracao nao rodada) = zero extras, como sempre. */
@@ -276,13 +281,20 @@ export async function handler(reqIn) {
     console.error("criar-assinatura lojas:", e instanceof Error ? e.message : e);
     return recusa(502, "falha-transitoria", "Não foi possível conferir suas lojas agora. Nada foi cobrado; tente de novo em alguns minutos.");
   }
-  const precoCentavos = planoSel.valor + 2900 * lojasExtras;
-  const aceiteDoc = lojasExtras > 0 ? "assinatura-smart-insert-lojas-v3"
-    : planoCodigo === "individual" ? ACEITE_DOCUMENTO : "assinatura-smart-insert-" + planoCodigo + "-v2";
-  const aceiteTexto = lojasExtras > 0 ?
-    "Aceito assinar o Smart Insert plano " + planoSel.rotulo + " (até " + planoSel.limite + " pessoa(s)) por R$ " + (planoSel.valor/100) + ",00 por mês, mais " + lojasExtras + " loja(s) extra(s) a R$ 29,00 por mês cada, total de R$ " + (precoCentavos/100) + ",00 por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; se a degustação já tiver acabado, a primeira cobrança acontece ao autorizar o pagamento no Mercado Pago. Depois, o total por mês no meio de pagamento autorizado, com renovação automática. Criar ou restaurar loja extra soma R$ 29,00 por mês a partir da próxima cobrança; arquivar loja extra tira R$ 29,00 por mês a partir da próxima cobrança, sem apagar os dados dela. Posso cancelar a assinatura em um clique e continuo com acesso até o fim do período já pago; meus dados e os links já enviados não são apagados pelo cancelamento."
-    : planoCodigo === "individual" ? ACEITE_TEXTO :
-    "Aceito assinar o Smart Insert plano " + planoSel.rotulo + " (até " + planoSel.limite + " pessoas) por R$ " + (precoCentavos/100).toFixed(2).replace(".", ",") + " por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; depois, todo mês no meio de pagamento autorizado. Troca de plano: subir libera as vagas na hora e o valor novo entra na próxima cobrança; descer vale a partir da próxima cobrança. Posso cancelar e continuo com acesso até o fim do período já pago; dados e links já enviados não são apagados.";
+  let funcionarios = 0;
+  try {
+    const rEquipe = await sb(base, serviceKey,
+      `/rest/v1/empresa_membros?owner_id=eq.${encodeURIComponent(uid)}&status=eq.ativo&papel=eq.membro&select=membro_id`);
+    if (rEquipe.ok) { const ee = await rEquipe.json().catch(() => []); funcionarios = Array.isArray(ee) ? Math.min(4, new Set(ee.map((x) => x.membro_id)).size) : 0; }
+    else if (rEquipe.status !== 404 && rEquipe.status !== 400) throw new Error("equipe HTTP " + rEquipe.status);
+  } catch (e) {
+    console.error("criar-assinatura equipe:", e instanceof Error ? e.message : e);
+    return recusa(502, "falha-transitoria", "Não foi possível conferir sua equipe agora. Nada foi cobrado; tente de novo em alguns minutos.");
+  }
+  const limiteVendedores = 1 + funcionarios;
+  const precoCentavos = precoFormulaCentavos(funcionarios, lojasExtras);
+  const aceiteDoc = ACEITE_DOCUMENTO;
+  const aceiteTexto = textoAceiteFormula(funcionarios, lojasExtras);
   const pedidoOutro = [corpo && corpo.owner_id, corpo && corpo.user_id,
     corpo && corpo.uid, corpo && corpo.external_reference]
     .some((v) => typeof v === "string" && v && v.toLowerCase() !== uid.toLowerCase());
@@ -348,9 +360,6 @@ export async function handler(reqIn) {
 
     const respMembro = await sb(base, serviceKey, `/rest/v1/empresa_membros?membro_id=eq.${encodeURIComponent(uid)}&status=eq.ativo&papel=eq.membro&select=owner_id`);
     if (respMembro.ok) { const mm = await respMembro.json().catch(() => []); if (Array.isArray(mm) && mm[0]) return recusa(403, "membro-nao-dono", "Quem paga é o dono da equipe. Para assinar por conta própria, saia da equipe antes."); }
-    const respEquipe = await sb(base, serviceKey, `/rest/v1/empresa_membros?owner_id=eq.${encodeURIComponent(uid)}&status=eq.ativo&papel=eq.membro&select=membro_id`);
-    if (respEquipe.ok) { const ee = await respEquipe.json().catch(() => []); const totalPessoas = 1 + (Array.isArray(ee) ? new Set(ee.map((x) => x.membro_id)).size : 0);
-      if (totalPessoas > planoSel.limite) return recusa(422, "equipe-maior-que-plano", "Sua equipe tem " + totalPessoas + " pessoas e o plano " + planoSel.rotulo + " permite até " + planoSel.limite + ". Escolha um plano maior ou remova pessoas antes."); }
     const hoje = hojeSP();
     const primeira = primeiraCobranca(atual.inicio_degustacao, hoje);
 
@@ -362,14 +371,14 @@ export async function handler(reqIn) {
       body: JSON.stringify({
         owner_id: uid,
         valor_centavos: precoCentavos,
-        documento: aceiteDoc, plano_assinatura: planoCodigo, limite_vendedores: planoSel.limite, lojas_extras: lojasExtras,
+        documento: aceiteDoc, plano_assinatura: planoCodigo, limite_vendedores: limiteVendedores, lojas_extras: lojasExtras, funcionarios_adicionais: funcionarios,
         documento_hash: hashEsperado,
       }),
     });
     if (!respAceite.ok) throw new Error(`aceites_assinatura HTTP ${respAceite.status}`);
 
     const valorAnteriorAssinatura = Math.round(Number(atual.valor_centavos || 5900));
-    atual.plano_assinatura = planoCodigo; atual.limite_vendedores = planoSel.limite; atual.valor_centavos = precoCentavos; atual.lojas_extras = lojasExtras; atual.plano_pendente = null; atual.plano_pendente_em = null;
+    atual.plano_assinatura = planoCodigo; atual.limite_vendedores = limiteVendedores; atual.valor_centavos = precoCentavos; atual.lojas_extras = lojasExtras; atual.funcionarios_adicionais = funcionarios; atual.plano_pendente = null; atual.plano_pendente_em = null;
     /* 5. Idempotência: assinatura já criada não duplica. A verdade
        do status vem do Mercado Pago, não só do banco. */
     if (atual.mp_preapproval_id &&
@@ -380,23 +389,23 @@ export async function handler(reqIn) {
         const existente = await r.json().catch(() => null);
         if (existente && existente.id) {
           if (existente.external_reference &&
-              ![uid.toLowerCase(), ("si1-" + uid + "-" + planoCodigo).toLowerCase(), ("si1-" + uid + "-individual").toLowerCase(), ("si1-" + uid + "-equipe").toLowerCase(), ("si1-" + uid + "-empresa").toLowerCase()].includes(String(existente.external_reference).toLowerCase())) {
+              ![uid.toLowerCase(), ("si1-" + uid + "-" + planoCodigo).toLowerCase(), ("si1-" + uid + "-individual").toLowerCase(), ("si1-" + uid + "-equipe").toLowerCase(), ("si1-" + uid + "-empresa").toLowerCase(), ("si1-" + uid + "-formula").toLowerCase()].includes(String(existente.external_reference).toLowerCase())) {
             console.error("criar-assinatura: preapproval de outro vendedor");
             return recusa(502, "assinatura-inconsistente",
               "Encontramos uma assinatura diferente na sua conta. Nada foi cobrado agora; fale com o suporte do Smart Insert pelo WhatsApp.");
           }
           if (!valorConfere(existente, precoCentavos)) {
             const stTroca = String(existente.status || "");
-            if (stTroca === "paused") return recusa(409, "assinatura-pausada", "Sua assinatura está pausada no Mercado Pago. Fale pelo WhatsApp para reativar antes de trocar de plano.");
+            if (stTroca === "paused") return recusa(409, "assinatura-pausada", "Sua assinatura está pausada no Mercado Pago. Fale pelo WhatsApp para reativar antes de atualizar a assinatura.");
             if (stTroca !== "pending" && stTroca !== "authorized") return recusa(502, "assinatura-inconsistente", "A assinatura encontrada está com valor diferente. Nada foi cobrado agora; fale pelo WhatsApp.");
-            const rPut = await mp(mpToken, `/preapproval/${encodeURIComponent(existente.id)}`, { method: "PUT", body: JSON.stringify({ reason: "Smart Insert " + planoSel.rotulo, external_reference: "si1-" + uid + "-" + planoCodigo, auto_recurring: { transaction_amount: precoCentavos / 100, currency_id: "BRL" } }) });
-            if (!rPut.ok) return recusa(502, "mercado-pago-indisponivel", "Não foi possível trocar de plano agora. Nada mudou; tente de novo.");
+            const rPut = await mp(mpToken, `/preapproval/${encodeURIComponent(existente.id)}`, { method: "PUT", body: JSON.stringify({ reason: "Smart Insert", external_reference: "si1-" + uid + "-" + planoCodigo, auto_recurring: { transaction_amount: precoCentavos / 100, currency_id: "BRL" } }) });
+            if (!rPut.ok) return recusa(502, "mercado-pago-indisponivel", "Não foi possível atualizar a assinatura agora. Nada mudou; tente de novo.");
             const trocada = await rPut.json().catch(() => existente);
             const downgrade = precoCentavos < valorAnteriorAssinatura;
             const periodoPago = atual.assinatura_ativa_ate && hoje <= atual.assinatura_ativa_ate;
-            const agendar = stTroca === "authorized" && downgrade && periodoPago;
+            const agendar = false; /* aceite novo da formula: valor novo na proxima cobranca, sem agendar plano antigo */
             const novoEstado = { ...atual, plano_assinatura: agendar ? (atual.plano_assinatura || "individual") : planoCodigo,
-              limite_vendedores: agendar ? (atual.limite_vendedores || 1) : planoSel.limite,
+              limite_vendedores: agendar ? (atual.limite_vendedores || 1) : limiteVendedores,
               valor_centavos: agendar ? valorAnteriorAssinatura : precoCentavos,
               lojas_extras: lojasExtras,
               plano_pendente: agendar ? planoCodigo : null, plano_pendente_em: agendar ? new Date().toISOString() : null,
@@ -406,8 +415,8 @@ export async function handler(reqIn) {
             if (!rGrava.ok) return recusa(502, "falha-transitoria", "Troca feita no Mercado Pago, mas não gravamos aqui. Fale pelo WhatsApp antes de tentar de novo.");
             return json(200, { ok: true, ja_existia: true, status: stTroca, troca: agendar ? "downgrade-agendado" : "imediato",
               checkout_url: stTroca === "pending" ? checkoutUrl(trocada.init_point || existente.init_point, existente.id) : null,
-              primeira_cobranca: primeira, valor_centavos: precoCentavos, plano_assinatura: planoCodigo, limite_vendedores: planoSel.limite,
-              mensagem: agendar ? "Plano menor agendado: vale a partir da próxima cobrança. Até lá, sua equipe continua como está." : "Plano atualizado. Nada é cobrado agora; o valor novo entra na próxima cobrança." });
+              primeira_cobranca: primeira, valor_centavos: precoCentavos, plano_assinatura: planoCodigo, limite_vendedores: limiteVendedores, funcionarios_adicionais: funcionarios, lojas_extras: lojasExtras,
+              mensagem: "Assinatura atualizada para R$ 59 + R$ 29 por funcionário adicional e por loja extra. Nada é cobrado agora; o total novo entra na próxima cobrança." });
           }
           const status = String(existente.status || "");
           if (status === "pending") {
@@ -459,7 +468,7 @@ export async function handler(reqIn) {
     const respMp = await mp(mpToken, "/preapproval", {
       method: "POST",
       body: JSON.stringify({
-        reason: "Smart Insert " + planoSel.rotulo,
+        reason: "Smart Insert",
         external_reference: "si1-" + uid + "-" + planoCodigo,
         payer_email: email,
         back_url: backUrl,

@@ -1559,27 +1559,48 @@ function validPromocoes(v){
    Diogo (DIOGO_UUID) nunca trava. Dado quebrado/ausente = isento
    (fail-open): nunca travar vendedor por erro nosso. */
 const ASSINATURA_PRECO_MES = 59;
-const PLANOS_ASSINATURA = {
-  individual: {codigo:'individual', rotulo:'Individual', preco:59, limite:1, texto:'1 pessoa — menos de R$ 2 por dia'},
-  equipe: {codigo:'equipe', rotulo:'Equipe', preco:99, limite:3, texto:'até 3 pessoas'},
-  empresa: {codigo:'empresa', rotulo:'Empresa', preco:149, limite:5, texto:'até 5 pessoas'}
-};
-let planoEscolhidoAssinatura = 'individual';
-function planoAssinaturaAtual(){ const a=assinaturaAtual(); return PLANOS_ASSINATURA[a && a.planoAssinatura] || PLANOS_ASSINATURA.individual; }
-/* Rodada 74: cada loja extra ativa soma R$ 29/mes ao plano, na mesma
-   assinatura. O valor que vale e o derivado no servidor contando as
-   lojas extras ativas; aqui e so a tela mostrando o mesmo calculo
-   antes do aceite. Sem loja extra, documento/texto/valor sao os de
-   sempre, letra por letra. */
+/* Rodada 76 (decisao do Diogo, 21/12/2026): preco simples, sem planos
+   Equipe/Empresa. R$ 59/mes (dono) + R$ 29/mes por funcionario
+   adicional + R$ 29/mes por loja extra. O total que vale e o derivado
+   no servidor contando pessoas e lojas ativas; aqui e so a tela
+   mostrando a mesma conta, linha a linha, antes do aceite.
+   Assinante antigo Equipe/Empresa mantem o valor contratado ate
+   aceitar a formula (aceite novo); precoContratadoAtual() mostra o
+   valor dele, precoAssinaturaTotal() mostra a formula. */
 const LOJA_EXTRA_PRECO = 29;
+const FUNCIONARIO_ADICIONAL_PRECO = 29;
+const MAX_PESSOAS_EQUIPE = 5;
 function lojasExtrasAtivas(){ try{ return (lojasLista().filter(l => l.id !== 'principal' && !l.arquivadaEm)).length; }catch(e){ return 0; } }
-function precoAssinaturaTotal(plano){ const pl=PLANOS_ASSINATURA[plano]||PLANOS_ASSINATURA.individual; return pl.preco + LOJA_EXTRA_PRECO * lojasExtrasAtivas(); }
-function aceiteAssinaturaDoc(plano){ if(lojasExtrasAtivas() > 0) return 'assinatura-smart-insert-lojas-v3'; return plano==='individual' ? ASSINATURA_ACEITE_DOCUMENTO : 'assinatura-smart-insert-' + plano + '-v2'; }
-function aceiteAssinaturaTexto(plano){ const pl=PLANOS_ASSINATURA[plano]||PLANOS_ASSINATURA.individual;
-  const extras = lojasExtrasAtivas();
-  if(extras > 0) return 'Aceito assinar o Smart Insert plano ' + pl.rotulo + ' (até ' + pl.limite + ' pessoa(s)) por R$ ' + pl.preco + ',00 por mês, mais ' + extras + ' loja(s) extra(s) a R$ 29,00 por mês cada, total de R$ ' + (pl.preco + 29 * extras) + ',00 por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; se a degustação já tiver acabado, a primeira cobrança acontece ao autorizar o pagamento no Mercado Pago. Depois, o total por mês no meio de pagamento autorizado, com renovação automática. Criar ou restaurar loja extra soma R$ 29,00 por mês a partir da próxima cobrança; arquivar loja extra tira R$ 29,00 por mês a partir da próxima cobrança, sem apagar os dados dela. Posso cancelar a assinatura em um clique e continuo com acesso até o fim do período já pago; meus dados e os links já enviados não são apagados pelo cancelamento.';
-  if(pl.codigo==='individual') return ASSINATURA_ACEITE_TEXTO;
-  return 'Aceito assinar o Smart Insert plano ' + pl.rotulo + ' (até ' + pl.limite + ' pessoas) por R$ ' + pl.preco + ',00 por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; depois, todo mês no meio de pagamento autorizado. Troca de plano: subir libera as vagas na hora e o valor novo entra na próxima cobrança; descer vale a partir da próxima cobrança. Posso cancelar e continuo com acesso até o fim do período já pago; dados e links já enviados não são apagados.'; }
+function funcionariosAdicionaisAtual(){ const a = assinaturaAtual(); const n = a ? Math.floor(Number(a.funcionariosAdicionais) || 0) : 0; return Math.max(0, Math.min(MAX_PESSOAS_EQUIPE - 1, n)); }
+function precoFormula(funcionarios, lojasExtras){
+  const f = Math.max(0, Math.min(MAX_PESSOAS_EQUIPE - 1, Math.floor(Number(funcionarios) || 0)));
+  const l = Math.max(0, Math.min(20, Math.floor(Number(lojasExtras) || 0)));
+  return ASSINATURA_PRECO_MES + FUNCIONARIO_ADICIONAL_PRECO * f + LOJA_EXTRA_PRECO * l;
+}
+/* Argumento antigo (codigo de plano) e ignorado: total e sempre a
+   formula pelas pessoas/lojas de hoje. */
+function precoAssinaturaTotal(){ return precoFormula(funcionariosAdicionaisAtual(), lojasExtrasAtivas()); }
+function precoContratadoAtual(){
+  const a = assinaturaAtual();
+  const f = funcionariosAdicionaisAtual(), l = lojasExtrasAtivas();
+  if(a && a.planoAssinatura === 'equipe') return 99 + 29 * (Math.max(0, f - 2) + l);
+  if(a && a.planoAssinatura === 'empresa') return 149 + 29 * (Math.max(0, f - 4) + l);
+  return precoFormula(f, l);
+}
+function contaAssinaturaHTML(funcionarios, lojasExtras){
+  const f = Math.max(0, Math.floor(Number(funcionarios) || 0));
+  const l = Math.max(0, Math.floor(Number(lojasExtras) || 0));
+  return '<ul class="small" style="margin:8px 0;padding-left:18px;line-height:1.6">' +
+    '<li>Você, dono da conta: <strong>R$ 59/mês</strong></li>' +
+    '<li>' + f + ' funcionário(s) adicional(is) a R$ 29: <strong>R$ ' + (29 * f) + '/mês</strong></li>' +
+    '<li>' + l + ' loja(s) extra(s) a R$ 29: <strong>R$ ' + (29 * l) + '/mês</strong></li>' +
+    '<li>Total: <strong>R$ ' + precoFormula(f, l) + '/mês</strong></li></ul>';
+}
+function aceiteAssinaturaDoc(){ return ASSINATURA_ACEITE_DOCUMENTO; }
+function aceiteAssinaturaTexto(){
+  const f = funcionariosAdicionaisAtual(), l = lojasExtrasAtivas();
+  return 'Aceito assinar o Smart Insert por R$ 59,00 por mês (dono da conta), mais R$ 29,00 por mês por funcionário adicional e R$ 29,00 por mês por loja extra. Hoje são ' + f + ' funcionário(s) adicional(is) e ' + l + ' loja(s) extra(s), total de R$ ' + precoFormula(f, l) + ',00 por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; se a degustação já tiver acabado, a primeira cobrança acontece ao autorizar o pagamento no Mercado Pago. Depois, o total por mês no meio de pagamento autorizado, com renovação automática. Convidar funcionário ou criar loja extra soma R$ 29,00 por mês a partir da próxima cobrança, sempre com a minha confirmação antes; remover funcionário, arquivar ou excluir loja extra tira R$ 29,00 por mês a partir da próxima cobrança. Posso cancelar a assinatura em um clique e continuo com acesso até o fim do período já pago; meus dados e os links já enviados não são apagados pelo cancelamento.';
+}
 const ASSINATURA_DEGUSTACAO_DIAS = 7;
 const ASSINATURA_FLAG_PADRAO = false; /* desligado: nada muda */
 const ASSINATURA_FLAG_KEY = KEY + '.assinaturaFlag';
@@ -1597,8 +1618,8 @@ function assinaturaFlagServidorLigada(){
    aos da função criar-assinatura no servidor, que confere o hash e
    grava em aceites_assinatura antes de criar qualquer assinatura.
    Mudou o texto, mude a versão aqui E na função. */
-const ASSINATURA_ACEITE_DOCUMENTO = 'assinatura-smart-insert-59-v1';
-const ASSINATURA_ACEITE_TEXTO = 'Aceito assinar o Smart Insert por R$ 59,00 por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; se a degustação já tiver acabado, a primeira cobrança acontece ao autorizar o pagamento no Mercado Pago. Depois, R$ 59,00 por mês no meio de pagamento autorizado. Posso cancelar a assinatura e continuo com acesso até o fim do período já pago; meus dados e os links já enviados não são apagados pelo cancelamento.';
+const ASSINATURA_ACEITE_DOCUMENTO = 'assinatura-smart-insert-formula-v4';
+const ASSINATURA_ACEITE_TEXTO = 'Aceito assinar o Smart Insert por R$ 59,00 por mês (dono da conta), mais R$ 29,00 por mês por funcionário adicional e R$ 29,00 por mês por loja extra. Hoje são 0 funcionário(s) adicional(is) e 0 loja(s) extra(s), total de R$ 59,00 por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; se a degustação já tiver acabado, a primeira cobrança acontece ao autorizar o pagamento no Mercado Pago. Depois, o total por mês no meio de pagamento autorizado, com renovação automática. Convidar funcionário ou criar loja extra soma R$ 29,00 por mês a partir da próxima cobrança, sempre com a minha confirmação antes; remover funcionário, arquivar ou excluir loja extra tira R$ 29,00 por mês a partir da próxima cobrança. Posso cancelar a assinatura em um clique e continuo com acesso até o fim do período já pago; meus dados e os links já enviados não são apagados pelo cancelamento.';
 function assinaturaFlagLigada(){
   if(assinaturaFlagServidorLigada()) return true; /* servidor manda */
   try{
@@ -1646,9 +1667,10 @@ function validAssinatura(a){
     asaasSubscriptionId: texto(a.asaasSubscriptionId, 80),
     ownerId: texto(a.ownerId, 64),
     degustacaoRepetida: !!a.degustacaoRepetida,
-    planoAssinatura: PLANOS_ASSINATURA[a.planoAssinatura] ? a.planoAssinatura : 'individual',
-    limiteVendedores: [1,3,5].indexOf(Number(a.limiteVendedores))>=0 ? Number(a.limiteVendedores) : 1,
-    planoPendente: PLANOS_ASSINATURA[a.planoPendente] ? a.planoPendente : null
+    planoAssinatura: ['individual','equipe','empresa','formula'].indexOf(a.planoAssinatura)>=0 ? a.planoAssinatura : 'formula',
+    limiteVendedores: (Number(a.limiteVendedores)>=1 && Number(a.limiteVendedores)<=5) ? Math.floor(Number(a.limiteVendedores)) : 1,
+    funcionariosAdicionais: Math.max(0, Math.min(4, Math.floor(Number(a.funcionariosAdicionais) || 0))),
+    planoPendente: ['individual','equipe','empresa','formula'].indexOf(a.planoPendente)>=0 ? a.planoPendente : null
   };
 }
 function assinaturaAtual(){
@@ -1882,19 +1904,15 @@ function mostrarTelaAssinatura(semAtualizar){
   const gerenciar = e.estado === 'assinante' && !e.cancelada;
   const online = assinaturaOnlineDisponivel();
   const primeira = online ? primeiraCobrancaAssinatura() : null;
-  const planoAtual = planoAssinaturaAtual();
-  if(!planoEscolhidoAssinatura || !PLANOS_ASSINATURA[planoEscolhidoAssinatura]) planoEscolhidoAssinatura = planoAtual.codigo;
-  const planoSel = PLANOS_ASSINATURA[planoEscolhidoAssinatura];
   const extrasLoja = lojasExtrasAtivas();
-  const precoTotalSel = planoSel.preco + LOJA_EXTRA_PRECO * extrasLoja;
-  const precoTotalAtual = planoAtual.preco + LOJA_EXTRA_PRECO * extrasLoja;
+  const funcionarios = funcionariosAdicionaisAtual();
+  const precoTotalSel = precoFormula(funcionarios, extrasLoja);
+  const precoTotalAtual = precoContratadoAtual();
   const membro = souMembroEquipe();
-  const cartoesPlanos = Object.values(PLANOS_ASSINATURA).map(pl =>
-    '<label style="display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border,#ddd);border-radius:12px;padding:10px;min-height:44px">' +
-    '<input type="radio" name="plano-assinatura" value="' + pl.codigo + '"' + (pl.codigo===planoSel.codigo?' checked':'') + ' data-change="plano-assinatura" style="width:22px;height:22px;margin-top:2px">' +
-    '<span><strong>' + pl.rotulo + ' — R$ ' + pl.preco + '/mês</strong><br><span class="muted">' + pl.texto + ', cada um no seu aparelho, mesmo catálogo e pedidos.</span></span></label>').join('') +
-    '<p style="margin:0" class="muted">Mais de 5 pessoas? Fale no <a href="https://wa.me/' + DIOGO_WHATSAPP + '" target="_blank" rel="noopener">WhatsApp</a>. Na degustação de 7 dias a equipe completa já pode usar; o plano é escolhido ao pagar.</p>' +
-    (extrasLoja ? '<p style="margin:0"><strong>' + extrasLoja + ' loja(s) extra(s) ativa(s): +R$ ' + (LOJA_EXTRA_PRECO * extrasLoja) + '/mês</strong> sobre o plano, na mesma assinatura.</p>' : '') +
+  const cartoesPlanos =
+    '<p style="margin:0"><strong>R$ 59 + R$ 29 por funcionário adicional</strong> e R$ 29 por loja extra. Sem plano para escolher: você só paga pelas pessoas e lojas que tiver.</p>' +
+    contaAssinaturaHTML(funcionarios, extrasLoja) +
+    '<p style="margin:0" class="muted">Na degustação de 7 dias a equipe completa já pode usar (até 5 pessoas no total) e você já testa loja extra; ao pagar, o total é o da conta acima. Convidar funcionário ou criar loja extra soma R$ 29/mês, sempre com a sua confirmação antes; remover funcionário ou arquivar/excluir loja extra tira R$ 29/mês a partir da próxima cobrança. Mais de 5 pessoas? Fale no <a href="https://wa.me/' + DIOGO_WHATSAPP + '" target="_blank" rel="noopener">WhatsApp</a>.</p>' +
     '<div class="btn-row"><button class="btn secondary small" data-action="ver-equipe">Equipe da loja</button><button class="btn secondary small" data-action="ver-lojas">Minhas lojas</button></div>';
   const pagamento = membro
     ? '<p style="margin:0">Você faz parte da equipe desta loja. Quem paga e cancela a assinatura é o dono; você usa tudo normalmente no seu aparelho.</p>'
@@ -1906,7 +1924,7 @@ function mostrarTelaAssinatura(semAtualizar){
   $('#modal-root').innerHTML =
     '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>' +
     (acabou ? 'Sua degustação grátis acabou' : 'Assinatura do Smart Insert') + '</h2>' +
-    '<p style="margin:6px 0"><strong style="font-size:22px">' + planoSel.rotulo + ' — R$ ' + precoTotalSel + '/mês</strong> <span class="muted">' + planoSel.texto + '</span></p>' + cartoesPlanos +
+    '<p style="margin:6px 0"><strong style="font-size:22px">R$ ' + precoTotalSel + '/mês</strong> <span class="muted">menos de R$ 2 por dia para você, dono</span></p>' + cartoesPlanos +
     '<div class="small" style="display:grid;gap:8px">' +
     '<p style="margin:0">Com a assinatura, você continua gerando links novos de cotação, catálogo e promoção, sem limite de links.</p>' +
     '<p style="margin:0">Seus dados continuam salvos e os links já enviados continuam funcionando, assinando ou não.</p>' +
@@ -1918,10 +1936,10 @@ function mostrarTelaAssinatura(semAtualizar){
     '</div>' +
     (membro
       ? '<div class="modal-actions"><button class="btn secondary" data-action="close-modal">Fechar</button></div></div></div>'
-      : '<label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0;min-height:44px"><input type="checkbox" id="assinatura-aceite" style="width:22px;height:22px;margin-top:2px"><span class="small">Li e aceito assinar o Smart Insert ' + planoSel.rotulo + ' por R$ ' + precoTotalSel + '/mês, até cancelar. Sei que nada é cobrado nesta tela.</span></label>' +
+      : '<label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0;min-height:44px"><input type="checkbox" id="assinatura-aceite" style="width:22px;height:22px;margin-top:2px"><span class="small">Li e aceito assinar o Smart Insert por R$ ' + precoTotalSel + '/mês (R$ 59 + R$ 29 por funcionário adicional e por loja extra), até cancelar. Sei que nada é cobrado nesta tela.</span></label>' +
         '<div id="assinatura-erro" class="small" style="margin-top:10px"></div>' +
         '<div class="modal-actions"><button class="btn secondary" data-action="close-modal">Agora não</button>' +
-        '<button class="btn" data-action="assinar-agora">' + (membro ? 'Entendi' : online ? 'Assinar ' + planoSel.rotulo + ' por R$ ' + precoTotalSel + '/mês' : 'Assinar — falar no WhatsApp') + '</button></div></div></div>');
+        '<button class="btn" data-action="assinar-agora">' + (online ? 'Assinar por R$ ' + precoTotalSel + '/mês' : 'Assinar — falar no WhatsApp') + '</button></div></div></div>');
   enhanceModal();
   if(!overlayOpen) pushOverlayState('modal');
 }
@@ -2026,7 +2044,7 @@ async function cancelarAssinaturaOnline(){
 async function atualizarAssinaturaServidor(){
   try{
     if(!sbSession || !sbUserId() || isDiogo()) return false;
-    const rows = await sbRest('assinaturas', {query: 'select=plano,inicio_degustacao,assinatura_ativa_ate,carencia_ate,mp_status,cancelada_em,plano_assinatura,limite_vendedores,plano_pendente&owner_id=eq.' + encodeURIComponent(sbDataOwnerId())});
+    const rows = await sbRest('assinaturas', {query: 'select=plano,inicio_degustacao,assinatura_ativa_ate,carencia_ate,mp_status,cancelada_em,plano_assinatura,limite_vendedores,plano_pendente,funcionarios_adicionais,lojas_extras,valor_centavos&owner_id=eq.' + encodeURIComponent(sbDataOwnerId())});
     const row = Array.isArray(rows) && rows[0];
     if(!row) return false;
     const atual = assinaturaAtual() || {};
@@ -2039,7 +2057,7 @@ async function atualizarAssinaturaServidor(){
       canceladaEm: row.cancelada_em || (row.mp_status === 'cancelled' ? (atual.canceladaEm || new Date().toISOString()) : null),
       asaasCustomerId: atual.asaasCustomerId,
       asaasSubscriptionId: atual.asaasSubscriptionId,
-      ownerId: sbDataOwnerId(), planoAssinatura: row.plano_assinatura, limiteVendedores: row.limite_vendedores, planoPendente: row.plano_pendente
+      ownerId: sbDataOwnerId(), planoAssinatura: row.plano_assinatura, limiteVendedores: row.limite_vendedores, planoPendente: row.plano_pendente, funcionariosAdicionais: row.funcionarios_adicionais
     });
     if(!nova) return false;
     if(JSON.stringify(validAssinatura(db.settings && db.settings.assinatura)) === JSON.stringify(nova)) return false;
@@ -2065,8 +2083,7 @@ function registrarAceiteAssinaturaLocal(){
 function assinarWhatsApp(){
   registrarAceiteAssinaturaLocal();
   const empresa = sellerName() ? ' (' + sellerName() + ')' : '';
-  const plW = PLANOS_ASSINATURA[planoEscolhidoAssinatura] || PLANOS_ASSINATURA.individual;
-  const msg = 'Olá! Quero assinar o Smart Insert ' + plW.rotulo + ' por R$ ' + precoAssinaturaTotal(plW.codigo) + '/mês' + (lojasExtrasAtivas() ? ' (plano R$ ' + plW.preco + ' + ' + lojasExtrasAtivas() + ' loja(s) extra(s) a R$ 29)' : '') + empresa + '. Acabei de registrar o aceite no aplicativo.';
+  const msg = 'Olá! Quero assinar o Smart Insert por R$ ' + precoAssinaturaTotal() + '/mês (R$ 59 + ' + funcionariosAdicionaisAtual() + ' funcionário(s) adicional(is) a R$ 29 + ' + lojasExtrasAtivas() + ' loja(s) extra(s) a R$ 29)' + empresa + '. Acabei de registrar o aceite no aplicativo.';
   toast('Aceite registrado. Nada foi cobrado — conclua pelo WhatsApp.');
   location.href = 'https://wa.me/' + DIOGO_WHATSAPP + '?text=' + encodeURIComponent(msg);
   return true;
@@ -2089,9 +2106,19 @@ async function assinarOnline(){
   try{
     const ok = await sbEnsureToken();
     if(!ok) throw new Error('Sua sessão expirou. Entre de novo para assinar, ou fale pelo WhatsApp.');
-    const planoSel = PLANOS_ASSINATURA[planoEscolhidoAssinatura] || PLANOS_ASSINATURA.individual;
-    const hash = await sha256Hex(aceiteAssinaturaDoc(planoSel.codigo) + '\n' + aceiteAssinaturaTexto(planoSel.codigo));
-    const precoTotalSel = precoAssinaturaTotal(planoSel.codigo);
+    /* Conta de hoje conferida no servidor (funcionarios/lojas podem
+       ter mudado em outro aparelho): aceite e valor saem da conta
+       certa, nunca de tela velha. Falhou a leitura, segue o local e
+       o servidor recusa se divergir, sem cobrar nada. */
+    try{
+      const dEquipe = await chamarEquipe({acao: 'listar'});
+      if(dEquipe && typeof dEquipe.funcionarios_adicionais === 'number'){
+        const aLocal = assinaturaAtual();
+        if(aLocal){ aLocal.funcionariosAdicionais = dEquipe.funcionarios_adicionais; db.settings.assinatura = aLocal; saveDb(); }
+      }
+    }catch(e){}
+    const hash = await sha256Hex(aceiteAssinaturaDoc() + '\n' + aceiteAssinaturaTexto());
+    const precoTotalSel = precoAssinaturaTotal();
     if(!hash) throw new Error('Não foi possível registrar o aceite neste aparelho. Nada foi cobrado; fale pelo WhatsApp.');
     const c = sbConfig();
     const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -2100,8 +2127,8 @@ async function assinarOnline(){
     try{
       r = await fetch(c.url + '/functions/v1/criar-assinatura', {method: 'POST',
         headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': 'application/json'},
-        body: JSON.stringify({aceite_expresso: true, documento: aceiteAssinaturaDoc(planoSel.codigo),
-          documento_hash: hash, valor_centavos: precoTotalSel * 100, plano_assinatura: planoSel.codigo}),
+        body: JSON.stringify({aceite_expresso: true, documento: aceiteAssinaturaDoc(),
+          documento_hash: hash, valor_centavos: precoTotalSel * 100, plano_assinatura: 'formula'}),
         signal: ctrl ? ctrl.signal : undefined});
     }finally{ if(timer) clearTimeout(timer); }
     const data = await r.json().catch(() => ({}));
@@ -2125,7 +2152,7 @@ async function assinarOnline(){
     if(erroBox) erroBox.innerHTML = '<p style="margin:0 0 8px">' + esc(msg) + '</p>' +
       '<button class="btn secondary small" data-action="assinar-whatsapp">Assinar — falar no WhatsApp</button>';
     toast(msg, true);
-    if(btn){ btn.disabled = false; btn.textContent = 'Assinar por R$ ' + precoAssinaturaTotal(planoEscolhidoAssinatura) + '/mês'; }
+    if(btn){ btn.disabled = false; btn.textContent = 'Assinar por R$ ' + precoAssinaturaTotal() + '/mês'; }
     return false;
   }
 }
@@ -2140,22 +2167,39 @@ function assinarAgora(){
   if(assinaturaOnlineDisponivel()) return assinarOnline();
   return assinarWhatsApp();
 }
+/* Equipe da loja (Rodadas 73/76): dono convida por e-mail (sem CPF),
+   pessoa cria conta pelo link e cai vinculada a loja. Preco simples:
+   R$ 59 + R$ 29 por funcionario adicional + R$ 29 por loja extra.
+   Antes de convidar pessoa nova, tela de confirmacao com o novo
+   total linha a linha; servidor recusa sem confirmacao. Remover
+   confirma a reducao. Membro nao convida, nao remove e nao assina. */
+let equipeUltimaLista = null;
 async function mostrarTelaEquipe(){
   $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Equipe da loja</h2><p class="muted">Carregando…</p></div></div>';
   enhanceModal(); if(!overlayOpen) pushOverlayState('modal');
   try{
     const d = await chamarEquipe({acao:'listar'});
+    equipeUltimaLista = d;
     const dono = d.papel !== 'membro';
+    const funcionarios = (typeof d.funcionarios_adicionais === 'number') ? d.funcionarios_adicionais : (d.membros || []).length;
+    const lojasExtras = (typeof d.lojas_extras === 'number') ? d.lojas_extras : lojasExtrasAtivas();
+    const totalAtual = d.isento ? 0 : Math.round((d.valor_atual_centavos || 0) / 100);
     const membros = (d.membros || []).filter(m => !m.loja_id || m.loja_id === 'todas' || m.loja_id === lojaAtivaId()).map(m =>
       '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--border,#ddd);padding:8px 0"><span>' + esc(m.email || 'Pessoa da equipe') + '</span>' +
-      (dono ? '<button class="btn danger small" data-action="equipe-remover" data-id="' + esc(m.membro_id) + '">Remover</button>' : '') + '</div>').join('') || '<p class="muted">Ninguém além de você por enquanto.</p>';
+      (dono ? '<button class="btn danger small" data-action="equipe-remover" data-id="' + esc(m.membro_id) + '" data-email="' + esc(m.email || '') + '">Remover</button>' : '') + '</div>').join('') || '<p class="muted">Ninguém além de você por enquanto.</p>';
     const convites = (d.convites || []).map(c =>
       '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--border,#ddd);padding:8px 0"><span>Convite: ' + esc(c.email) + '</span>' +
       '<button class="btn secondary small" data-action="equipe-revogar" data-id="' + esc(c.id) + '">Revogar</button></div>').join('');
+    const preco = d.isento
+      ? '<p style="margin:6px 0">Sua conta não paga assinatura: convidar funcionário não cobra nada de você.</p>'
+      : '<p style="margin:6px 0"><strong>R$ 59 + R$ 29 por funcionário adicional</strong> e R$ 29 por loja extra. Hoje: ' + (1 + funcionarios) + ' pessoa(s) no total' +
+        (d.em_degustacao ? '; na degustação a equipe completa já usa (até 5 pessoas) e, ao assinar, o total será <strong>R$ ' + precoFormula(funcionarios, lojasExtras) + '/mês</strong>.' : '; sua assinatura está em <strong>R$ ' + totalAtual + '/mês</strong>.') + '</p>' +
+        contaAssinaturaHTML(funcionarios, lojasExtras);
     $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Equipe da loja</h2>' +
-      '<p style="margin:6px 0">Plano <strong>' + esc((PLANOS_ASSINATURA[d.plano_assinatura]||{}).rotulo || 'Individual') + '</strong> — até ' + d.limite_vendedores + ' pessoa(s). Quem você convidar aqui entra só na loja <strong>' + esc(lojaAtiva().nome || 'atual') + '</strong> e vê o catálogo, os clientes e os pedidos dela, no aparelho dele.</p>' +
+      '<p style="margin:6px 0">Quem você convidar aqui entra só na loja <strong>' + esc(lojaAtiva().nome || 'atual') + '</strong> e vê o catálogo, os clientes e os pedidos dela, no aparelho dele, com o login dele. Até 5 pessoas no total; mais gente, fale no WhatsApp.</p>' + preco +
       '<p style="margin:6px 0"><strong>Você</strong> (' + (dono ? 'dono' : 'membro') + ')</p>' + membros + convites +
       (dono ? '<label class="small" style="display:block;margin-top:12px">E-mail da pessoa para convidar<input id="equipe-email" type="email" placeholder="pessoa@email.com" style="width:100%;min-height:44px;margin-top:6px"></label>' +
+        '<p class="small muted" style="margin:6px 0 0">Só o e-mail: não pedimos CPF nem documento do funcionário.</p>' +
         '<div id="equipe-erro" class="small" style="margin-top:8px"></div>' +
         '<div class="modal-actions"><button class="btn secondary" data-action="ver-assinatura">Voltar</button><button class="btn" data-action="equipe-convidar">Convidar</button></div>'
       : '<div class="modal-actions"><button class="btn secondary" data-action="equipe-sair">Sair da equipe</button><button class="btn" data-action="close-modal">Fechar</button></div>') +
@@ -2166,18 +2210,71 @@ async function mostrarTelaEquipe(){
     enhanceModal();
   }
 }
-async function convidarEquipe(){
-  const email = ($('#equipe-email') && $('#equipe-email').value || '').trim();
+function confirmarConviteEquipe(){
+  const email = (($('#equipe-email') && $('#equipe-email').value) || '').trim();
+  const erro = $('#equipe-erro');
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
+    if(erro) erro.innerHTML = '<p style="margin:0">Digite um e-mail válido para convidar.</p>';
+    toast('Digite um e-mail válido para convidar.', true); return false;
+  }
+  const d = equipeUltimaLista || {};
+  const funcionarios = (typeof d.funcionarios_adicionais === 'number') ? d.funcionarios_adicionais : funcionariosAdicionaisAtual();
+  const lojasExtras = (typeof d.lojas_extras === 'number') ? d.lojas_extras : lojasExtrasAtivas();
+  const jaPessoa = (d.membros || []).some(m => String(m.email || '').toLowerCase() === email.toLowerCase());
+  const funcDepois = jaPessoa ? funcionarios : Math.min(MAX_PESSOAS_EQUIPE - 1, funcionarios + 1);
+  const totalDepois = d.isento ? 0 : Math.round(((jaPessoa ? d.valor_atual_centavos : d.valor_com_mais_um_centavos) || precoFormula(funcDepois, lojasExtras) * 100) / 100);
+  const texto = d.isento
+    ? 'Sua conta não paga assinatura: convidar não cobra nada de você.'
+    : jaPessoa
+      ? 'Essa pessoa já faz parte da equipe em outra loja: entrar também nesta não soma custo novo. O total continua <strong>R$ ' + totalDepois + '/mês</strong>.'
+      : d.em_degustacao
+        ? 'Na degustação, nada é cobrado. Quando a pessoa entrar e você assinar, o total será o da conta abaixo.'
+        : 'Quando a pessoa entrar, sua assinatura passa a <strong>R$ ' + totalDepois + '/mês</strong> a partir da próxima cobrança, na mesma assinatura, com renovação automática até cancelar em um clique. Se ela não entrar, nada muda.';
+  $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Confirmar convite</h2>' +
+    '<p style="margin:6px 0">Convidar <strong>' + esc(email) + '</strong> para a equipe da loja <strong>' + esc(lojaAtiva().nome || 'atual') + '</strong>?</p>' +
+    '<p style="margin:6px 0">' + texto + '</p>' +
+    (d.isento ? '' : contaAssinaturaHTML(funcDepois, lojasExtras)) +
+    '<p class="small muted" style="margin:6px 0">O convite vale por 7 dias e só para esse e-mail. A pessoa entra ou cria a conta com esse e-mail e já cai na sua loja. Não pedimos CPF.</p>' +
+    '<div id="equipe-erro" class="small" style="margin-top:8px"></div>' +
+    '<div class="modal-actions"><button class="btn secondary" data-action="ver-equipe">Voltar</button>' +
+    '<button class="btn" data-action="equipe-convidar-confirmar" data-email="' + esc(email) + '">Confirmar e convidar</button></div></div></div>';
+  enhanceModal(); if(!overlayOpen) pushOverlayState('modal');
+  return true;
+}
+async function convidarEquipe(emailConfirmado){
+  const email = String(emailConfirmado || (($('#equipe-email') && $('#equipe-email').value) || '')).trim();
   try{
-    const d = await chamarEquipe({acao:'convidar', email, loja_id: lojaAtivaId()});
+    const d = await chamarEquipe({acao:'convidar', email, loja_id: lojaAtivaId(), confirmacao_preco: true});
     const link = d.link;
     $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Convite criado</h2>' +
       '<p>Envie este link para <strong>' + esc(d.email) + '</strong>. Vale por 7 dias e só para esse e-mail. A pessoa entra ou cria a conta com esse e-mail e já cai na sua loja.</p>' +
+      (d.mensagem ? '<p class="small">' + esc(d.mensagem) + '</p>' : '') +
       '<p style="word-break:break-all" class="small">' + esc(link) + '</p>' +
       '<div class="modal-actions"><button class="btn secondary" data-action="equipe-copiar" data-link="' + esc(link) + '">Copiar link</button>' +
       '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Você foi convidado para a equipe da loja no Smart Insert. Entre com o e-mail ' + d.email + ' por este link: ' + link) + '">Enviar no WhatsApp</a></div></div></div>';
     enhanceModal();
   }catch(e){ const b=$('#equipe-erro'); if(b) b.innerHTML='<p style="margin:0">'+esc(e.message)+'</p>'; toast(e.message,true); }
+}
+function confirmarRemoverEquipe(id, email){
+  const d = equipeUltimaLista || {};
+  const funcionarios = (typeof d.funcionarios_adicionais === 'number') ? d.funcionarios_adicionais : funcionariosAdicionaisAtual();
+  const lojasExtras = (typeof d.lojas_extras === 'number') ? d.lojas_extras : lojasExtrasAtivas();
+  const funcDepois = Math.max(0, funcionarios - 1);
+  const totalAtual = d.isento ? 0 : Math.round((d.valor_atual_centavos || 0) / 100);
+  /* Reducao pela formula/contratado: servidor confirma o valor final. */
+  const totalDepois = d.isento ? 0 : Math.max(59, totalAtual - 29);
+  const texto = d.isento
+    ? 'Sua conta não paga assinatura: remover não muda cobrança nenhuma.'
+    : d.em_degustacao
+      ? 'Na degustação, nada é cobrado. Ao assinar, o total fica <strong>R$ ' + precoFormula(funcDepois, lojasExtras) + '/mês</strong>, sem os R$ 29 desta pessoa.'
+      : 'Sua assinatura reduz R$ 29: de <strong>R$ ' + totalAtual + '/mês</strong> para <strong>R$ ' + totalDepois + '/mês</strong> a partir da próxima cobrança.';
+  $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Remover da equipe?</h2>' +
+    '<p style="margin:6px 0">Remover <strong>' + esc(email || 'esta pessoa') + '</strong> da equipe? Ela perde o acesso aos dados da loja; nada é apagado.</p>' +
+    '<p style="margin:6px 0">' + texto + '</p>' +
+    (d.isento ? '' : contaAssinaturaHTML(funcDepois, lojasExtras)) +
+    '<div class="modal-actions"><button class="btn secondary" data-action="ver-equipe">Voltar — manter na equipe</button>' +
+    '<button class="btn danger" data-action="equipe-remover-confirmar" data-id="' + esc(id) + '">Sim, remover</button></div></div></div>';
+  enhanceModal(); if(!overlayOpen) pushOverlayState('modal');
 }
 function renderAssinaturaAdmin(){
   const chk = $('#assinatura-flag'); if(!chk) return;
@@ -2520,13 +2617,12 @@ async function chamarLoja(corpo){
 }
 function precoTextoLojas(){
   const e = estadoAssinatura();
-  const plano = planoAssinaturaAtual();
   const extras = lojasExtrasAtivas();
-  const atual = plano.preco + LOJA_EXTRA_PRECO * extras;
+  const atual = precoContratadoAtual();
   if(e.estado === 'dono' || e.estado === 'isento' || e.estado === 'desligado')
     return 'Sua conta não paga assinatura: criar loja extra não cobra nada de você.';
   if(e.estado === 'degustacao')
-    return 'Na degustação você já testa a nova loja sem pagar. Ao assinar, o valor será <strong>R$ ' + (atual + LOJA_EXTRA_PRECO) + '/mês</strong> (' + plano.rotulo + ' R$ ' + plano.preco + ' + ' + (extras + 1) + ' loja(s) extra(s) a R$ 29), com renovação automática até cancelar em um clique.';
+    return 'Na degustação você já testa a nova loja sem pagar. Ao assinar, o valor será <strong>R$ ' + (precoAssinaturaTotal() + LOJA_EXTRA_PRECO) + '/mês</strong> (R$ 59 + R$ 29 por funcionário adicional + ' + (extras + 1) + ' loja(s) extra(s) a R$ 29), com renovação automática até cancelar em um clique.';
   return 'Hoje: <strong>R$ ' + atual + '/mês</strong>. Com a nova loja: <strong>R$ ' + (atual + LOJA_EXTRA_PRECO) + '/mês</strong> a partir da próxima cobrança, na mesma assinatura, com renovação automática até cancelar em um clique.';
 }
 let novaLojaLogo = '';
@@ -2622,9 +2718,7 @@ async function restaurarLoja(id){
 const LOJA_EXCLUIR_RETENCAO_DIAS = 90;
 function precoTextoExcluirLoja(loja){
   const e = estadoAssinatura();
-  const plano = planoAssinaturaAtual();
-  const extras = lojasExtrasAtivas();
-  const atual = plano.preco + LOJA_EXTRA_PRECO * extras;
+  const atual = (e.estado === 'degustacao' || e.estado === 'travado') ? precoAssinaturaTotal() : precoContratadoAtual();
   if(e.estado === 'dono' || e.estado === 'isento' || e.estado === 'desligado')
     return 'Sua conta não paga assinatura: excluir esta loja não muda cobrança nenhuma.';
   if(loja.arquivadaEm)
@@ -7672,8 +7766,10 @@ document.addEventListener('click', e => {
     case 'loja-excluir': confirmarExcluirLoja(id); break;
     case 'loja-excluir-continuar': confirmarExcluirLojaEtapa2(id); break;
     case 'loja-excluir-confirmar': excluirLoja(id); break;
-    case 'equipe-convidar': convidarEquipe(); break;
-    case 'equipe-remover': chamarEquipe({acao:'remover', membro_id:id}).then(d=>{toast(d.mensagem);mostrarTelaEquipe();}).catch(e=>toast(e.message,true)); break;
+    case 'equipe-convidar': confirmarConviteEquipe(); break;
+    case 'equipe-convidar-confirmar': convidarEquipe(el.dataset.email); break;
+    case 'equipe-remover': confirmarRemoverEquipe(id, el.dataset.email); break;
+    case 'equipe-remover-confirmar': chamarEquipe({acao:'remover', membro_id:id}).then(d=>{toast(d.mensagem);mostrarTelaEquipe();}).catch(e=>toast(e.message,true)); break;
     case 'equipe-revogar': chamarEquipe({acao:'revogar', convite_id:id}).then(d=>{toast(d.mensagem);mostrarTelaEquipe();}).catch(e=>toast(e.message,true)); break;
     case 'equipe-sair': chamarEquipe({acao:'sair'}).then(d=>{salvarEquipeEstado(sbUserId(),'dono');toast(d.mensagem);closeModal();sbSync();}).catch(e=>toast(e.message,true)); break;
     case 'equipe-copiar': navigator.clipboard && navigator.clipboard.writeText(el.dataset.link||''); toast('Link do convite copiado.'); break;
@@ -7803,7 +7899,6 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target.closest('[data-change]');
   if(!el) return;
-  if(el.dataset.change === 'plano-assinatura'){ planoEscolhidoAssinatura = el.value; mostrarTelaAssinatura(true); return; }
   if(el.dataset.change === 'loja-logo-file'){ const f = el.files && el.files[0]; if(f) compressLogoFile(f, dataUrl => { novaLojaLogo = validLogo(dataUrl) || ''; const p = $('#loja-logo-preview'); if(p) p.textContent = novaLojaLogo ? 'Logo escolhido para a nova loja.' : 'Não consegui usar essa imagem como logo.'; }); return; }
   if(el.dataset.change === 'assinatura-flag'){
     if(!isDiogo()){ el.checked = assinaturaFlagLigada(); return; } /* só o dono liga */
@@ -7937,7 +8032,7 @@ buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo,
  get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; },
  assinaturaFlagLigada, assinaturaFlagServidorLigada, atualizarFlagAssinaturaServidor, estadoAssinatura, assinaturaBloqueiaLinkNovo, podeGerarLinkNovo, iniciarDegustacaoSeLigado,
  aceiteTermosOk, pedirAceiteTermos, produtoMetaAtual, validProdutoMeta, fotosDe, aplicarFotos, validFotos, fotosParaLink, buildQuoteDataV2, buildCatalogoData, decodeQuote, decodeCatalogo, limparToast, renderSellerInfo,
- validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora, souMembroEquipe, sbDataOwnerId, mostrarTelaEquipe, chamarEquipe, atualizarEquipeServidor,
+ validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora, souMembroEquipe, sbDataOwnerId, mostrarTelaEquipe, confirmarConviteEquipe, confirmarRemoverEquipe, convidarEquipe, precoFormula, precoContratadoAtual, funcionariosAdicionaisAtual, contaAssinaturaHTML, chamarEquipe, atualizarEquipeServidor,
  podeCancelarAssinatura, confirmarCancelamentoAssinatura, cancelarAssinaturaOnline, atualizarAssinaturaServidor,
  assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, lojasLista, lojaAtivaId, lojaAtiva, lojasExtrasAtivas, precoAssinaturaTotal, aceiteAssinaturaDoc, aceiteAssinaturaTexto, mostrarTelaLojas, trocarLoja, atualizarLojasServidor, confirmarExcluirLoja, confirmarExcluirLojaEtapa2, excluirLoja, digitacaoExcluirLojaOk, showLojaExcluidaCustomer, renderLojaSwitch, emailDescartavel, emailNormalizadoDegustacao, registrarDegustacaoAparelho, gerarQRCode, abrirQrBalcao, ehLinkCurto, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
  ASSINATURA_PRECO_MES, ASSINATURA_DEGUSTACAO_DIAS};
