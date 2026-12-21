@@ -1617,7 +1617,8 @@ function validAssinatura(a){
     canceladaEm: texto(a.canceladaEm, 40) || null,
     asaasCustomerId: texto(a.asaasCustomerId, 80),
     asaasSubscriptionId: texto(a.asaasSubscriptionId, 80),
-    ownerId: texto(a.ownerId, 64)
+    ownerId: texto(a.ownerId, 64),
+    degustacaoRepetida: !!a.degustacaoRepetida
   };
 }
 function assinaturaAtual(){
@@ -1672,6 +1673,92 @@ function iniciarDegustacaoSeLigado(){
     assinaturaAtivaAte: null, carenciaAte: null, aceiteAssinaturaEm: null,
     asaasCustomerId: '', asaasSubscriptionId: '', ownerId: uidAtual};
   return true;
+}
+
+/* ---- antiabuso da degustação (Rodada 72) ----
+   Uma degustação por pessoa, sem coletar CPF e sem fingerprint
+   invasivo: (1) e-mail descartável conhecido não cadastra;
+   (2) e-mail normalizado (Gmail ignora pontos/+alias) é a chave de
+   unicidade no servidor; (3) identificador aleatório deste
+   navegador, enviado só como hash, marca o aparelho que já usou a
+   degustação — a web não acessa MAC e não tentamos. Segunda conta
+   no mesmo aparelho não ganha nova degustação, mas assina pagando e
+   usa normalmente; aparelho compartilhado da loja tem saída pelo
+   WhatsApp de suporte. Quem decide é a função registrar-degustacao
+   no servidor; aqui só chamamos e mostramos o resultado. Falha de
+   rede/função ausente = nada muda (fail-open, nunca travar inocente
+   por erro nosso). */
+const EMAILS_DESCARTAVEIS = ['mailinator.com','tempmail.com','temp-mail.org','10minutemail.com','10minutemail.net','guerrillamail.com','guerrillamail.net','sharklasers.com','yopmail.com','yopmail.fr','throwawaymail.com','getnada.com','nada.email','maildrop.cc','dispostable.com','fakeinbox.com','trashmail.com','trashmail.net','mintemail.com','mohmal.com','emailondeck.com','tempinbox.com','spamgourmet.com','mytrashmail.com','mailnesia.com','mailcatch.com','inboxbear.com','burnermail.io','anonaddy.me','simplelogin.co','duck.com','relay.firefox.com','33mail.com','spam4.me','grr.la','pokemail.net','tempr.email','discard.email','mail-temp.com','tmpmail.org','tmpmail.net','linshiyouxiang.net','1secmail.com','1secmail.org','1secmail.net','emailfake.com','generator.email','mailtothis.com','crazymailing.com','mailsac.com','moakt.com','temp-mail.io','email-temp.com','fakemail.net','tmpeml.com','inboxkitten.com'];
+function emailDescartavel(email){
+  const dominio = String(email || '').trim().toLowerCase().split('@').pop() || '';
+  if(EMAILS_DESCARTAVEIS.indexOf(dominio) >= 0) return true;
+  /* Padrão forte de domínio gerado para descartar (temp-mail,
+     fakemail, trashmail...). Domínio de empresa desconhecido, sem
+     esse sinal, nunca é bloqueado; Gmail/Hotmail/Outlook/Yahoo são
+     liberados de propósito. Lista atualizável acima. */
+  return /(^|[.-])(temp-?mail|tempmail|disposable|fake-?mail|trash-?mail|throwaway|burner-?mail|guerrilla-?mail|mailinator|yopmail|10minute-?mail|minute-?mail|spam-?mail|junk-?mail)([.-]|$)/.test(dominio);
+}
+function emailNormalizadoDegustacao(email){
+  const e = String(email || '').trim().toLowerCase();
+  const partes = e.split('@');
+  if(partes.length !== 2) return e;
+  let local = partes[0].split('+')[0];
+  let dominio = partes[1];
+  if(dominio === 'gmail.com' || dominio === 'googlemail.com'){
+    local = local.replace(/\./g, '');
+    dominio = 'gmail.com';
+  }
+  return local + '@' + dominio;
+}
+const APARELHO_DEGUSTACAO_KEY = KEY + '.aparelhoDegustacao';
+function aparelhoDegustacaoId(){
+  try{
+    let id = localStorage.getItem(APARELHO_DEGUSTACAO_KEY) || '';
+    if(!/^[0-9a-f-]{36}$/i.test(id)){
+      id = (crypto.randomUUID ? crypto.randomUUID() :
+        'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+          const r = Math.random() * 16 | 0;
+          return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+        }));
+      localStorage.setItem(APARELHO_DEGUSTACAO_KEY, id);
+    }
+    return id;
+  }catch(e){ return ''; }
+}
+let registrarDegustacaoTentado = '';
+async function registrarDegustacaoAparelho(forcar){
+  try{
+    if(!assinaturaFlagLigada() || !sbSession || !sbUserId() || isDiogo()) return null;
+    const a = assinaturaAtual();
+    if(a && (a.plano === 'piloto' || a.plano === 'dono')) return null; /* isento */
+    if(!forcar && registrarDegustacaoTentado === sbUserId()) return null;
+    registrarDegustacaoTentado = sbUserId();
+    const id = aparelhoDegustacaoId();
+    if(!id) return null;
+    const hash = await sha256Hex('smart-insert-aparelho:' + id);
+    if(!hash) return null;
+    const c = sbConfig();
+    const r = await fetch(c.url + '/functions/v1/registrar-degustacao', {method: 'POST',
+      headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': 'application/json'},
+      body: JSON.stringify({aparelho_hash: hash})});
+    const data = await r.json().catch(() => ({}));
+    if(!r.ok || !data || !data.ok) return null; /* função ausente/erro: nada muda */
+    if(data.degustacao === 'repetida'){
+      const atual = assinaturaAtual() || {plano: 'degustacao', assinaturaAtivaAte: null,
+        carenciaAte: null, aceiteAssinaturaEm: null, asaasCustomerId: '',
+        asaasSubscriptionId: '', ownerId: sbUserId()};
+      if(!atual.assinaturaAtivaAte && !atual.carenciaAte){
+        atual.plano = 'degustacao';
+        atual.inicioDegustacao = addDaysISO(todayISO(), -ASSINATURA_DEGUSTACAO_DIAS);
+        atual.degustacaoRepetida = true;
+        db.settings = db.settings || {};
+        db.settings.assinatura = atual;
+        saveDb(); renderAssinaturaAviso();
+      }
+      toast(data.mensagem || 'Este aparelho já usou a degustação grátis. Você pode assinar para continuar, ou falar pelo WhatsApp se for aparelho compartilhado da loja.', true);
+    }
+    return data;
+  }catch(e){ return null; }
 }
 /* Servidor manda quando tiver os campos canônicos (migração + webhook):
    plano degustacao/assinante ou qualquer data presente. O 'piloto'
@@ -1729,7 +1816,9 @@ function renderAssinaturaAviso(){
     botao = 'Ver assinatura';
   }else{
     titulo = 'Sua degustação grátis acabou.';
-    texto = 'Seus dados continuam aqui e os links já enviados continuam funcionando. Para gerar links novos, assine por R$ ' + ASSINATURA_PRECO_MES + '/mês — menos de R$ 2 por dia.';
+    texto = (e.assinatura && e.assinatura.degustacaoRepetida)
+      ? 'Este aparelho já usou a degustação grátis, então esta conta não ganha outra. Seus dados continuam aqui e os links já enviados funcionam. Para gerar links novos, assine por R$ ' + ASSINATURA_PRECO_MES + '/mês — ou fale pelo WhatsApp se for aparelho compartilhado da loja.'
+      : 'Seus dados continuam aqui e os links já enviados continuam funcionando. Para gerar links novos, assine por R$ ' + ASSINATURA_PRECO_MES + '/mês — menos de R$ 2 por dia.';
     botao = 'Assinar agora';
   }
   box.innerHTML = '<strong>' + esc(titulo) + '</strong><p class="small" style="margin:6px 0 0">' + esc(texto) + '</p>' +
@@ -1776,6 +1865,9 @@ function mostrarTelaAssinatura(semAtualizar){
     '<p style="margin:0">Com a assinatura, você continua gerando links novos de cotação, catálogo e promoção, sem limite de links.</p>' +
     '<p style="margin:0">Seus dados continuam salvos e os links já enviados continuam funcionando, assinando ou não.</p>' +
     (gerenciar ? '<p style="margin:0">Sua assinatura está ativa até <strong>' + fmtDate(e.assinatura.assinaturaAtivaAte) + '</strong> e renova por R$ ' + ASSINATURA_PRECO_MES + '/mês no Mercado Pago.</p>' : pagamento) +
+    ((e.assinatura && e.assinatura.degustacaoRepetida && acabou)
+      ? '<p style="margin:0"><strong>Este aparelho já usou a degustação grátis.</strong> Por isso esta conta não ganha outra degustação — mas você pode assinar agora e usar tudo normalmente. Se for aparelho compartilhado da loja e outra pessoa já usou a degustação aqui, fale com a gente pelo <a href="https://wa.me/' + DIOGO_WHATSAPP + '" target="_blank" rel="noopener">WhatsApp de suporte</a> que resolvemos sem punir ninguém.</p>'
+      : '') +
     blocoCancelamentoAssinatura(e) +
     '</div>' +
     (gerenciar
@@ -2210,7 +2302,7 @@ async function ensureProfile(email, businessName, whatsapp){
   try{
     await atualizarFlagAssinaturaServidor(); /* Frente A: flag do servidor */
     const rows = await sbRest('profiles', {query: 'select=*&id=eq.' + encodeURIComponent(sbUserId())});
-    if(rows && rows.length){ aplicarPerfilAssinatura(rows[0]); return true; }
+    if(rows && rows.length){ aplicarPerfilAssinatura(rows[0]); registrarDegustacaoAparelho(); return true; }
     const st = db.settings || {};
     await sbRest('profiles', {method: 'POST', prefer: 'return=minimal', body: {id: sbUserId(), email: email || (sbSession.user && sbSession.user.email) || '', business_name: businessName !== undefined ? businessName : (st.businessName || ''), whatsapp: digits(whatsapp !== undefined ? whatsapp : (st.whatsapp || '')), plano: isDiogo() ? 'dono' : 'piloto', status: 'ativo'}});
     /* Conta nova com a flag do servidor ligada: o gatilho do banco ja
@@ -2219,6 +2311,7 @@ async function ensureProfile(email, businessName, whatsapp){
     try{
       const novos = await sbRest('profiles', {query: 'select=*&id=eq.' + encodeURIComponent(sbUserId())});
       if(novos && novos.length) aplicarPerfilAssinatura(novos[0]);
+      registrarDegustacaoAparelho();
     }catch(e){}
     return true;
   }catch(e){ return false; }
@@ -2925,6 +3018,7 @@ async function doSignup(){
   const wa = digits($('#signup-whatsapp').value || '');
   if(!business){ loginShowError('Informe o nome da empresa.'); return; }
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ loginShowError('Informe um e-mail válido.'); return; }
+  if(emailDescartavel(email)){ loginShowError('Esse e-mail é temporário/descartável e não pode criar conta. Use um e-mail de verdade, como Gmail, Hotmail ou o da sua empresa — é ele que guarda o acesso à sua conta e à degustação.'); return; }
   if(pw.length < 6){ loginShowError('A senha precisa ter pelo menos 6 caracteres.'); return; }
   if(wa.length < 10){ loginShowError('Informe um WhatsApp válido com DDD.'); return; }
   const tinhaDadosLocais = !sbLocalVazia();
@@ -3512,6 +3606,7 @@ const TERMOS_TEXTO = [
   'O que é: o Smart Insert ajuda vendedores a montar cotações, catálogos e promoções e receber pedidos e agendamentos pelo WhatsApp. O pedido é fechado entre vendedor e cliente no WhatsApp; o aplicativo não vende, não entrega e não processa pagamentos.',
   'Responsabilidade do vendedor: preços, estoque, prazos, frete e condições anunciados nos links são de responsabilidade de quem os cadastra. Confira sempre antes de gerar o link.',
   'Dados guardados: nome e WhatsApp da empresa, produtos, clientes cadastrados pelo vendedor, cotações e pedidos recebidos pelo link. Esses dados servem só para o funcionamento da conta e sincronizam entre os aparelhos do vendedor.',
+  'Degustação grátis: para a degustação ser uma por pessoa e não ser abusada com contas repetidas, guardamos um código embaralhado (hash) do navegador/aparelho e do endereço de rede, sem identificar o aparelho pelo nome ou número de série. Isso serve só para conferir se a degustação já foi usada; quem assina usa normalmente, e aparelho compartilhado da loja pode pedir revisão pelo WhatsApp de suporte.',
   'Dados dos clientes do vendedor: nome e WhatsApp que o vendedor cadastra, e o nome que o cliente informa na página do pedido, ficam na conta do vendedor. O vendedor é responsável por usar esses dados conforme a LGPD.',
   'Compartilhamento: dados não são vendidos. A página do cliente abre sem login para quem tem o link; trate o link como documento da cotação.',
   'Cópia e exclusão: em Personalizar, "Baixar meus dados" exporta tudo e "Excluir minha conta e meus dados" apaga a conta e os dados do servidor e do aparelho.',
@@ -7266,7 +7361,7 @@ buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo,
  aceiteTermosOk, pedirAceiteTermos, produtoMetaAtual, validProdutoMeta, fotosDe, aplicarFotos, validFotos, fotosParaLink, buildQuoteDataV2, buildCatalogoData, decodeQuote, decodeCatalogo, limparToast, renderSellerInfo,
  validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora,
  podeCancelarAssinatura, confirmarCancelamentoAssinatura, cancelarAssinaturaOnline, atualizarAssinaturaServidor,
- assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, gerarQRCode, abrirQrBalcao, ehLinkCurto, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
+ assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, emailDescartavel, emailNormalizadoDegustacao, registrarDegustacaoAparelho, gerarQRCode, abrirQrBalcao, ehLinkCurto, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
  ASSINATURA_PRECO_MES, ASSINATURA_DEGUSTACAO_DIAS};
 init();
 </script>
