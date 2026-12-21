@@ -319,6 +319,9 @@ body{font-size:16px;letter-spacing:-.01em}
 .qr-sub{font-size:15px;color:#424245;margin-top:4px}
 .qr-frase{font-size:18px;font-weight:700;margin:14px 0 4px;line-height:1.35}
 .qr-cartaz canvas{width:min(320px,78vw);height:auto;display:block;margin:14px auto 10px;image-rendering:pixelated;background:#fff}
+.pix-box{margin-top:12px;text-align:center}
+.pix-box canvas{width:min(260px,72vw);height:auto;display:block;margin:10px auto;image-rendering:pixelated;background:#fff;border:1px solid var(--line);border-radius:12px}
+.pix-codigo{width:100%;box-sizing:border-box;font-size:12px;word-break:break-all}
 .qr-url{font-size:13px;color:#424245;word-break:break-all}
 .qr-controles{margin-top:16px;text-align:left}
 @page{size:A4 portrait;margin:12mm}
@@ -648,8 +651,13 @@ body{font-size:16px;letter-spacing:-.01em}
         <div class="field"><label for="seller-min-prazo">Pedido mínimo a prazo (R$)</label><input id="seller-min-prazo" type="number" min="0" step="1" value="0"></div>
         <div class="field"><label for="seller-chave-pix">Chave Pix (opcional)</label><input id="seller-chave-pix" placeholder="CPF, e-mail, telefone ou chave aleatória" autocomplete="off"></div>
         <div class="field"><label for="seller-parcelas">Parcelas no cartão de crédito</label><input id="seller-parcelas" type="number" min="1" max="24" step="1" value="1"></div>
+        <div class="field"><label for="seller-pix-nome">Nome do recebedor do Pix</label><input id="seller-pix-nome" placeholder="Nome que aparece no banco do cliente" autocomplete="off" maxlength="60"></div>
+        <div class="field"><label for="seller-pix-cidade">Cidade do recebedor do Pix</label><input id="seller-pix-cidade" placeholder="Ex.: Rio de Janeiro" autocomplete="off" maxlength="40"></div>
       </div>
-      <span class="small muted">Com a chave Pix preenchida, o cliente que escolher Pix vê a chave na página e ela vai na mensagem do pedido. Parcelas acima de 1 mostram "em até Nx" para quem escolher cartão de crédito.</span>
+      <label class="switch-row"><span class="sw-text"><strong>Receber Pix direto no link</strong>
+        <span class="small muted">O cliente que escolher Pix vê o QR Code e o código copia e cola já com o valor do pedido. O dinheiro cai direto na sua conta — o Smart Insert não fica no meio. Você confirma o recebimento no seu banco e marca "Pix recebido" na aba Pedidos.</span></span>
+        <span class="switch"><input type="checkbox" id="seller-pix-direto" data-change="seller-payment"><span class="track"></span></span></label>
+      <span class="small muted">Com o Pix direto desligado, a chave não sai no link nem na mensagem. Parcelas acima de 1 mostram "em até Nx" para quem escolher cartão de crédito.</span>
       <span class="small muted">Pedido mínimo é opcional: 0 desliga o aviso. Preenchido, o cliente vê um aviso quando o total fica abaixo do mínimo da forma de pagamento escolhida.</span>
       <span class="small muted">Novas cotações já nascem com estas formas marcadas; dá para mudar na hora de enviar o link.</span>
     </div>
@@ -825,7 +833,17 @@ body{font-size:16px;letter-spacing:-.01em}
       <div class="panel"><h2>Forma de pagamento</h2>
         <div id="cust-payment-list" class="check-list" role="radiogroup" aria-label="Forma de pagamento"></div>
         <p id="cust-payment-info" class="small muted" style="margin:8px 0 0"></p>
-        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn secondary small hidden" id="cust-pix-copy" data-action="copy-pix">Copiar chave Pix</button></div>
+        <div class="btn-row" style="margin-top:8px"><button type="button" class="btn secondary small hidden" id="cust-pix-copy" data-action="copy-pix">Copiar chave Pix</button>
+        <button type="button" class="btn success small hidden" id="cust-pix-pagar" data-action="pix-pagar">Pagar com Pix</button></div>
+        <div id="cust-pix-box" class="pix-box hidden">
+          <strong id="cust-pix-valor"></strong>
+          <canvas id="cust-pix-qr" role="img" aria-label="QR Code para pagar com Pix"></canvas>
+          <div class="field" style="text-align:left"><label for="cust-pix-codigo">Código Pix copia e cola</label>
+          <textarea id="cust-pix-codigo" class="pix-codigo" rows="3" readonly></textarea></div>
+          <div class="btn-row" style="justify-content:center"><button type="button" class="btn secondary small" data-action="copy-pix-codigo">Copiar código Pix</button></div>
+          <p class="small muted" id="cust-pix-aviso" style="margin:8px 0 0">Confira o nome do recebedor no seu banco antes de confirmar. Depois de pagar, envie o pedido no WhatsApp — o vendedor confirma o recebimento na conta dele.</p>
+        </div>
+        <p id="cust-pix-guia" class="small muted hidden" style="margin:8px 0 0"></p>
         <p id="cust-min-warning" class="small hidden" style="margin:8px 0 0;color:var(--red)"></p>
       </div>
     </div>
@@ -905,8 +923,21 @@ function saveSeller(){
   let sdc = Number(($('#seller-desconto-pix') || {}).value); if(!Number.isFinite(sdc)) sdc = 0; sdc = Math.max(0, Math.min(100, sdc));
   const sma = Math.max(0, Number((($('#seller-min-avista') || {}).value)) || 0);
   const smp = Math.max(0, Number((($('#seller-min-prazo') || {}).value)) || 0);
+  const pixDireto = !!(($('#seller-pix-direto') || {}).checked);
+  const chavePixRaw = (($('#seller-chave-pix') || {}).value || '').trim();
+  const pixNome = (($('#seller-pix-nome') || {}).value || '').trim() || nome;
+  const pixCidade = (($('#seller-pix-cidade') || {}).value || '').trim();
+  if(pixDireto){
+    if(!sm.includes('pix')){ toast('Para receber Pix direto no link, marque também a forma de pagamento Pix.', true); return; }
+    if(!chavePixRaw){ toast('Informe a sua chave Pix para ligar o Pix direto no link.', true); return; }
+    if(!validarChavePix(chavePixRaw)){ toast('Confira a chave Pix: ela não parece CPF, CNPJ, e-mail, telefone com DDD ou chave aleatória válida.', true); return; }
+    if(!pixCidade){ toast('Informe a cidade do recebedor do Pix — o código do Pix precisa dela.', true); return; }
+  } else if(chavePixRaw && !validarChavePix(chavePixRaw)){
+    toast('Confira a chave Pix: ela não parece CPF, CNPJ, e-mail, telefone com DDD ou chave aleatória válida.', true); return;
+  }
   db.settings.pagamentos = normPagamentos({metodos: sm, boletoDias: sbd, descontoPix: sdc, minAvista: sma, minPrazo: smp,
-    chavePix: (($('#seller-chave-pix') || {}).value || ''), parcelas: Number((($('#seller-parcelas') || {}).value)) || 1});
+    chavePix: chavePixRaw ? normalizarChavePix(chavePixRaw) : '', parcelas: Number((($('#seller-parcelas') || {}).value)) || 1,
+    pixDireto, pixNome, pixCidade});
   const oldSb = sbConfig();
   const sbUrl = ($('#sb-url') || {}).value || '';
   const sbKey = ($('#sb-key') || {}).value || '';
@@ -932,6 +963,9 @@ function renderSellerPayments(){
   const mp = $('#seller-min-prazo'); if(mp) mp.value = pg.minPrazo || 0;
   const cp = $('#seller-chave-pix'); if(cp) cp.value = pg.chavePix || '';
   const pc = $('#seller-parcelas'); if(pc) pc.value = pg.parcelas || 1;
+  const pd = $('#seller-pix-direto'); if(pd) pd.checked = !!pg.pixDireto;
+  const pn = $('#seller-pix-nome'); if(pn) pn.value = pg.pixNome || '';
+  const pcd = $('#seller-pix-cidade'); if(pcd) pcd.value = pg.pixCidade || '';
 }
 function onWorkerUrlChange(el){
   db.settings = db.settings || {};
@@ -1264,7 +1298,8 @@ const PAGAMENTO_NOME = id => (PAGAMENTOS.find(p => p.id === id) || {}).nome || i
 const PAGAMENTO_AVISTA = ['pix', 'dinheiro', 'debito', 'entrega'];
 const MIN_AVISTA = 250, MIN_PRAZO = 350, BOLETO_DIAS_MAX = 7;
 function defaultPagamentos(comMinimos){ return {metodos: PAGAMENTOS.map(p => p.id), boletoDias: 7, descontoPix: 0,
-  minAvista: comMinimos ? MIN_AVISTA : 0, minPrazo: comMinimos ? MIN_PRAZO : 0}; }
+  minAvista: comMinimos ? MIN_AVISTA : 0, minPrazo: comMinimos ? MIN_PRAZO : 0,
+  chavePix: '', parcelas: 1, pixDireto: false, pixNome: '', pixCidade: ''}; }
 function normPagamentos(p){
   if(!p || typeof p !== 'object') return defaultPagamentos();
   let m = Array.isArray(p.metodos) ? p.metodos.filter(x => PAGAMENTOS.some(pp => pp.id === x)) : defaultPagamentos().metodos;
@@ -1279,7 +1314,70 @@ function normPagamentos(p){
   if(!Number.isFinite(mp) || mp < 0) mp = 0;
   let pc = Math.round(Number(p.parcelas)); if(!Number.isFinite(pc)) pc = 1; pc = Math.max(1, Math.min(24, pc));
   const chavePix = typeof p.chavePix === 'string' ? p.chavePix.trim().slice(0, 120) : '';
-  return {metodos: m, boletoDias: b, descontoPix: dc, minAvista: ma, minPrazo: mp, parcelas: pc, chavePix};
+  /* Rodada 77: Pix direto desligado por padrão em conta nova; quem já
+     tinha chave Pix salva (sem o campo novo) mantém o Pix no link. */
+  const pixDireto = p.pixDireto === true || (p.pixDireto === undefined && !!chavePix && m.includes('pix'));
+  const pixNome = typeof p.pixNome === 'string' ? p.pixNome.trim().slice(0, 60) : '';
+  const pixCidade = typeof p.pixCidade === 'string' ? p.pixCidade.trim().slice(0, 40) : '';
+  return {metodos: m, boletoDias: b, descontoPix: dc, minAvista: ma, minPrazo: mp, parcelas: pc, chavePix, pixDireto, pixNome, pixCidade};
+}
+/* ---- Pix direto no link (Rodada 77) ----
+   QR Code e copia e cola gerados no aparelho, no padrão EMV do Banco
+   Central, com a chave e o valor exato do pedido. O dinheiro cai direto
+   na conta do vendedor: o Smart Insert não intermedia, não cobra taxa
+   e não confirma recebimento — Pix estático não avisa sozinho, quem
+   confirma é o vendedor no banco dele. */
+function normalizarChavePix(chave){
+  const c = String(chave || '').trim();
+  if(!c) return '';
+  if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c)) return c.toLowerCase();
+  if(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(c)) return c.toLowerCase();
+  const d = c.replace(/\D/g, '');
+  if(c.startsWith('+') && d.length >= 12 && d.length <= 13) return '+' + d;
+  if(c.includes('(') && (d.length === 10 || d.length === 11)) return '+55' + d; /* telefone com DDD */
+  if(/^[\d.\-/\s]+$/.test(c) && (d.length === 11 || d.length === 14)) return d; /* CPF/CNPJ */
+  return c;
+}
+function validarChavePix(chave){
+  const c = String(chave || '').trim();
+  if(!c || c.length > 77 || /\s/.test(c.replace(/[()\-]/g, '')) && !/^[\d()\-\s.\/]+$/.test(c)) {
+    if(!/^[\d()\-\s.\/]+$/.test(c)) return false;
+  }
+  if(/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c)) return true;
+  if(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(c)) return true;
+  const d = c.replace(/\D/g, '');
+  if(c.startsWith('+')) return d.startsWith('55') && (d.length === 12 || d.length === 13);
+  if(/^[\d.\-/]+$/.test(c) && (d.length === 11 || d.length === 14)) return !/^(\d)\1+$/.test(d);
+  if(/^[\d()\-\s]+$/.test(c) && (d.length === 10 || d.length === 11)) return true;
+  /* Chave legítima desconhecida sem espaço e com caracteres seguros não
+     é bloqueada: o banco do cliente é quem confirma o recebedor. */
+  return /^[A-Za-z0-9@._+\-]{3,77}$/.test(c);
+}
+function pixTextoEMV(v, max){
+  const t = String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  return t || 'RECEBEDOR';
+}
+function pixCRC16(txt){
+  let crc = 0xFFFF;
+  for(let i = 0; i < txt.length; i++){
+    crc ^= txt.charCodeAt(i) << 8;
+    for(let j = 0; j < 8; j++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+    crc &= 0xFFFF;
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+function pixPayloadEMV(chave, nome, cidade, valor){
+  const campo = (id, v) => id + String(v.length).padStart(2, '0') + v;
+  const gui = campo('00', 'br.gov.bcb.pix') + campo('01', normalizarChavePix(chave));
+  let payload = campo('00', '01') + campo('01', '11') + campo('26', gui) +
+    campo('52', '0000') + campo('53', '986');
+  const v = Math.round(Number(valor) * 100) / 100;
+  if(v > 0) payload += campo('54', v.toFixed(2));
+  payload += campo('58', 'BR') + campo('59', pixTextoEMV(nome, 25)) +
+    campo('60', pixTextoEMV(cidade || 'BRASIL', 15)) +
+    campo('62', campo('05', '***')) + '6304';
+  return payload + pixCRC16(payload);
 }
 /* ---- serviço: marcar (checkbox) x quantidade, agendamento e sinal
    (Rodada 40) ---- O vendedor escolhe por item, na cotação, se o cliente
@@ -1414,9 +1512,35 @@ function decodePagamentos(pg){
   if(pg.mp !== undefined){ mp = Number(pg.mp); if(!Number.isFinite(mp) || mp < 0) return null; }
   let pc = 1; if(pg.pc !== undefined){ pc = Number(pg.pc); if(!Number.isInteger(pc) || pc < 1 || pc > 24) return null; }
   const chavePix = typeof pg.pix === 'string' ? pg.pix.slice(0, 120) : '';
-  return {metodos: PAGAMENTOS.map(p => p.id).filter(id => m.includes(id)), boletoDias: b, descontoPix: d, minAvista: ma, minPrazo: mp, parcelas: pc, chavePix};
+  const metodos = PAGAMENTOS.map(p => p.id).filter(id => m.includes(id));
+  /* Link antigo com chave (sem o campo novo) mantém o Pix; link novo com
+     Pix direto desligado nem traz a chave. */
+  const pixDireto = pg.pd === 1 || (pg.pd === undefined && !!chavePix && metodos.includes('pix'));
+  const pixNome = typeof pg.pxn === 'string' ? pg.pxn.slice(0, 60) : '';
+  const pixCidade = typeof pg.pxc === 'string' ? pg.pxc.slice(0, 40) : '';
+  return {metodos, boletoDias: b, descontoPix: d, minAvista: ma, minPrazo: mp, parcelas: pc, chavePix, pixDireto, pixNome, pixCidade};
 }
 function pagamentoDesconto(pg, id){ return (pg && (id === 'pix' || id === 'dinheiro') && pg.descontoPix) ? pg.descontoPix : 0; }
+/* Pagamentos que viajam no link: a chave Pix só sai quando o Pix está
+   entre as formas E o Pix direto está ligado — desligado, nada de Pix
+   sai no link nem na mensagem. */
+function pagamentosPayload(pg, semDesconto){
+  const out = {m: pg.metodos.join(',')};
+  if(pg.boletoDias !== 7) out.b = pg.boletoDias;
+  if(pg.descontoPix && !semDesconto) out.d = pg.descontoPix;
+  if(pg.minAvista !== MIN_AVISTA) out.ma = pg.minAvista;
+  if(pg.minPrazo !== MIN_PRAZO) out.mp = pg.minPrazo;
+  if(pg.parcelas > 1) out.pc = pg.parcelas;
+  if(pg.pixDireto && pg.metodos.includes('pix') && pg.chavePix){
+    out.pd = 1; out.pix = normalizarChavePix(pg.chavePix);
+    const sp = sellerPagamentos();
+    const nome = pg.pixNome || sp.pixNome || sellerName();
+    const cidade = pg.pixCidade || sp.pixCidade;
+    if(nome) out.pxn = nome.slice(0, 60);
+    if(cidade) out.pxc = cidade.slice(0, 40);
+  }
+  return out;
+}
 function precoComDesconto(preco, desconto){ if(preco == null) return null; return Math.round(Number(preco) * (1 - desconto / 100) * 100) / 100; }
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 const digits = s => String(s || '').replace(/\D/g, '');
@@ -3476,9 +3600,12 @@ function renderPedidos(){
       const wa = waNumber(p.cliente_whatsapp || '');
       return '<div class="list-row"><div><h3>' + esc(p.cliente || 'Cliente') + ' <span class="pedido-status ' + esc(p.status || 'novo') + '">' + esc(PEDIDO_STATUS[p.status] || p.status || 'Novo') + '</span></h3>' +
         '<div class="meta">' + dataTxt + ' · Total ' + money(p.total) + (p.pagamento ? ' · ' + esc(PAGAMENTO_NOME(p.pagamento)) : '') + (p.pagamento_detalhe ? ' · ' + esc(p.pagamento_detalhe) : '') + '</div>' +
+        (p.pagamento === 'pix' && !/pix recebido/i.test(p.pagamento_detalhe || '') && p.status !== 'cancelado' ? '<div class="small" style="margin-top:4px"><strong>Aguardando Pix</strong> — confira o recebimento no seu banco e marque quando cair. O aplicativo não confirma Pix sozinho.</div>' : '') +
+        (p.pagamento === 'pix' && /pix recebido/i.test(p.pagamento_detalhe || '') ? '<div class="small" style="margin-top:4px"><strong>Pix recebido</strong> (marcado por você).</div>' : '') +
         '<div class="small" style="margin-top:6px">' + itens.map(it => esc(it.nome || '') + ' — ' + esc(it.opcao === 'caixa' ? it.quantidade + (it.quantidade === 1 ? ' caixa' : ' caixas') + (it.quantidade_unidades ? ' (' + it.quantidade_unidades + ' unidades)' : '') : it.opcao === 'unidade' ? it.quantidade + (it.quantidade === 1 ? ' unidade' : ' unidades') : it.quantidade) + ' × ' + (it.preco_unitario == null ? 'a verificar' : money(it.preco_unitario) + (it.opcao === 'caixa' ? ' (caixa)' : '')) + ' = ' + (it.total == null ? 'a verificar' : money(it.total))).join('<br>') + '</div>' +
         (Math.abs(itens.reduce((sm, it) => sm + (it.total || 0), 0) - (p.total || 0)) > 0.01 ? '<div class="small" style="color:var(--red);font-weight:700;margin-top:4px">Confira: o total não bate com a soma dos itens.</div>' : '') + '</div>' +
         '<div class="btn-row">' +
+        (p.pagamento === 'pix' && !/pix recebido/i.test(p.pagamento_detalhe || '') && p.status !== 'cancelado' ? '<button class="btn success small" data-action="pedido-pix-recebido" data-id="' + esc(p.id) + '">Pix recebido</button>' : '') +
         (p.status !== 'confirmado' ? '<button class="btn success small" data-action="pedido-confirm" data-id="' + esc(p.id) + '">Confirmar</button>' : '') +
         (p.status !== 'cancelado' ? '<button class="btn small" data-action="pedido-cancel" data-id="' + esc(p.id) + '">Cancelar</button>' : '') +
         (wa ? '<button class="btn secondary small" data-action="pedido-whatsapp" data-id="' + esc(p.id) + '">WhatsApp</button>' : '') +
@@ -3502,6 +3629,25 @@ async function pedidoSetStatus(id, status){
     const atual = pedidoById(id); if(atual) atual.status = anterior;
     p.status = anterior; renderPedidos();
     toast('Não foi possível atualizar o pedido no banco. O status anterior foi mantido.', true);
+  }
+}
+async function pedidoPixRecebido(id){
+  const p = pedidoById(id); if(!p) return;
+  const anterior = p.pagamento_detalhe || null;
+  const novo = anterior && /aguardando/i.test(anterior)
+    ? anterior.replace(/pix aguardando confirmação/i, 'Pix recebido')
+    : (anterior ? anterior + ' · Pix recebido' : 'Pix recebido');
+  p.pagamento_detalhe = novo;
+  renderPedidos();
+  try{
+    const rows = await sbRest('pedidos', {method: 'PATCH', query: 'id=eq.' + encodeURIComponent(id) + '&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + filtroLoja(), prefer: 'return=representation', body: {pagamento_detalhe: novo}});
+    if(!Array.isArray(rows) || !rows.length) throw new Error('pedido não encontrado');
+    try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
+    toast('Pix marcado como recebido.');
+  }catch(e){
+    const atual = pedidoById(id); if(atual) atual.pagamento_detalhe = anterior;
+    p.pagamento_detalhe = anterior; renderPedidos();
+    toast('Não foi possível marcar o Pix no banco. Ele continua aguardando.', true);
   }
 }
 async function pedidoDelete(id){
@@ -4232,7 +4378,7 @@ const APP_VERSAO = '2026-12-15';
    que sai o hash gravado no aceite do servidor. Mudou o texto da tela,
    mude aqui e suba a TERMOS_VERSAO. */
 const TERMOS_TEXTO = [
-  'O que é: o Smart Insert ajuda vendedores a montar cotações, catálogos e promoções e receber pedidos e agendamentos pelo WhatsApp. O pedido é fechado entre vendedor e cliente no WhatsApp; o aplicativo não vende, não entrega e não processa pagamentos.',
+  'O que é: o Smart Insert ajuda vendedores a montar cotações, catálogos e promoções e receber pedidos e agendamentos pelo WhatsApp. O pedido é fechado entre vendedor e cliente no WhatsApp; o aplicativo não vende, não entrega e não intermedia pagamentos: quando o vendedor liga o Pix direto, o cliente paga na chave do próprio vendedor e quem confirma o recebimento é o vendedor, no banco dele.',
   'Responsabilidade do vendedor: preços, estoque, prazos, frete e condições anunciados nos links são de responsabilidade de quem os cadastra. Confira sempre antes de gerar o link.',
   'Dados guardados: nome e WhatsApp da empresa, produtos, clientes cadastrados pelo vendedor, cotações e pedidos recebidos pelo link. Esses dados servem só para o funcionamento da conta e sincronizam entre os aparelhos do vendedor.',
   'Degustação grátis: para a degustação ser uma por pessoa e não ser abusada com contas repetidas, guardamos um código embaralhado (hash) do navegador/aparelho e do endereço de rede, sem identificar o aparelho pelo nome ou número de série. Isso serve só para conferir se a degustação já foi usada; quem assina usa normalmente, e aparelho compartilhado da loja pode pedir revisão pelo WhatsApp de suporte.',
@@ -4387,7 +4533,7 @@ function showTermos(){
   $('#modal-root').innerHTML =
     '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Termos de uso e privacidade</h2>' +
     '<div class="small" style="display:grid;gap:10px">' +
-    '<p><strong>O que é:</strong> o Smart Insert ajuda vendedores a montar cotações, catálogos e promoções e receber pedidos e agendamentos pelo WhatsApp. O pedido é fechado entre vendedor e cliente no WhatsApp; o aplicativo não vende, não entrega e não processa pagamentos.</p>' +
+    '<p><strong>O que é:</strong> o Smart Insert ajuda vendedores a montar cotações, catálogos e promoções e receber pedidos e agendamentos pelo WhatsApp. O pedido é fechado entre vendedor e cliente no WhatsApp; o aplicativo não vende, não entrega e não intermedia pagamentos: quando o vendedor liga o Pix direto, o cliente paga na chave do próprio vendedor e quem confirma o recebimento é o vendedor, no banco dele.</p>' +
     '<p><strong>Responsabilidade do vendedor:</strong> preços, estoque, prazos, frete e condições anunciados nos links são de responsabilidade de quem os cadastra. Confira sempre antes de gerar o link.</p>' +
     '<p><strong>Dados guardados:</strong> nome e WhatsApp da empresa, produtos, clientes cadastrados pelo vendedor, cotações e pedidos recebidos pelo link. Esses dados servem só para o funcionamento da conta e sincronizam entre os aparelhos do vendedor.</p>' +
     '<p><strong>Dados dos clientes do vendedor:</strong> nome e WhatsApp que o vendedor cadastra, e o nome que o cliente informa na página do pedido, ficam na conta do vendedor. O vendedor é responsável por usar esses dados conforme a LGPD.</p>' +
@@ -4802,13 +4948,7 @@ function buildQuoteDataV2(){
      alongar o link à toa. */
   servicoPayload(data);
   const pg = draftPagamentos();
-  data.pg = {m: pg.metodos.join(',')};
-  if(pg.boletoDias !== 7) data.pg.b = pg.boletoDias;
-  if(pg.descontoPix) data.pg.d = pg.descontoPix;
-  if(pg.minAvista !== MIN_AVISTA) data.pg.ma = pg.minAvista;
-  if(pg.minPrazo !== MIN_PRAZO) data.pg.mp = pg.minPrazo;
-  if(pg.parcelas > 1) data.pg.pc = pg.parcelas;
-  if(pg.chavePix) data.pg.pix = pg.chavePix;
+  data.pg = pagamentosPayload(pg);
   const frete = Number(draft.frete) || 0;
   if(frete > 0) data.fr = Math.round(frete * 100);
   if(draft.validade && /^\d{4}-\d{2}-\d{2}$/.test(draft.validade)) data.val = draft.validade;
@@ -5465,6 +5605,12 @@ function buildCatalogoData(lista, tipo){
   (lista.geral ? Object.keys(validItemModes(db.itemModes)) : refs).forEach(id => { if(itemMode(id) === 's') md[id] = 1; });
   if(Object.keys(md).length) data.md = md;
   servicoPayload(data);
+  /* Rodada 77: promoção tem preço fechado, então leva as formas de
+     pagamento do vendedor (com Pix direto, se ligado) igual à cotação.
+     Sem desconto do Pix: preço de promoção já é promocional e a trava
+     do servidor não aceita desconto em promoção. Catálogo sem preço
+     continua sem pagamento — total a confirmar não gera Pix. */
+  if(isPromo) data.pg = pagamentosPayload(sellerPagamentos(), true);
   /* Registro do pedido (Rodada 14): igual ao link de cotação — só com login
      e Supabase configurado, para o pedido do catálogo aparecer no Painel. */
   if(sbSession && sbReady()){ const ref = sbProjectRef(); if(sbUserId() && ref){ data.o = sbDataOwnerId(); data.ak = sbConfig().anonKey; data.u = ref; if(lojaAtivaId() !== 'principal') data.loja = lojaAtivaId(); } }
@@ -6910,6 +7056,8 @@ function resetCustomerState(){
   customerPayment = null; custSearchTerm = '';
   ['cust-search', 'cust-nome', 'cust-ag-data', 'cust-ag-hora'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
   const slots = $('#cust-slots'); if(slots) slots.innerHTML = '';
+  pixBoxAberta = false; pixCodigoAtual = '';
+  ['cust-pix-box', 'cust-pix-pagar', 'cust-pix-guia'].forEach(id => { const el = document.getElementById(id); if(el) el.classList.add('hidden'); });
   if(customerData) customerData.agendamentoEscolhido = null;
 }
 /* Rodada 59: escolha Unidade | Caixa do cliente. Só item novo (pu) com
@@ -6964,7 +7112,12 @@ function buildOrderMessage(data, qtys, opts){
   const frete = Number(data.frete) || 0;
   if(frete > 0 && !opts.hideTotal) msg += '\n\nFrete / entrega: ' + money(frete);
   if(!opts.hideTotal) msg += (frete > 0 ? '\n' : '\n\n') + 'Total geral: ' + (semPreco ? (total > 0 ? money(total + frete) + ' + itens a confirmar' : 'a confirmar') : money(total + frete));
-  if(data.pagamento === 'pix' && data.pagamentos && data.pagamentos.chavePix) msg += '\nChave Pix: ' + cleanText(data.pagamentos.chavePix, 120);
+  if(data.pagamento === 'pix' && data.pagamentos && data.pagamentos.pixDireto && data.pagamentos.chavePix){
+    const valorPix = (!semPreco && total > 0) ? (data.sinalPct > 0 ? Math.round(total * data.sinalPct) / 100 : total + frete) : 0;
+    msg += valorPix > 0
+      ? '\nPagamento Pix: ' + money(valorPix) + (data.sinalPct > 0 ? ' (sinal)' : '') + ' — aguardando confirmação do vendedor'
+      : '\nPagamento Pix: valor a fechar com o vendedor';
+  }
   if(data.pagamento === 'cartao' && data.pagamentos && data.pagamentos.parcelas > 1 && total > 0) msg += '\nParcelamento: em até ' + data.pagamentos.parcelas + 'x de ' + money((total + frete) / data.pagamentos.parcelas);
   if(!opts.hideTotal && data.sinalPct > 0 && total > 0){
     const sinal = Math.round(total * data.sinalPct) / 100;
@@ -7257,7 +7410,7 @@ function decodeCatalogo(raw, tipo){
     });
   } else itens.forEach(it => { delete it._promoCents; delete it._caixaCents; it.precoCaixa = null; });
   /* Links antigos não trazem vendedor: todos são do Diogo. Links novos sempre trazem. */
-  return {modo: tipo, nome, geral: !!data.g, itens, vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, tema: THEMES[data.t] ? data.t : 'azul', logo: validLogo(data.l) || sellerLogo(), validade, vencida, pedido: decodePedido(data), cliente: '', pagamentos: null, ...decodeServico(data)};
+  return {modo: tipo, nome, geral: !!data.g, itens, vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, tema: THEMES[data.t] ? data.t : 'azul', logo: validLogo(data.l) || sellerLogo(), validade, vencida, pedido: decodePedido(data), cliente: '', pagamentos: tipo === 'promocao' ? decodePagamentos(data.pg) : null, ...decodeServico(data)};
 }
 function loadCatalogo(tipo, raw){
   try{
@@ -7287,7 +7440,8 @@ function loadCatalogo(tipo, raw){
       else { cl.removeAttribute('src'); cl.classList.add('hidden'); }
     }
     const tr = $('#cust-total-row'); if(tr) tr.classList.toggle('hidden', !isPromo || !!data.vencida);
-    $('#cust-payments').classList.add('hidden');
+    if(isPromo && !data.vencida && data.pagamentos) renderCustomerPayments();
+    else $('#cust-payments').classList.add('hidden');
     renderCustomerItems();
     renderCustomerServico();
     if(!data.itens.length){
@@ -7655,7 +7809,8 @@ function updateCustomerPaymentInfo(){
   const d = pagamentoDesconto(pg, customerPayment);
   if(d) parts.push('Desconto de ' + String(d).replace('.', ',') + '% aplicado no total (' + PAGAMENTO_NOME(customerPayment) + ').');
   if(customerPayment === 'boleto') parts.push('Boleto com vencimento em ' + fmtDate(boletoVencimento()) + '.');
-  if(customerPayment === 'pix' && pg.chavePix) parts.push('Chave Pix: ' + pg.chavePix);
+  if(customerPayment === 'pix' && pg.chavePix && !pg.pixDireto) parts.push('Chave Pix: ' + pg.chavePix);
+  if(customerPayment === 'pix' && pg.pixDireto) parts.push('Pix direto para ' + (pg.pixNome || customerData.vendedor || 'o vendedor') + ': o dinheiro cai na conta do vendedor.');
   if(customerPayment === 'cartao' && pg.parcelas > 1){
     const tot = customerTotalValue() + (Object.values(quantities).some(q => q > 0) ? (Number(customerData.frete) || 0) : 0);
     parts.push(tot > 0 ? 'Em até ' + pg.parcelas + 'x de ' + money(tot / pg.parcelas) + ' no cartão de crédito.'
@@ -7664,8 +7819,58 @@ function updateCustomerPaymentInfo(){
   if(customerPayment === 'entrega') parts.push('Pagamento no ato da entrega.');
   info.textContent = parts.join(' ');
   const pixBtn = $('#cust-pix-copy');
-  if(pixBtn) pixBtn.classList.toggle('hidden', !(customerPayment === 'pix' && pg.chavePix));
+  if(pixBtn) pixBtn.classList.toggle('hidden', !(customerPayment === 'pix' && pg.chavePix && !pg.pixDireto));
+  updatePixBox();
   updateMinWarning();
+}
+/* Valor que o Pix cobra: total fechado do pedido (com frete), ou o sinal
+   quando há sinal de agendamento. Item sem preço, preço a consultar ou
+   oferta vencida = total a confirmar, e aí não gera Pix com valor errado. */
+function pixValorPedido(){
+  if(!customerData) return {fechado: false, valor: 0};
+  const escolhidos = customerData.itens.map((p, i) => ({p, i, q: quantities[i] || 0})).filter(x => x.q > 0);
+  const pedePreco = Object.keys(priceRequests).some(k => priceRequests[k] && !(quantities[k] > 0));
+  if(!escolhidos.length || pedePreco || customerData.vencida) return {fechado: false, valor: 0};
+  if(escolhidos.some(x => customerUnitPrice(x.p, x.i) == null)) return {fechado: false, valor: 0};
+  const total = escolhidos.reduce((s, x) => s + x.q * customerUnitPrice(x.p, x.i), 0);
+  if(!(total > 0)) return {fechado: false, valor: 0};
+  if(customerData.sinalPct > 0) return {fechado: true, valor: Math.round(total * customerData.sinalPct) / 100, sinal: true};
+  return {fechado: true, valor: Math.round((total + (Number(customerData.frete) || 0)) * 100) / 100, sinal: false};
+}
+let pixCodigoAtual = '', pixBoxAberta = false;
+function updatePixBox(){
+  const pagar = $('#cust-pix-pagar'), box = $('#cust-pix-box'), guia = $('#cust-pix-guia');
+  if(!pagar || !box || !guia) return;
+  const pg = customerData && customerData.pagamentos;
+  const ativo = !!(pg && customerPayment === 'pix' && pg.pixDireto && pg.chavePix);
+  if(!ativo){ pagar.classList.add('hidden'); box.classList.add('hidden'); guia.classList.add('hidden'); pixCodigoAtual = ''; pixBoxAberta = false; return; }
+  const v = pixValorPedido();
+  if(!v.fechado){
+    pagar.classList.add('hidden'); box.classList.add('hidden'); pixCodigoAtual = ''; pixBoxAberta = false;
+    const temItem = customerData.itens.some((p, i) => (quantities[i] || 0) > 0) || Object.keys(priceRequests).some(k => priceRequests[k]);
+    guia.textContent = temItem
+      ? 'O total ainda está a confirmar, então o Pix com valor não é gerado agora. Envie o pedido no WhatsApp e feche o valor com o vendedor antes de pagar.'
+      : 'Escolha os itens: o QR Code do Pix aparece com o valor exato do pedido.';
+    guia.classList.remove('hidden');
+    return;
+  }
+  guia.classList.add('hidden');
+  pagar.classList.remove('hidden');
+  pagar.textContent = 'Pagar com Pix — ' + money(v.valor) + (v.sinal ? ' (sinal)' : '');
+  pixCodigoAtual = pixPayloadEMV(pg.chavePix, pg.pixNome || customerData.vendedor, pg.pixCidade, v.valor);
+  const cod = $('#cust-pix-codigo'); if(cod) cod.value = pixCodigoAtual;
+  const val = $('#cust-pix-valor');
+  if(val) val.textContent = (v.sinal ? 'Sinal via Pix: ' : 'Pagar via Pix: ') + money(v.valor) + ' para ' + (pg.pixNome || customerData.vendedor || 'o vendedor');
+  if(pixBoxAberta){
+    box.classList.remove('hidden');
+    const cv = $('#cust-pix-qr'); if(cv) desenharQr(cv, pixCodigoAtual);
+  } else box.classList.add('hidden');
+}
+function abrirPixBox(){
+  pixBoxAberta = true;
+  updatePixBox();
+  const box = $('#cust-pix-box');
+  if(box && !box.classList.contains('hidden')) box.scrollIntoView({behavior: 'smooth', block: 'center'});
 }
 function updateMinWarning(){
   const w = $('#cust-min-warning'); if(!w) return;
@@ -7712,7 +7917,9 @@ function saveOrderRecord(){
   const total = Math.round(itens.reduce((s, it) => s + (it.total == null ? 0 : it.total), 0) * 100) / 100;
   const pagamento = customerData.pagamento || null;
   if(!customerData._pedidoId) customerData._pedidoId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : null;
-  const body = {...(customerData._pedidoId ? {id: customerData._pedidoId} : {}), owner_id: pd.owner, cotacao_id: null, cliente: cleanText(customerData.cliente, 200), cliente_whatsapp: '', itens, total, pagamento, pagamento_detalhe: customerData.agendamentoEscolhido ? 'Agendamento ' + fmtDate(customerData.agendamentoEscolhido.data) + ' ' + customerData.agendamentoEscolhido.hora : (pagamento === 'boleto' ? fmtDate(boletoVencimento()) : null), origem: 'link', link_codigo: customerData.linkCodigo || null, ...(pd.loja && pd.loja !== 'principal' ? {loja_id: pd.loja} : {})};
+  const body = {...(customerData._pedidoId ? {id: customerData._pedidoId} : {}), owner_id: pd.owner, cotacao_id: null, cliente: cleanText(customerData.cliente, 200), cliente_whatsapp: '', itens, total, pagamento, pagamento_detalhe: (() => { const ag = customerData.agendamentoEscolhido ? 'Agendamento ' + fmtDate(customerData.agendamentoEscolhido.data) + ' ' + customerData.agendamentoEscolhido.hora : null;
+    const px = (pagamento === 'pix' && customerData.pagamentos && customerData.pagamentos.pixDireto) ? 'Pix aguardando confirmação' : null;
+    return [ag, px].filter(Boolean).join(' · ') || (pagamento === 'boleto' ? fmtDate(boletoVencimento()) : null); })(), origem: 'link', link_codigo: customerData.linkCodigo || null, ...(pd.loja && pd.loja !== 'principal' ? {loja_id: pd.loja} : {})};
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 5000);
   fetch('https://' + pd.ref + '.supabase.co/rest/v1/pedidos', {method: 'POST', headers: {'apikey': pd.key, 'Content-Type': 'application/json', 'Prefer': 'return=minimal'}, body: JSON.stringify(body), keepalive: true, signal: ctrl.signal})
@@ -7796,6 +8003,9 @@ document.addEventListener('click', e => {
     case 'send-order': sendWhatsApp(); break;
     case 'copy-pix': { const chave = customerData && customerData.pagamentos && customerData.pagamentos.chavePix;
       if(chave){ if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(chave).then(() => toast('Chave Pix copiada.')).catch(() => prompt('Copie a chave Pix:', chave)); else prompt('Copie a chave Pix:', chave); } break; }
+    case 'pix-pagar': abrirPixBox(); break;
+    case 'copy-pix-codigo': { if(pixCodigoAtual){ if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pixCodigoAtual).then(() => toast('Código Pix copiado. Cole no aplicativo do seu banco.')).catch(() => prompt('Copie o código Pix:', pixCodigoAtual)); else prompt('Copie o código Pix:', pixCodigoAtual); } break; }
+    case 'pedido-pix-recebido': pedidoPixRecebido(id); break;
     case 'close-lightbox': closeLightbox(); break;
     case 'add-from-lightbox': addToDraftFromLightbox(); break;
     case 'lightbox-backdrop': if(e.target === el) closeLightbox(); break;
@@ -8034,7 +8244,7 @@ buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo,
  aceiteTermosOk, pedirAceiteTermos, produtoMetaAtual, validProdutoMeta, fotosDe, aplicarFotos, validFotos, fotosParaLink, buildQuoteDataV2, buildCatalogoData, decodeQuote, decodeCatalogo, limparToast, renderSellerInfo,
  validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora, souMembroEquipe, sbDataOwnerId, mostrarTelaEquipe, confirmarConviteEquipe, confirmarRemoverEquipe, convidarEquipe, precoFormula, precoContratadoAtual, funcionariosAdicionaisAtual, contaAssinaturaHTML, chamarEquipe, atualizarEquipeServidor,
  podeCancelarAssinatura, confirmarCancelamentoAssinatura, cancelarAssinaturaOnline, atualizarAssinaturaServidor,
- assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, lojasLista, lojaAtivaId, lojaAtiva, lojasExtrasAtivas, precoAssinaturaTotal, aceiteAssinaturaDoc, aceiteAssinaturaTexto, mostrarTelaLojas, trocarLoja, atualizarLojasServidor, confirmarExcluirLoja, confirmarExcluirLojaEtapa2, excluirLoja, digitacaoExcluirLojaOk, showLojaExcluidaCustomer, renderLojaSwitch, emailDescartavel, emailNormalizadoDegustacao, registrarDegustacaoAparelho, gerarQRCode, abrirQrBalcao, ehLinkCurto, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
+ assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, lojasLista, lojaAtivaId, lojaAtiva, lojasExtrasAtivas, precoAssinaturaTotal, aceiteAssinaturaDoc, aceiteAssinaturaTexto, mostrarTelaLojas, trocarLoja, atualizarLojasServidor, confirmarExcluirLoja, confirmarExcluirLojaEtapa2, excluirLoja, digitacaoExcluirLojaOk, showLojaExcluidaCustomer, renderLojaSwitch, emailDescartavel, emailNormalizadoDegustacao, registrarDegustacaoAparelho, gerarQRCode, abrirQrBalcao, pixPayloadEMV, validarChavePix, normalizarChavePix, pixValorPedido, pagamentosPayload, ehLinkCurto, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
  ASSINATURA_PRECO_MES, ASSINATURA_DEGUSTACAO_DIAS};
 init();
 </script>
