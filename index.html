@@ -657,7 +657,7 @@ body{font-size:16px;letter-spacing:-.01em}
       <label class="switch-row"><span class="sw-text"><strong>Receber Pix direto no link</strong>
         <span class="small muted">O cliente que escolher Pix vê o QR Code e o código copia e cola já com o valor do pedido. O dinheiro cai direto na sua conta — o Smart Insert não fica no meio. Você confirma o recebimento no seu banco e marca "Pix recebido" na aba Pedidos.</span></span>
         <span class="switch"><input type="checkbox" id="seller-pix-direto" data-change="seller-payment"><span class="track"></span></span></label>
-      <span class="small muted">Com o Pix direto desligado, a chave não sai no link nem na mensagem. Parcelas acima de 1 mostram "em até Nx" para quem escolher cartão de crédito.</span>
+      <span class="small muted">Com a chave informada e Pix marcado, o Pix direto já vai no link. Desligando aqui e salvando, a chave não sai no link nem na mensagem. Parcelas acima de 1 mostram "em até Nx" para quem escolher cartão de crédito.</span>
       <span class="small muted">Pedido mínimo é opcional: 0 desliga o aviso. Preenchido, o cliente vê um aviso quando o total fica abaixo do mínimo da forma de pagamento escolhida.</span>
       <span class="small muted">Novas cotações já nascem com estas formas marcadas; dá para mudar na hora de enviar o link.</span>
     </div>
@@ -931,13 +931,12 @@ function saveSeller(){
     if(!sm.includes('pix')){ toast('Para receber Pix direto no link, marque também a forma de pagamento Pix.', true); return; }
     if(!chavePixRaw){ toast('Informe a sua chave Pix para ligar o Pix direto no link.', true); return; }
     if(!validarChavePix(chavePixRaw)){ toast('Confira a chave Pix: ela não parece CPF, CNPJ, e-mail, telefone com DDD ou chave aleatória válida.', true); return; }
-    if(!pixCidade){ toast('Informe a cidade do recebedor do Pix — o código do Pix precisa dela.', true); return; }
   } else if(chavePixRaw && !validarChavePix(chavePixRaw)){
     toast('Confira a chave Pix: ela não parece CPF, CNPJ, e-mail, telefone com DDD ou chave aleatória válida.', true); return;
   }
   db.settings.pagamentos = normPagamentos({metodos: sm, boletoDias: sbd, descontoPix: sdc, minAvista: sma, minPrazo: smp,
     chavePix: chavePixRaw ? normalizarChavePix(chavePixRaw) : '', parcelas: Number((($('#seller-parcelas') || {}).value)) || 1,
-    pixDireto, pixNome, pixCidade});
+    pixDireto, pixDiretoOff: !pixDireto && !!chavePixRaw, pixNome, pixCidade});
   const oldSb = sbConfig();
   const sbUrl = ($('#sb-url') || {}).value || '';
   const sbKey = ($('#sb-key') || {}).value || '';
@@ -1299,7 +1298,7 @@ const PAGAMENTO_AVISTA = ['pix', 'dinheiro', 'debito', 'entrega'];
 const MIN_AVISTA = 250, MIN_PRAZO = 350, BOLETO_DIAS_MAX = 7;
 function defaultPagamentos(comMinimos){ return {metodos: PAGAMENTOS.map(p => p.id), boletoDias: 7, descontoPix: 0,
   minAvista: comMinimos ? MIN_AVISTA : 0, minPrazo: comMinimos ? MIN_PRAZO : 0,
-  chavePix: '', parcelas: 1, pixDireto: false, pixNome: '', pixCidade: ''}; }
+  chavePix: '', parcelas: 1, pixDireto: false, pixDiretoOff: false, pixNome: '', pixCidade: ''}; }
 function normPagamentos(p){
   if(!p || typeof p !== 'object') return defaultPagamentos();
   let m = Array.isArray(p.metodos) ? p.metodos.filter(x => PAGAMENTOS.some(pp => pp.id === x)) : defaultPagamentos().metodos;
@@ -1314,12 +1313,16 @@ function normPagamentos(p){
   if(!Number.isFinite(mp) || mp < 0) mp = 0;
   let pc = Math.round(Number(p.parcelas)); if(!Number.isFinite(pc)) pc = 1; pc = Math.max(1, Math.min(24, pc));
   const chavePix = typeof p.chavePix === 'string' ? p.chavePix.trim().slice(0, 120) : '';
-  /* Rodada 77: Pix direto desligado por padrão em conta nova; quem já
-     tinha chave Pix salva (sem o campo novo) mantém o Pix no link. */
-  const pixDireto = p.pixDireto === true || (p.pixDireto === undefined && !!chavePix && m.includes('pix'));
+  /* Rodada 78: chave informada + Pix marcado já liga o Pix direto no
+     link, sem passo escondido (relato do Diogo: chave no Personalizar e
+     Pix não viajava). Só desliga quem desligar de propósito no
+     Personalizar depois desta correção (pixDiretoOff). Conta nova sem
+     chave continua sem Pix. */
+  const pixDiretoOff = p.pixDiretoOff === true;
+  const pixDireto = !pixDiretoOff && (p.pixDireto === true || (!!chavePix && m.includes('pix')));
   const pixNome = typeof p.pixNome === 'string' ? p.pixNome.trim().slice(0, 60) : '';
   const pixCidade = typeof p.pixCidade === 'string' ? p.pixCidade.trim().slice(0, 40) : '';
-  return {metodos: m, boletoDias: b, descontoPix: dc, minAvista: ma, minPrazo: mp, parcelas: pc, chavePix, pixDireto, pixNome, pixCidade};
+  return {metodos: m, boletoDias: b, descontoPix: dc, minAvista: ma, minPrazo: mp, parcelas: pc, chavePix, pixDireto, pixDiretoOff, pixNome, pixCidade};
 }
 /* ---- Pix direto no link (Rodada 77) ----
    QR Code e copia e cola gerados no aparelho, no padrão EMV do Banco
@@ -1531,11 +1534,12 @@ function pagamentosPayload(pg, semDesconto){
   if(pg.minAvista !== MIN_AVISTA) out.ma = pg.minAvista;
   if(pg.minPrazo !== MIN_PRAZO) out.mp = pg.minPrazo;
   if(pg.parcelas > 1) out.pc = pg.parcelas;
-  if(pg.pixDireto && pg.metodos.includes('pix') && pg.chavePix){
-    out.pd = 1; out.pix = normalizarChavePix(pg.chavePix);
-    const sp = sellerPagamentos();
-    const nome = pg.pixNome || sp.pixNome || sellerName();
-    const cidade = pg.pixCidade || sp.pixCidade;
+  const sp = sellerPagamentos();
+  const fontePix = sp.pixDiretoOff ? {pixDireto: false, chavePix: ''} : ((sp.pixDireto && sp.chavePix) ? sp : pg);
+  if(fontePix.pixDireto && pg.metodos.includes('pix') && fontePix.chavePix){
+    out.pd = 1; out.pix = normalizarChavePix(fontePix.chavePix);
+    const nome = fontePix.pixNome || pg.pixNome || sp.pixNome || sellerName();
+    const cidade = fontePix.pixCidade || pg.pixCidade || sp.pixCidade || 'BRASIL';
     if(nome) out.pxn = nome.slice(0, 60);
     if(cidade) out.pxc = cidade.slice(0, 40);
   }
