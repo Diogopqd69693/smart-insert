@@ -84,8 +84,8 @@ export async function handler(req){
       const lojaId=String(corpo.loja_id||"todas");
       if(lojaId!=="todas"&&lojaId!=="principal"&&!/^[0-9a-f-]{36}$/i.test(lojaId))return recusa(422,"loja-invalida","Loja não encontrada.");
       if(lojaId!=="todas"&&lojaId!=="principal"){
-        const lj=await rows(base,key,`/rest/v1/lojas?owner_id=eq.${uid}&id=eq.${encodeURIComponent(lojaId)}&arquivada_em=is.null&select=id`);
-        if(!lj.length)return recusa(422,"loja-invalida","Loja não encontrada ou arquivada.");
+        const lj=await rows(base,key,`/rest/v1/lojas?owner_id=eq.${uid}&id=eq.${encodeURIComponent(lojaId)}&arquivada_em=is.null&excluida_em=is.null&select=id`);
+        if(!lj.length)return recusa(422,"loja-invalida","Loja não encontrada, arquivada ou excluída.");
       }
       if(ativos.some(m=>String(m.email).toLowerCase()===alvo&&(String(m.loja_id||"todas")==="todas"||String(m.loja_id||"todas")===lojaId)))return recusa(409,"ja-membro","Essa pessoa já faz parte da equipe desta loja.");
       const jaPessoa=ativos.some(m=>String(m.email).toLowerCase()===alvo);

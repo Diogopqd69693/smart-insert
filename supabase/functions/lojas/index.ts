@@ -1,4 +1,4 @@
-// Lojas Rodada 74: criar/arquivar/restaurar/listar lojas extras.
+// Lojas Rodadas 74/75: criar/arquivar/restaurar/excluir/listar lojas extras.
 // Verify JWT LIGADO. So o dono mexe em loja e assinatura; membro da
 // equipe (por loja) nunca cria, arquiva nem paga. Preco derivado AQUI:
 // plano (59/99/149) + R$ 29 por loja extra ATIVA, na mesma assinatura
@@ -6,6 +6,10 @@
 // proxima cobranca). Na degustacao a loja extra ja pode ser testada e
 // o total e derivado de novo ao assinar (criar-assinatura). Isento
 // (dono/piloto) cria sem cobrar nada. Arquivar nao apaga dado nenhum.
+// Excluir (Rodada 75) encerra a loja extra: some da lista, link antigo
+// nao gera pedido novo, equipe perde acesso e o +R$ 29 para na proxima
+// cobranca; os dados ficam guardados 90 dias (excluida_em/retencao_ate)
+// so para restauracao pelo suporte, nunca apagados na hora.
 const ADMIN_UUID = "0bff3b1a-5d08-436c-abed-ab961f274993";
 const MP_API = "https://api.mercadopago.com";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -16,6 +20,7 @@ export const PLANOS = {
 };
 export const LOJA_EXTRA_CENTAVOS = 2900;
 export const MAX_LOJAS_EXTRAS = 20;
+export const RETENCAO_EXCLUIDA_DIAS = 90;
 const TEMAS = ["azul","vermelho","verde","roxo","rosa","laranja","turquesa","dourado","grafite","escuro","natal","pascoa","namorados","maes","pais","junina","blackfriday","carnaval","anonovo","primavera","verao","outono","inverno"];
 export function precoTotalCentavos(planoCodigo, extras) {
   const pl = PLANOS[planoCodigo] || PLANOS.individual;
@@ -79,19 +84,19 @@ export async function handler(req) {
   const acao = String(corpo.acao || "listar");
   try {
     const minha = await rows(base, key, `/rest/v1/empresa_membros?membro_id=eq.${uid}&status=eq.ativo&papel=eq.membro&select=owner_id,loja_id`);
-    if (minha.length) return recusa(403, "membro-nao-dono", "Só o dono cria, arquiva e paga loja extra. Você usa as lojas em que foi incluído.");
+    if (minha.length) return recusa(403, "membro-nao-dono", "Só o dono cria, arquiva, exclui e paga loja extra. Você usa as lojas em que foi incluído.");
     const lojas = await rows(base, key, `/rest/v1/lojas?owner_id=eq.${uid}&select=*&order=criado_em.asc`);
     const ass = (await rows(base, key, `/rest/v1/assinaturas?owner_id=eq.${uid}&select=*`))[0] || null;
     const perfil = (await rows(base, key, `/rest/v1/profiles?id=eq.${uid}&select=id,plano`))[0] || null;
     const isento = uid.toLowerCase() === ADMIN_UUID || !ass || ass.plano === "dono" || ass.plano === "piloto" ||
       (perfil && (perfil.plano === "dono" || perfil.plano === "piloto"));
     const planoCodigo = PLANOS[ass?.plano_assinatura] ? ass.plano_assinatura : "individual";
-    const extrasAtivas = lojas.filter((l) => l.id !== "principal" && !l.arquivada_em).length;
+    const extrasAtivas = lojas.filter((l) => l.id !== "principal" && !l.arquivada_em && !l.excluida_em).length;
     if (acao === "listar") {
-      return json(200, { ok: true, lojas, lojas_extras: extrasAtivas,
+      return json(200, { ok: true, lojas: lojas.filter((l) => !l.excluida_em), lojas_extras: extrasAtivas,
         valor_centavos: isento ? 0 : precoTotalCentavos(planoCodigo, extrasAtivas), plano_assinatura: planoCodigo });
     }
-    if (!["criar", "arquivar", "restaurar"].includes(acao)) return recusa(422, "acao-invalida", "Pedido não aceito.");
+    if (!["criar", "arquivar", "restaurar", "excluir"].includes(acao)) return recusa(422, "acao-invalida", "Pedido não aceito.");
 
     let alvo = null, delta = 0, nova = null;
     if (acao === "criar") {
@@ -103,10 +108,18 @@ export async function handler(req) {
       const id = String(corpo.loja_id || "");
       alvo = lojas.find((l) => l.id === id && l.id !== "principal");
       if (!alvo) return recusa(404, "loja-nao-encontrada", "Loja não encontrada.");
+      if (alvo.excluida_em && acao === "excluir") {
+        /* Idempotente: excluir de novo nao cobra nem muda nada. */
+        return json(200, { ok: true, acao, ja_excluida: true, loja: alvo, lojas_extras: extrasAtivas,
+          valor_centavos: isento ? 0 : precoTotalCentavos(planoCodigo, extrasAtivas),
+          mensagem: "Esta loja já estava excluída do aplicativo. Nada mudou." });
+      }
+      if (alvo.excluida_em)
+        return recusa(409, "loja-excluida", "Esta loja foi excluída e não volta pelo aplicativo. Dentro de 90 dias da exclusão, o suporte pode restaurar; fale pelo WhatsApp.");
       if (acao === "arquivar" && alvo.arquivada_em) return recusa(409, "ja-arquivada", "Esta loja já está arquivada.");
       if (acao === "restaurar" && !alvo.arquivada_em) return recusa(409, "ja-ativa", "Esta loja já está ativa.");
       if (acao === "restaurar" && extrasAtivas >= MAX_LOJAS_EXTRAS) return recusa(409, "limite-lojas", "Você já tem o máximo de lojas extras ativas.");
-      delta = acao === "arquivar" ? -1 : 1;
+      delta = acao === "restaurar" ? 1 : (alvo.arquivada_em ? 0 : -1);
     }
     const novosExtras = extrasAtivas + delta;
     const novoValor = precoTotalCentavos(planoCodigo, novosExtras);
@@ -129,12 +142,12 @@ export async function handler(req) {
     }
     /* Mercado Pago primeiro: se o valor novo nao entra, nada muda
        aqui (nem loja gratis, nem cobranca a mais sem loja). */
-    if (temAssinaturaMp) {
+    if (temAssinaturaMp && delta !== 0) {
       if (!mpToken) return recusa(500, "servidor-sem-config", "Não foi possível atualizar a assinatura agora. Nada mudou; fale pelo WhatsApp.");
       const okMp = await mpPutValor(mpToken, ass.mp_preapproval_id, novoValor, planoCodigo);
       if (!okMp) return recusa(502, "mercado-pago-indisponivel", "Não foi possível atualizar o valor da assinatura agora. Nada mudou; tente de novo em alguns minutos.");
     }
-    const desfazerMp = async () => { if (temAssinaturaMp && mpToken) await mpPutValor(mpToken, ass.mp_preapproval_id, valorAnterior, planoCodigo).catch(() => false); };
+    const desfazerMp = async () => { if (temAssinaturaMp && delta !== 0 && mpToken) await mpPutValor(mpToken, ass.mp_preapproval_id, valorAnterior, planoCodigo).catch(() => false); };
     let lojaCriada = null;
     try {
       if (acao === "criar") {
@@ -151,11 +164,18 @@ export async function handler(req) {
           headers: { Prefer: "return=minimal" }, body: JSON.stringify(cfg) });
         if (!rCfg.ok) throw new Error("configuracoes " + rCfg.status);
       } else {
+        const agora = new Date();
+        const corpoPatch = acao === "excluir"
+          ? { excluida_em: agora.toISOString(),
+              retencao_ate: new Date(agora.getTime() + RETENCAO_EXCLUIDA_DIAS * 864e5).toISOString(),
+              atualizado_em: agora.toISOString() }
+          : { arquivada_em: acao === "arquivar" ? agora.toISOString() : null,
+              atualizado_em: agora.toISOString() };
         const r = await sb(base, key, `/rest/v1/lojas?owner_id=eq.${uid}&id=eq.${encodeURIComponent(alvo.id)}`,
           { method: "PATCH", headers: { Prefer: "return=minimal" },
-            body: JSON.stringify({ arquivada_em: acao === "arquivar" ? new Date().toISOString() : null,
-              atualizado_em: new Date().toISOString() }) });
+            body: JSON.stringify(corpoPatch) });
         if (!r.ok) throw new Error("lojas patch " + r.status);
+        Object.assign(alvo, corpoPatch);
       }
       if (!isento && ass) {
         const rAss = await sb(base, key, `/rest/v1/assinaturas?owner_id=eq.${uid}`,
@@ -178,7 +198,13 @@ export async function handler(req) {
         : "Loja " + nova.nome + " criada. Sua assinatura passa a R$ " + (novoValor / 100) + "/mês a partir da próxima cobrança.")
       : acao === "arquivar"
         ? "Loja arquivada. Nada foi apagado e o +R$ 29/mês dela para a partir da próxima cobrança. Você pode restaurar quando quiser."
-        : "Loja restaurada com todos os dados. O +R$ 29/mês dela volta a partir da próxima cobrança.";
+        : acao === "excluir"
+          ? "Loja " + (alvo.nome || "") + " excluída do aplicativo. Os links dela não geram pedido novo e a equipe perdeu o acesso. Os dados ficam guardados por " + RETENCAO_EXCLUIDA_DIAS + " dias só para restauração pelo suporte; depois disso podem ser apagados de vez." +
+            (isento ? " Sua conta não paga assinatura: nada muda na cobrança."
+              : delta === 0 ? " Ela já estava arquivada, então o valor da assinatura não muda."
+              : emDegustacao ? " Ao assinar, o total será R$ " + (novoValor / 100) + "/mês, sem os R$ 29 desta loja."
+              : " Sua assinatura passa a R$ " + (novoValor / 100) + "/mês a partir da próxima cobrança.")
+          : "Loja restaurada com todos os dados. O +R$ 29/mês dela volta a partir da próxima cobrança.";
     return json(200, { ok: true, acao, loja: lojaCriada || alvo, lojas_extras: novosExtras,
       valor_centavos: isento ? 0 : novoValor, mensagem });
   } catch (e) {

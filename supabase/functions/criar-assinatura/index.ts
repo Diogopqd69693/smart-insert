@@ -269,7 +269,7 @@ export async function handler(reqIn) {
   let lojasExtras = 0;
   try {
     const rLojas = await sb(base, serviceKey,
-      `/rest/v1/lojas?owner_id=eq.${encodeURIComponent(uid)}&principal=eq.false&arquivada_em=is.null&select=id`);
+      `/rest/v1/lojas?owner_id=eq.${encodeURIComponent(uid)}&principal=eq.false&arquivada_em=is.null&excluida_em=is.null&select=id`);
     if (rLojas.ok) { const ll = await rLojas.json().catch(() => []); lojasExtras = Array.isArray(ll) ? ll.length : 0; }
     else if (rLojas.status !== 404 && rLojas.status !== 400) throw new Error("lojas HTTP " + rLojas.status);
   } catch (e) {

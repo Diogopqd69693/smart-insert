@@ -2357,7 +2357,10 @@ function lojasDoUsuario(){
 }
 function lojasLista(){
   const e = lojasDoUsuario();
-  if(e && Array.isArray(e.lojas) && e.lojas.length) return e.lojas;
+  /* Rodada 75: loja excluida some da lista de todo mundo (dono e
+     equipe) e nao conta no preco; os dados ficam guardados no
+     servidor por 90 dias so para restauracao pelo suporte. */
+  if(e && Array.isArray(e.lojas) && e.lojas.length) return e.lojas.filter(l => !l.excluidaEm);
   return [{id: 'principal', nome: sellerName() || 'Minha loja', principal: true, arquivadaEm: null}];
 }
 function lojaAtivaId(){
@@ -2451,8 +2454,16 @@ function renderLojaSwitch(){
 async function atualizarLojasServidor(){
   if(!sbSession || !sbUserId() || !sbReady()) return false;
   try{
-    const rows = await sbRest('lojas', {query: 'select=id,owner_id,nome,principal,arquivada_em&owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + '&order=criado_em.asc'});
-    let lojas = (Array.isArray(rows) ? rows : []).map(r => ({id: String(r.id), nome: r.nome || 'Minha loja', principal: !!r.principal || String(r.id) === 'principal', arquivadaEm: r.arquivada_em || null}));
+    let rows;
+    try{
+      rows = await sbRest('lojas', {query: 'select=id,owner_id,nome,principal,arquivada_em,excluida_em&owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + '&order=criado_em.asc'});
+    }catch(e){
+      /* Coluna excluida_em ainda nao existe (migracao da Rodada 75 nao
+         rodada): le como antes, sem quebrar as lojas. */
+      if(!/excluida_em|42703|column/i.test(String(e && e.message || e))) throw e;
+      rows = await sbRest('lojas', {query: 'select=id,owner_id,nome,principal,arquivada_em&owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + '&order=criado_em.asc'});
+    }
+    let lojas = (Array.isArray(rows) ? rows : []).map(r => ({id: String(r.id), nome: r.nome || 'Minha loja', principal: !!r.principal || String(r.id) === 'principal', arquivadaEm: r.arquivada_em || null, excluidaEm: r.excluida_em || null}));
     if(!lojas.some(l => l.id === 'principal')) lojas.unshift({id: 'principal', nome: sellerName() || 'Minha loja', principal: true, arquivadaEm: null});
     /* Membro so ve as lojas em que foi incluido; 'todas' (convite
        antigo) ve todas. O dono ve todas, inclusive arquivadas. */
@@ -2463,7 +2474,7 @@ async function atualizarLojasServidor(){
     }
     const anterior = lojasDoUsuario();
     lojasEstado = {uid: sbUserId(), ownerId: sbDataOwnerId(), servidorOk: true, lojas,
-      ativaId: anterior && lojas.some(l => l.id === anterior.ativaId && !l.arquivadaEm) ? anterior.ativaId : (lojas.find(l => !l.arquivadaEm) || lojas[0]).id};
+      ativaId: anterior && lojas.some(l => l.id === anterior.ativaId && !l.arquivadaEm && !l.excluidaEm) ? anterior.ativaId : (lojas.find(l => !l.arquivadaEm && !l.excluidaEm) || lojas[0]).id};
     salvarLojasEstado();
     /* A base local deste aparelho e de outra loja (troca de conta,
        acesso removido, loja arquivada em outro aparelho): guarda a
@@ -2532,6 +2543,7 @@ function mostrarTelaLojas(){
     (!l.arquivadaEm && l.id !== ativa ? '<button class="btn small" data-action="loja-trocar" data-id="' + esc(l.id) + '">Entrar nesta loja</button>' : '') +
     (dono && l.id !== 'principal' && !l.arquivadaEm ? '<button class="btn danger small" data-action="loja-arquivar" data-id="' + esc(l.id) + '">Arquivar</button>' : '') +
     (dono && l.arquivadaEm ? '<button class="btn secondary small" data-action="loja-restaurar" data-id="' + esc(l.id) + '">Restaurar (+R$ 29/mês)</button>' : '') +
+    (dono && l.id !== 'principal' ? '<button class="btn danger small" data-action="loja-excluir" data-id="' + esc(l.id) + '">Excluir loja</button>' : '') +
     '</span></div>').join('');
   const temas = Object.keys(THEMES).map(id => '<option value="' + id + '">' + esc(THEMES[id].nome) + '</option>').join('');
   const criar = dono
@@ -2546,7 +2558,7 @@ function mostrarTelaLojas(){
       '<div id="loja-erro" class="small" style="margin-top:8px"></div>' +
       '<div class="modal-actions"><button class="btn secondary" data-action="close-modal">Fechar</button>' +
       '<button class="btn" data-action="loja-criar">Criar loja extra (+R$ 29/mês)</button></div>'
-    : '<p class="small" style="margin:12px 0 0">Você faz parte da equipe e só acessa as lojas em que o dono incluiu você. Criar, arquivar e pagar loja é com o dono.</p>' +
+    : '<p class="small" style="margin:12px 0 0">Você faz parte da equipe e só acessa as lojas em que o dono incluiu você. Criar, arquivar, excluir e pagar loja é com o dono.</p>' +
       '<div class="modal-actions"><button class="btn" data-action="close-modal">Fechar</button></div>';
   $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Minhas lojas</h2>' +
     '<p style="margin:6px 0" class="small">Cada loja é um segmento separado: catálogo, clientes, cotações, promoções, pedidos e configurações próprios. Toque em “Entrar nesta loja” para trocar.</p>' +
@@ -2595,6 +2607,113 @@ async function restaurarLoja(id){
     toast(d.mensagem || 'Loja restaurada.');
     mostrarTelaLojas();
   }catch(e){ toast(e.message, true); }
+}
+
+/* ---- Excluir loja extra (Rodada 75): encerrar, nao pausar ----
+   Arquivar = pausar (dados guardados, restaura quando quiser).
+   Excluir = encerrar: a loja sai do aplicativo, os links dela param
+   de gerar pedido novo, a equipe perde o acesso e os +R$ 29/mês
+   param a partir da proxima cobranca (se pagante). Os dados NAO sao
+   apagados na hora: ficam guardados no servidor por 90 dias so para
+   restauracao pelo suporte dentro desse prazo; depois disso podem
+   ser apagados de vez. Confirmacao forte em duas etapas: primeiro
+   as consequencias, depois digitar o nome exato da loja ou EXCLUIR.
+   So o dono, so loja extra; a principal nao tem esse botao. */
+const LOJA_EXCLUIR_RETENCAO_DIAS = 90;
+function precoTextoExcluirLoja(loja){
+  const e = estadoAssinatura();
+  const plano = planoAssinaturaAtual();
+  const extras = lojasExtrasAtivas();
+  const atual = plano.preco + LOJA_EXTRA_PRECO * extras;
+  if(e.estado === 'dono' || e.estado === 'isento' || e.estado === 'desligado')
+    return 'Sua conta não paga assinatura: excluir esta loja não muda cobrança nenhuma.';
+  if(loja.arquivadaEm)
+    return 'Ela já está arquivada e não entra no valor da assinatura: excluir não muda o total (hoje R$ ' + atual + '/mês ao assinar).';
+  if(e.estado === 'degustacao' || e.estado === 'travado')
+    return 'Na degustação você não paga. Ao assinar, o total fica <strong>R$ ' + (atual - LOJA_EXTRA_PRECO) + '/mês</strong> em vez de R$ ' + atual + '/mês, sem os R$ 29 desta loja.';
+  return 'Sua assinatura reduz R$ 29: de <strong>R$ ' + atual + '/mês</strong> para <strong>R$ ' + (atual - LOJA_EXTRA_PRECO) + '/mês</strong> a partir da próxima cobrança, na mesma assinatura.';
+}
+function confirmarExcluirLoja(id){
+  if(souMembroEquipe()) return;
+  const loja = lojasLista().find(l => l.id === id && l.id !== 'principal'); if(!loja) return;
+  $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal">' +
+    '<h2>Excluir a loja ' + esc(loja.nome || '') + '?</h2>' +
+    '<p style="margin:6px 0" class="small"><strong>Excluir é encerrar a loja.</strong> Arquivar é só pausar: os dados ficam guardados e você restaura quando quiser. Excluir é diferente:</p>' +
+    '<ul class="small" style="margin:8px 0;padding-left:18px;line-height:1.5">' +
+    '<li>A loja <strong>' + esc(loja.nome || '') + '</strong> sai do aplicativo para você e para a equipe dela.</li>' +
+    '<li>Os links já enviados desta loja <strong>param de gerar pedido novo</strong>: quem abrir vê um aviso claro de que a loja encerrou por aquele link.</li>' +
+    '<li>Quem está na equipe desta loja <strong>perde o acesso</strong> a ela.</li>' +
+    '<li>' + precoTextoExcluirLoja(loja) + '</li>' +
+    '<li>Os dados (catálogo, clientes, cotações e pedidos) <strong>não são apagados na hora</strong>: ficam guardados por <strong>' + LOJA_EXCLUIR_RETENCAO_DIAS + ' dias</strong> só para restauração pelo suporte dentro desse prazo. Depois disso, podem ser apagados de vez.</li>' +
+    '</ul>' +
+    '<p style="margin:6px 0" class="small">Suas outras lojas não mudam nada.</p>' +
+    '<div class="modal-actions" style="flex-wrap:wrap">' +
+    '<button class="btn secondary" data-action="ver-lojas">Cancelar — manter a loja</button>' +
+    (!loja.arquivadaEm ? '<button class="btn secondary" data-action="loja-arquivar" data-id="' + esc(loja.id) + '">Arquivar em vez de excluir</button>' : '') +
+    '<button class="btn danger" data-action="loja-excluir-continuar" data-id="' + esc(loja.id) + '">Continuar para excluir</button>' +
+    '</div></div></div>';
+  enhanceModal(); if(!overlayOpen) pushOverlayState('modal');
+}
+function confirmarExcluirLojaEtapa2(id){
+  if(souMembroEquipe()) return;
+  const loja = lojasLista().find(l => l.id === id && l.id !== 'principal'); if(!loja) return;
+  $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal">' +
+    '<h2>Confirme a exclusão</h2>' +
+    '<p style="margin:6px 0" class="small">Para excluir a loja <strong>' + esc(loja.nome || '') + '</strong> de vez do aplicativo, digite o nome exato dela ou a palavra <strong>EXCLUIR</strong>:</p>' +
+    '<label class="small" style="display:block">Digite aqui<input id="loja-excluir-confirmacao" data-input="loja-excluir-confirmacao" autocomplete="off" autocapitalize="off" placeholder="' + esc(loja.nome || '') + '" style="width:100%;min-height:44px;margin-top:6px"></label>' +
+    '<div id="loja-excluir-erro" class="small" style="margin-top:8px"></div>' +
+    '<div class="modal-actions" style="flex-wrap:wrap">' +
+    '<button class="btn secondary" data-action="ver-lojas">Cancelar — manter a loja</button>' +
+    '<button class="btn danger" id="loja-excluir-final" data-action="loja-excluir-confirmar" data-id="' + esc(loja.id) + '" disabled>Excluir loja de vez</button>' +
+    '</div></div></div>';
+  enhanceModal(); if(!overlayOpen) pushOverlayState('modal');
+  const inp = $('#loja-excluir-confirmacao'); if(inp) inp.focus();
+}
+function digitacaoExcluirLojaOk(loja, valor){
+  const v = String(valor || '').trim();
+  return !!loja && (v === String(loja.nome || '') || v.toUpperCase() === 'EXCLUIR');
+}
+function validarDigitacaoExcluirLoja(){
+  const inp = $('#loja-excluir-confirmacao');
+  const btn = $('#loja-excluir-final');
+  if(!inp || !btn) return;
+  const loja = lojasLista().find(l => l.id === btn.dataset.id);
+  btn.disabled = !digitacaoExcluirLojaOk(loja, inp.value);
+}
+async function excluirLoja(id){
+  if(souMembroEquipe()) return;
+  const loja = lojasLista().find(l => l.id === id && l.id !== 'principal'); if(!loja) return;
+  const inp = $('#loja-excluir-confirmacao');
+  const erroBox = $('#loja-excluir-erro');
+  if(!digitacaoExcluirLojaOk(loja, inp ? inp.value : '')){
+    if(erroBox) erroBox.innerHTML = '<p style="margin:0">Digite o nome exato da loja ou EXCLUIR para liberar a exclusão. Nada foi excluído.</p>';
+    return;
+  }
+  const btn = $('#loja-excluir-final');
+  if(btn){ btn.disabled = true; btn.textContent = 'Excluindo...'; }
+  try{
+    const eraAtiva = lojaAtivaId() === id;
+    const d = await chamarLoja({acao: 'excluir', loja_id: id});
+    if(eraAtiva) guardarSnapshotLoja(sbDataOwnerId(), id);
+    /* Some da lista ja neste aparelho, mesmo se a releitura falhar. */
+    if(lojasEstado && Array.isArray(lojasEstado.lojas)){
+      const alvo = lojasEstado.lojas.find(l => l.id === id);
+      if(alvo) alvo.excluidaEm = new Date().toISOString();
+      salvarLojasEstado();
+    }
+    await atualizarLojasServidor();
+    if(eraAtiva || !lojasLista().some(l => l.id === lojaAtivaId() && !l.arquivadaEm)){
+      lojasEstado.ativaId = 'principal'; salvarLojasEstado();
+      restaurarSnapshotLoja(sbDataOwnerId(), 'principal'); renderTudoLoja(); sbSync();
+    }
+    renderLojaSwitch();
+    toast(d.mensagem || 'Loja excluída do aplicativo.');
+    mostrarTelaLojas();
+  }catch(e){
+    if(btn){ btn.disabled = false; btn.textContent = 'Excluir loja de vez'; }
+    if(erroBox) erroBox.innerHTML = '<p style="margin:0">' + esc(e.message) + '</p>';
+    toast(e.message, true);
+  }
 }
 
 async function atualizarEquipeServidor(){
@@ -5317,6 +5436,7 @@ async function fetchShortLink(code){
     const r = await fetch(c.url + '/rest/v1/rpc/get_link_curto', {method: 'POST', headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + c.anonKey, 'Content-Type': 'application/json'}, body: JSON.stringify({p_code: code}), signal: ctrl.signal});
     if(!r.ok) return null;
     const j = await r.json().catch(() => null);
+    if(j && typeof j === 'object' && j.loja_excluida === true) return j; /* Rodada 75 */
     if(!j || typeof j !== 'object' || typeof j.tipo !== 'string' || !j.payload || typeof j.payload !== 'object') return null;
     return j;
   }catch(e){ return null; }
@@ -6815,6 +6935,27 @@ function showCustomerError(){
   const siE = $('#cust-servico-info'); if(siE) siE.classList.add('hidden');
   $('#cust-summary').classList.add('hidden');
 }
+/* Link antigo de loja excluida (Rodada 75): aviso claro ao cliente,
+   sem erro cru, sem itens e sem registrar pedido nenhum. */
+function showLojaExcluidaCustomer(nomeLoja){
+  resetCustomerState(); customerData = null;
+  const nome = cleanText(nomeLoja, 80);
+  const ce = $('#cust-error');
+  if(ce) ce.innerHTML = '<strong>Esta loja encerrou o atendimento por este link.</strong>' +
+    '<br>' + (nome ? 'A loja ' + esc(nome) + ' não recebe mais pedidos por aqui. ' : '') +
+    'Nenhum pedido foi registrado. Fale com o vendedor pelo canal que você já usa para pedir um link novo.';
+  $('#login-view').classList.add('hidden');
+  $('#admin-view').classList.add('hidden');
+  applyCustomerTheme('azul');
+  $('#customer-view').classList.remove('hidden');
+  const chErr = document.querySelector('.customer-head'); if(chErr) chErr.classList.add('hidden');
+  $('#cust-error').classList.remove('hidden');
+  $('#cust-products').innerHTML = '';
+  $('#cust-payments').classList.add('hidden');
+  const agE = $('#cust-agendamento'); if(agE) agE.classList.add('hidden');
+  const siE = $('#cust-servico-info'); if(siE) siE.classList.add('hidden');
+  $('#cust-summary').classList.add('hidden');
+}
 async function loadShortLink(code){
   lastShortCode = code || '';
   /* Mostra a página do cliente com "Carregando..." e busca o conteúdo pelo
@@ -6835,6 +6976,7 @@ async function loadShortLink(code){
     let found = await fetchShortLink(code);
     if(!found){ await new Promise(r => setTimeout(r, 1200)); found = await fetchShortLink(code); }
     if(!found) throw new Error('not found');
+    if(found.loja_excluida){ showLojaExcluidaCustomer(found.loja_nome); return; }
     const raw = b64url(found.payload);
     if(found.tipo === 'cotacao'){
       const data = decodeQuote(raw);
@@ -7527,6 +7669,9 @@ document.addEventListener('click', e => {
     case 'loja-criar': criarLojaExtra(); break;
     case 'loja-arquivar': arquivarLoja(id); break;
     case 'loja-restaurar': restaurarLoja(id); break;
+    case 'loja-excluir': confirmarExcluirLoja(id); break;
+    case 'loja-excluir-continuar': confirmarExcluirLojaEtapa2(id); break;
+    case 'loja-excluir-confirmar': excluirLoja(id); break;
     case 'equipe-convidar': convidarEquipe(); break;
     case 'equipe-remover': chamarEquipe({acao:'remover', membro_id:id}).then(d=>{toast(d.mensagem);mostrarTelaEquipe();}).catch(e=>toast(e.message,true)); break;
     case 'equipe-revogar': chamarEquipe({acao:'revogar', convite_id:id}).then(d=>{toast(d.mensagem);mostrarTelaEquipe();}).catch(e=>toast(e.message,true)); break;
@@ -7725,6 +7870,7 @@ document.addEventListener('input', e => {
   else if(el.dataset.input === 'cust-search'){ custSearchTerm = el.value; renderCustomerItems(); }
   else if(el.dataset.input === 'manual-qty') manualQty(Number(el.dataset.idx), true);
   else if(el.dataset.input === 'cotacoes-search'){ cotacoesQuery = el.value; renderCotacoes(); }
+  else if(el.dataset.input === 'loja-excluir-confirmacao') validarDigitacaoExcluirLoja();
 });
 /* ---- init ---- */
 document.addEventListener('click', e => { if(e.target && e.target.id === 'lightbox-img') e.target.classList.toggle('zoomed'); });
@@ -7793,7 +7939,7 @@ buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo,
  aceiteTermosOk, pedirAceiteTermos, produtoMetaAtual, validProdutoMeta, fotosDe, aplicarFotos, validFotos, fotosParaLink, buildQuoteDataV2, buildCatalogoData, decodeQuote, decodeCatalogo, limparToast, renderSellerInfo,
  validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora, souMembroEquipe, sbDataOwnerId, mostrarTelaEquipe, chamarEquipe, atualizarEquipeServidor,
  podeCancelarAssinatura, confirmarCancelamentoAssinatura, cancelarAssinaturaOnline, atualizarAssinaturaServidor,
- assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, lojasLista, lojaAtivaId, lojaAtiva, lojasExtrasAtivas, precoAssinaturaTotal, aceiteAssinaturaDoc, aceiteAssinaturaTexto, mostrarTelaLojas, trocarLoja, atualizarLojasServidor, renderLojaSwitch, emailDescartavel, emailNormalizadoDegustacao, registrarDegustacaoAparelho, gerarQRCode, abrirQrBalcao, ehLinkCurto, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
+ assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, lojasLista, lojaAtivaId, lojaAtiva, lojasExtrasAtivas, precoAssinaturaTotal, aceiteAssinaturaDoc, aceiteAssinaturaTexto, mostrarTelaLojas, trocarLoja, atualizarLojasServidor, confirmarExcluirLoja, confirmarExcluirLojaEtapa2, excluirLoja, digitacaoExcluirLojaOk, showLojaExcluidaCustomer, renderLojaSwitch, emailDescartavel, emailNormalizadoDegustacao, registrarDegustacaoAparelho, gerarQRCode, abrirQrBalcao, ehLinkCurto, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
  ASSINATURA_PRECO_MES, ASSINATURA_DEGUSTACAO_DIAS};
 init();
 </script>
