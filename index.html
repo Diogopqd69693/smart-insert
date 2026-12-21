@@ -195,6 +195,20 @@ img{max-width:100%}
 .customer-item{display:flex;gap:12px;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:16px;min-width:0;box-shadow:var(--shadow)}
 .customer-item .product-image{width:104px;height:104px;flex:none;border-radius:12px;cursor:zoom-in}
 .customer-item .product-image img{border-radius:12px}
+.galeria{width:104px;flex:none}
+.galeria-trilho{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:12px;scrollbar-width:none}
+.galeria-trilho::-webkit-scrollbar{display:none}
+.galeria-trilho .product-image{width:104px;height:104px;flex:0 0 104px;scroll-snap-align:start}
+.galeria-pontos{display:flex;gap:4px;justify-content:center;margin-top:5px}
+.galeria-pontos span{width:6px;height:6px;border-radius:50%;background:var(--line)}
+.galeria-pontos span.on{background:var(--green)}
+.fotos-badge{font-size:11px;color:var(--muted);display:block}
+.m-fotos{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.m-foto{width:76px;text-align:center}
+.m-foto img{width:76px;height:76px;object-fit:cover;border-radius:10px;display:block}
+.m-foto .btn{padding:4px 6px;font-size:11px;min-height:32px;margin-top:4px}
+.lb-nav{display:flex;gap:10px;justify-content:center;align-items:center;margin-top:10px;color:#fff}
+.lb-nav button{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:#fff;font-size:20px}
 .zoom-btn{margin-top:6px}
 .lightbox-backdrop{position:fixed;inset:0;background:rgba(5,20,32,.92);display:grid;place-items:center;padding:16px;z-index:90}
 .lightbox{width:min(680px,100%);max-height:92vh;overflow:auto;text-align:center;color:#fff}
@@ -804,6 +818,7 @@ body{font-size:16px;letter-spacing:-.01em}
     <h3 id="lightbox-name"></h3>
     <div class="lb-price" id="lightbox-price"></div>
     <div class="metric" id="lightbox-metric" style="text-align:center"></div>
+    <div class="lb-nav hidden" id="lightbox-nav"><button type="button" data-action="lightbox-prev" aria-label="Foto anterior">‹</button><span id="lightbox-contador"></span><button type="button" data-action="lightbox-next" aria-label="Próxima foto">›</button></div>
     <div class="lb-hint">Toque na foto para ampliar mais · toque fora ou na tecla Esc para fechar</div>
     <div class="btn-row" style="justify-content:center;margin-top:14px"><button class="btn accent small" id="lightbox-add" data-action="add-from-lightbox">Adicionar à cotação</button></div>
   </div>
@@ -964,6 +979,35 @@ function validLinkFoto(v){
   if(/^https:\/\//i.test(s)) return s.slice(0, 2000);
   if(/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(s) && s.length <= 2000) return s;
   return '';
+}
+/* Galeria (Rodada 69): até 5 fotos por produto/serviço; a primeira é a
+   capa (p.foto, como sempre). p.fotos guarda a lista completa quando há
+   mais de uma. No link só viajam URLs https em fs — nunca foto embutida,
+   então o link curto continua curto. */
+const MAX_FOTOS = 5;
+function validFotos(v){
+  if(!Array.isArray(v)) return [];
+  const out = [];
+  v.forEach(x => { const f = validLinkFoto(typeof x === 'string' ? x : ''); if(f && !out.includes(f) && out.length < MAX_FOTOS) out.push(f); });
+  return out;
+}
+function fotosDe(p){
+  if(!p) return [];
+  const lista = Array.isArray(p.fotos) ? p.fotos.filter(x => typeof x === 'string' && x) : [];
+  const capa = p.foto || lista[0] || '';
+  const out = [];
+  [capa, ...lista].forEach(f => { if(f && !out.includes(f) && out.length < MAX_FOTOS) out.push(f); });
+  return out;
+}
+function aplicarFotos(p, lista){
+  const fotos = (lista || []).filter(x => typeof x === 'string' && x).slice(0, MAX_FOTOS);
+  p.foto = fotos[0] || '';
+  if(fotos.length > 1) p.fotos = fotos; else delete p.fotos;
+  return fotos;
+}
+function fotosParaLink(p){
+  const https = fotosDe(p).filter(f => /^https:\/\//i.test(f));
+  return https.length > 1 ? https : null;
 }
 function validLogo(v){
   if(typeof v !== 'string') return '';
@@ -2235,6 +2279,7 @@ function validProdutoMeta(m){
     if(typeof v.g === 'string' && v.g.trim()) e.g = v.g.trim().slice(0, 60);
     if(v.x === 1 || v.x === true) e.x = 1;
     const du = validDuracao(v.du); if(du) e.du = du;
+    const fs = validFotos(v.f).filter(f => /^https:\/\//i.test(f)); if(fs.length > 1) e.f = fs;
     if(Object.keys(e).length) out[String(id)] = e;
   });
   return out;
@@ -2246,6 +2291,7 @@ function produtoMetaAtual(){
     if(typeof p.categoria === 'string' && p.categoria.trim()) e.g = p.categoria.trim().slice(0, 60);
     if(p.esgotado) e.x = 1;
     const du = validDuracao(p.duracaoMin); if(du) e.du = du;
+    const fs = fotosParaLink(p); if(fs) e.f = fs;
     if(Object.keys(e).length) out[String(p.id)] = e;
   });
   return out;
@@ -2268,7 +2314,7 @@ function sbProductRows(){
     const id = String(p.id);
     if(catIds[id]){
       const cat = CATALOGO.find(cp => String(cp.id) === id);
-      if(!p.editado && (p.foto || '') === (cat.foto || '') && !p.fotoRemoved && !p.unidadesPorCaixa) return;
+      if(!p.editado && (p.foto || '') === (cat.foto || '') && !p.fotoRemoved && !p.unidadesPorCaixa && fotosDe(p).length <= 1) return;
       rows.push({owner_id: sbUserId(), local_id: 'cat-' + id, catalogo_id: id, origem: 'catalogo', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: !!p.editado, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)});
     } else {
       rows.push({owner_id: sbUserId(), local_id: id, catalogo_id: null, origem: 'custom', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: true, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)});
@@ -2485,6 +2531,7 @@ function sbRebuildFromServer(rows){
       if(m && m.g) pr.categoria = m.g; else delete pr.categoria;
       if(m && m.x) pr.esgotado = true; else delete pr.esgotado;
       if(m && m.du) pr.duracaoMin = m.du; else delete pr.duracaoMin;
+      if(m && m.f) aplicarFotos(pr, m.f); else if(Array.isArray(pr.fotos)) aplicarFotos(pr, [pr.foto]);
     });
   } else {
     const localPorId = {};
@@ -2494,6 +2541,7 @@ function sbRebuildFromServer(rows){
       if(loc.categoria) pr.categoria = loc.categoria;
       if(loc.esgotado) pr.esgotado = true;
       if(loc.duracaoMin) pr.duracaoMin = loc.duracaoMin;
+      if(Array.isArray(loc.fotos) && loc.fotos.length > 1) aplicarFotos(pr, fotosDe(loc));
     });
   }
   next.products = next.products.filter(pr => !next.removedCatalogIds.includes(String(pr.id)));
@@ -3094,13 +3142,18 @@ function photoHtml(p, zoomable){
   return '<span class="no-photo">SEM FOTO</span>';
 }
 /* ---- lightbox: ampliar a foto (item 2) ---- */
-let lightboxProductId = null;
-function openLightbox(id){
+let lightboxProductId = null, lightboxFotos = [], lightboxIdx = 0;
+function openLightbox(id, idx){
   const p = (customerData && customerData.itens.find(it => String(it.id) === String(id))) || (draft.itens.find(it => String(it.id) === String(id))) || findProduct(id) || null;
   if(!p || !p.foto) return;
   lightboxProductId = String(p.id);
+  lightboxFotos = fotosDe(p);
+  lightboxIdx = Math.min(Math.max(0, idx || 0), lightboxFotos.length - 1);
   const img = $('#lightbox-img');
-  img.src = p.foto; img.alt = p.nome; img.classList.remove('zoomed');
+  img.src = lightboxFotos[lightboxIdx]; img.alt = p.nome; img.classList.remove('zoomed');
+  const nav = $('#lightbox-nav');
+  if(nav){ nav.classList.toggle('hidden', lightboxFotos.length <= 1);
+    const c = $('#lightbox-contador'); if(c) c.textContent = (lightboxIdx + 1) + ' de ' + lightboxFotos.length; }
   $('#lightbox-name').textContent = p.nome + (p.embalagem ? ' — ' + p.embalagem : '');
   $('#lightbox-price').textContent = p.preco != null ? money(p.preco) : 'Vou verificar e já te passo o valor.';
   const lbm = $('#lightbox-metric'); if(lbm) lbm.textContent = metricPrice(p);
@@ -3116,6 +3169,12 @@ function closeLightbox(){
   document.body.style.overflow = '';
   lightboxProductId = null;
   updateBackButton();
+}
+function lightboxNav(delta){
+  if(lightboxFotos.length <= 1) return;
+  lightboxIdx = (lightboxIdx + delta + lightboxFotos.length) % lightboxFotos.length;
+  const img = $('#lightbox-img'); img.src = lightboxFotos[lightboxIdx]; img.classList.remove('zoomed');
+  const c = $('#lightbox-contador'); if(c) c.textContent = (lightboxIdx + 1) + ' de ' + lightboxFotos.length;
 }
 function addToDraftFromLightbox(){
   const id = lightboxProductId;
@@ -3188,13 +3247,13 @@ function useDraftPhotoFile(input, id){
       if(blob){ const pub = await uploadProductPhotoToStorage(blob, id).catch(() => ''); if(pub){ foto = pub; uploaded = true; } }
     }
     const it = draft.itens.find(x => String(x.id) === String(id));
-    if(it) it.foto = foto;
+    if(it) aplicarFotos(it, [foto, ...fotosDe(it).slice(1)]);
     let p = findProduct(id);
     if(!p && it){
       p = {id: String(it.id), nome: it.nome, embalagem: it.embalagem || '', foto: '', editado: true};
       db.products.unshift(p);
     }
-    if(p){ p.foto = foto; p.fotoRemoved = false; p.editado = true; saveDb(); }
+    if(p){ aplicarFotos(p, [foto, ...fotosDe(p).slice(1)]); p.fotoRemoved = false; p.editado = true; saveDb(); }
     saveDraft(); renderDraft(); renderCatalog();
     if(uploaded) toast('Foto adicionada e enviada para a nuvem. Ela aparece na página do cliente.');
     else if(tried) toast('Foto adicionada neste aparelho, mas não foi possível enviá-la para a nuvem por enquanto.', true);
@@ -3405,6 +3464,7 @@ function renderCatalog(){
     (p.categoria ? '<span class="small muted" style="display:block">' + esc(p.categoria) + '</span>' : '') +
     (p.esgotado ? '<span class="small" style="display:block;color:var(--red);font-weight:700">Esgotado</span>' : '') +
     (validUnidadesCaixa(p.unidadesPorCaixa) ? '<span class="small muted" style="display:block">Caixa com ' + validUnidadesCaixa(p.unidadesPorCaixa) + ' unidades</span>' : '') +
+    (fotosDe(p).length > 1 ? '<span class="fotos-badge">' + fotosDe(p).length + ' fotos — o cliente desliza no link</span>' : '') +
     '<button class="btn secondary small add" data-add="' + esc(p.id) + '" data-action="add-to-draft" data-id="' + esc(p.id) + '">Adicionar à cotação</button>' +
     '<div class="card-actions">' +
     (p.foto ? '<button class="btn ghost small" data-action="open-lightbox" data-id="' + esc(p.id) + '">Ampliar foto</button>' : '<a class="btn ghost small" href="' + googleSearchUrl(p.nome) + '" target="_blank" rel="noopener">Buscar foto no Google</a>') +
@@ -3626,7 +3686,7 @@ function addToDraft(id){
   const p = findProduct(id); if(!p) return;
   if(draft.itens.some(i => String(i.id) === String(id))){ toast('Este produto já está na cotação.'); return; }
   const last = db.lastPrices[String(id)];
-  draft.itens.push({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', preco: last != null ? last : null, qtdColagem: null, unidadesPorCaixa: p.unidadesPorCaixa || null, validadeProduto: null, modo: itemMode(p.id), categoria: p.categoria || '', esgotado: !!p.esgotado, duracaoMin: p.duracaoMin || 0});
+  draft.itens.push({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', fotos: fotosDe(p), preco: last != null ? last : null, qtdColagem: null, unidadesPorCaixa: p.unidadesPorCaixa || null, validadeProduto: null, modo: itemMode(p.id), categoria: p.categoria || '', esgotado: !!p.esgotado, duracaoMin: p.duracaoMin || 0});
   saveDraft(); renderDraft(); toast(p.nome + ' adicionado à cotação.');
 }
 /* Modo do item (Rodada 40): quantidade (produto/peça) ou marcar
@@ -3797,7 +3857,7 @@ function parsePaste(text){
       continue;
     }
     const item = hit
-      ? {id: String(hit.id), nome: hit.nome, embalagem: hit.embalagem || '', foto: hit.foto || '', preco, qtdColagem: qtd, unidadesPorCaixa: hit.unidadesPorCaixa || null, validadeProduto: null, modo: itemMode(hit.id)}
+      ? {id: String(hit.id), nome: hit.nome, embalagem: hit.embalagem || '', foto: hit.foto || '', fotos: fotosDe(hit), preco, qtdColagem: qtd, unidadesPorCaixa: hit.unidadesPorCaixa || null, validadeProduto: null, modo: itemMode(hit.id)}
       : {id: 'novo-' + uid(), nome: name, embalagem: '', foto: '', preco, qtdColagem: qtd, novo: true, modo: 'q'};
     if(!hit) warnings.push('Produto novo, sem foto no catálogo: ' + name + '. Cadastre a imagem dele em Produtos.');
     if(preco == null) warnings.push('Sem preço claro na linha: ' + name + '. O preço ficou em branco.');
@@ -3945,6 +4005,7 @@ function buildQuoteDataV2(){
         const cat = CATALOGO.find(cp => String(cp.id) === String(it.id));
         if(cat && (it.nome || '') === (cat.nome || '') && (it.embalagem || '') === (cat.embalagem || '') &&
            !it.esgotado && (!usaServicos() || (!it.categoria && !it.duracaoMin)) &&
+           fotosDe(it).length <= 1 &&
            ((it.foto || '') === (cat.foto || '') || String(it.foto || '').startsWith('data:'))) return compactItem();
       }
       /* Item avulso ou com nome/embalagem editados: leva os dados junto,
@@ -3959,6 +4020,7 @@ function buildQuoteDataV2(){
       if(u) obj.u = u;
       if(vs) obj.v = vs;
       if(servItem) obj.m = 1;
+      const fsq = fotosParaLink(it); if(fsq) obj.fs = fsq;
       return obj;
     })
   };
@@ -4152,7 +4214,7 @@ function decodeQuote(raw){
         return {id: String(src.id), nome: src.nome, embalagem: src.embalagem || '', foto: src.foto || '', preco: validLinkPrice(it[1]), unidadesPorCaixa: u, validadeProduto: vp, modoItem: it.length === 5 && it[4] === 1 ? 's' : 'q', _idx: idx};
       }
       if(!it || typeof it !== 'object') throw new Error('invalid');
-      return {id: validId(String(it.id || '')) || typeof it.id === 'number' ? String(it.id) : 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: validLinkFoto(it.f), preco: validLinkPrice(it.p), unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v), modoItem: it.m === 1 ? 's' : 'q', categoria: cleanText(it.g, 60), esgotado: it.x === 1, duracaoMin: validDuracao(it.du), _idx: idx};
+      return {id: validId(String(it.id || '')) || typeof it.id === 'number' ? String(it.id) : 'novo-' + idx, nome: cleanText(it.n, 300), embalagem: cleanText(it.e, 200), foto: validLinkFoto(it.f), preco: validLinkPrice(it.p), unidadesPorCaixa: validUnidadesCaixa(it.u), validadeProduto: validadeFromLink(it.v), modoItem: it.m === 1 ? 's' : 'q', categoria: cleanText(it.g, 60), esgotado: it.x === 1, duracaoMin: validDuracao(it.du), fotos: validFotos(it.fs), _idx: idx};
     }).filter(Boolean);
     if(!itens.length) throw new Error('invalid');
     /* Item desconhecido removido não desloca observação nem preço da
@@ -4306,16 +4368,23 @@ async function generateLink(){
   if(isDiogo() && pg.metodos.includes('boleto') && pg.boletoDias > BOLETO_DIAS_MAX && !confirm('Boleto acima de 7 dias deve ser consultado. Gerar o link mesmo assim?')) return;
   /* Foto adicionada no aparelho precisa subir antes do link: foto em
      data URL não viaja na cotação. Tenta enviar as pendentes agora. */
-  const fotosPendentes = draft.itens.filter(it => String(it.foto || '').startsWith('data:'));
+  const fotosPendentes = draft.itens.filter(it => fotosDe(it).some(f => String(f).startsWith('data:')));
   if(fotosPendentes.length && sbSession && sbReady()){
-    toast('Enviando ' + fotosPendentes.length + ' foto(s) para a nuvem...');
+    toast('Enviando foto(s) para a nuvem...');
     for(const it of fotosPendentes){
-      const blob = dataUrlToBlob(it.foto);
-      const pub = blob ? await uploadProductPhotoToStorage(blob, it.id).catch(() => '') : '';
-      if(pub){ it.foto = pub; const p = findProduct(it.id); if(p) p.foto = pub; }
+      const nova = [];
+      for(const f of fotosDe(it)){
+        if(String(f).startsWith('data:')){
+          const blob = dataUrlToBlob(f);
+          const pub = blob ? await uploadProductPhotoToStorage(blob, it.id).catch(() => '') : '';
+          nova.push(pub || f);
+        } else nova.push(f);
+      }
+      aplicarFotos(it, nova);
+      const p = findProduct(it.id); if(p) aplicarFotos(p, nova);
     }
     saveDb(); saveDraft(); renderDraft();
-    const restantes = draft.itens.filter(it => String(it.foto || '').startsWith('data:')).length;
+    const restantes = draft.itens.reduce((n, it) => n + fotosDe(it).filter(f => String(f).startsWith('data:')).length, 0);
     if(restantes && !confirm(restantes + ' foto(s) não subiram para a nuvem e não vão aparecer para o cliente. Gere o link mesmo assim ou cancele e confira sua conexão/login.')) return;
   }
   const data = buildQuoteDataV2();
@@ -4552,6 +4621,7 @@ function catalogoCustomOverride(id){
   const saved = findProduct(id);
   if(!cat || !saved) return null;
   const igual = (saved.nome || '') === (cat.nome || '') && (saved.embalagem || '') === (cat.embalagem || '') &&
+    fotosDe(saved).length <= 1 &&
     !saved.esgotado && (!usaServicos() || (!saved.categoria && !saved.duracaoMin));
   if(igual && (saved.foto || '') === (cat.foto || '')) return null;
   /* Foto da galeria não viaja; com todo o resto igual, compacto. Com
@@ -4562,6 +4632,7 @@ function catalogoCustomOverride(id){
   if(saved.esgotado) obj.x = 1;
   if(usaServicos() && saved.duracaoMin) obj.du = saved.duracaoMin;
   const u = validUnidadesCaixa(saved.unidadesPorCaixa); if(u) obj.u = u;
+  const fs = fotosParaLink(saved); if(fs) obj.fs = fs;
   return obj;
 }
 function buildCatalogoData(lista, tipo){
@@ -4592,6 +4663,7 @@ function buildCatalogoData(lista, tipo){
       if(prd.esgotado) obj.x = 1;
       if(usaServicos() && prd.duracaoMin) obj.du = prd.duracaoMin;
       const u = validUnidadesCaixa(prd.unidadesPorCaixa); if(u) obj.u = u;
+      const fs = fotosParaLink(prd); if(fs) obj.fs = fs;
       if(itemMode(prd.id) === 's') obj.m = 1;
       ovs.push(obj);
     });
@@ -4621,6 +4693,7 @@ function buildCatalogoData(lista, tipo){
         if(prd.esgotado) obj.x = 1;
         if(usaServicos() && prd.duracaoMin) obj.du = prd.duracaoMin;
         const u = validUnidadesCaixa(prd.unidadesPorCaixa); if(u) obj.u = u;
+        const fs = fotosParaLink(prd); if(fs) obj.fs = fs;
         if(itemMode(id) === 's') obj.m = 1;
         if(isPromo){ const pr = promoPriceOf(lista, id); if(pr != null) obj.p = Math.round(pr * 100); const cx = promoCaixaOf(lista, id); if(cx != null) obj.pc = Math.round(cx * 100); const vv = promoValidadeOf(lista, id); if(vv) obj.v = validadeToLink(vv); const oo = promoObsOf(lista, id); if(oo) obj.ob = oo; }
         customs.push(obj);
@@ -4714,17 +4787,24 @@ async function fetchShortLink(code){
   finally{ clearTimeout(timer); }
 }
 async function subirFotosPendentes(produtos){
-  const pendentes = produtos.filter(p => p && String(p.foto || '').startsWith('data:'));
-  if(!pendentes.length) return 0;
-  if(!sbSession || !sbReady()) return pendentes.length;
-  toast('Enviando ' + pendentes.length + ' foto(s) do aparelho para a nuvem...');
+  const pendentes = produtos.filter(p => p && fotosDe(p).some(f => String(f).startsWith('data:')));
+  const totalData = pendentes.reduce((n, p) => n + fotosDe(p).filter(f => String(f).startsWith('data:')).length, 0);
+  if(!totalData) return 0;
+  if(!sbSession || !sbReady()) return totalData;
+  toast('Enviando ' + totalData + ' foto(s) do aparelho para a nuvem...');
   for(const p of pendentes){
-    const blob = dataUrlToBlob(p.foto);
-    const pub = blob ? await uploadProductPhotoToStorage(blob, p.id).catch(() => '') : '';
-    if(pub) p.foto = pub;
+    const lista = fotosDe(p), nova = [];
+    for(const f of lista){
+      if(String(f).startsWith('data:')){
+        const blob = dataUrlToBlob(f);
+        const pub = blob ? await uploadProductPhotoToStorage(blob, p.id).catch(() => '') : '';
+        nova.push(pub || f);
+      } else nova.push(f);
+    }
+    aplicarFotos(p, nova);
   }
   saveDb();
-  return pendentes.filter(p => String(p.foto || '').startsWith('data:')).length;
+  return pendentes.reduce((n, p) => n + fotosDe(p).filter(f => String(f).startsWith('data:')).length, 0);
 }
 async function catalogoLinkCurto(lista, tipo){
   if(!podeGerarLinkNovo()) return ''; /* Rodada 62: catálogo e promoção */
@@ -5048,11 +5128,22 @@ function savePromocaoEditor(){
   toast('Promoção "' + nome + '" salva.');
 }
 /* ---- produtos: novo / editar / excluir ---- */
-let pendingImage = '';
+let pendingImage = '', pendingFotos = [];
+function renderModalFotos(){
+  const box = $('#m-fotos'); if(!box) return;
+  box.innerHTML = pendingFotos.map((f, i) =>
+    '<div class="m-foto"><img src="' + esc(f) + '" alt="Foto ' + (i + 1) + '">' +
+    '<span class="small muted">' + (i === 0 ? 'Capa' : 'Foto ' + (i + 1)) + '</span><br>' +
+    (i > 0 ? '<button type="button" class="btn ghost" data-action="m-foto-capa" data-idx="' + i + '">Virar capa</button>' : '') +
+    '<button type="button" class="btn ghost" data-action="m-foto-remover" data-idx="' + i + '">Remover</button></div>').join('') ||
+    '<span class="small muted">Nenhuma foto ainda.</span>';
+  const info = $('#m-fotos-info');
+  if(info) info.textContent = pendingFotos.length + ' de ' + MAX_FOTOS + ' fotos. A primeira é a capa; o cliente desliza para ver as outras no link.';
+}
 function openProductModal(id){
   const p = id ? findProduct(id) : {id: '', nome: '', embalagem: '', foto: ''};
   if(!p && id) return;
-  pendingImage = '';
+  pendingImage = ''; pendingFotos = fotosDe(p);
   $('#modal-root').innerHTML =
     '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>' + (id ? 'Editar produto' : 'Novo produto') + '</h2>' +
     '<div class="field"><label for="m-product-name">Nome do produto</label><input id="m-product-name" value="' + esc(p.nome) + '" placeholder="Nome completo, sem cortar"></div>' +
@@ -5063,13 +5154,26 @@ function openProductModal(id){
     '<div class="field"><label for="m-product-caixa">Unidades por caixa (opcional)</label><input id="m-product-caixa" type="text" inputmode="numeric" value="' + (validUnidadesCaixa(p.unidadesPorCaixa) || '') + '" placeholder="Ex.: 12"></div>' +
     '<div class="field"><label for="m-product-image">URL da imagem</label><input id="m-product-image" value="' + esc(p.foto || '') + '" placeholder="https://..." data-input="modal-image"></div>' +
     '<div class="field"><span class="lbl">Buscar a foto no Google Imagens</span><div class="btn-row"><button type="button" class="btn secondary small" data-action="open-google-images-modal">Buscar no Google Imagens</button><button type="button" class="btn secondary small" data-action="use-modal-photo" data-id="' + esc(p.id) + '">Usar esta imagem</button></div><span class="small muted">Abra a busca, toque e segure na foto (ou clique com o botão direito no computador) e escolha “Copiar endereço da imagem”. Cole o endereço no campo “URL da imagem” acima, confira a prévia e toque em “Usar esta imagem”. Use somente a foto do produto exato, com a mesma marca e a mesma embalagem. Nunca use a foto de outro produto ou uma ilustração gerada.</span></div>' +
-    '<div class="field"><label for="m-product-file">Ou selecione uma imagem do dispositivo</label><input id="m-product-file" type="file" accept="image/*"><span class="small muted">A imagem fica guardada neste navegador.</span></div>' +
+    '<div class="field"><label for="m-product-file">Fotos do produto ou serviço (até ' + MAX_FOTOS + ')</label><input id="m-product-file" type="file" accept="image/*" multiple><span class="small muted">Da galeria: pode escolher mais de uma de uma vez — frente, traseira e interior, por exemplo. A primeira foto é a capa.</span>' +
+    '<div class="btn-row" style="margin-top:8px"><button type="button" class="btn secondary small" data-action="m-foto-add-url">Adicionar foto pelo endereço acima</button></div>' +
+    '<div id="m-fotos" class="m-fotos"></div><span class="small muted" id="m-fotos-info"></span></div>' +
     '<div id="m-image-preview" class="product-image" style="height:110px">' + (p.foto ? '<img src="' + esc(p.foto) + '" alt="prévia">' : '<span class="no-photo">SEM FOTO</span>') + '</div>' +
     '<div class="modal-actions"><button class="btn ghost" data-action="close-modal">Cancelar</button><button class="btn" data-action="save-product" data-id="' + esc(p.id) + '">Salvar produto</button></div></div></div>';
+  renderModalFotos();
   const fileInput = $('#m-product-file');
   fileInput.addEventListener('change', e => {
-    const f = e.target.files && e.target.files[0]; if(!f) return;
-    compressImageFile(f, dataUrl => { pendingImage = dataUrl; $('#m-image-preview').innerHTML = '<img src="' + pendingImage + '" alt="prévia">'; });
+    const files = Array.from(e.target.files || []); if(!files.length) return;
+    if(!confirm('Você confirma que tem direito de usar estas imagens e as marcas que aparecem nelas?')){ e.target.value = ''; return; }
+    files.forEach(f => {
+      if(pendingFotos.length >= MAX_FOTOS){ toast('Máximo de ' + MAX_FOTOS + ' fotos por produto.'); return; }
+      compressImageFile(f, dataUrl => {
+        if(pendingFotos.length >= MAX_FOTOS){ toast('Máximo de ' + MAX_FOTOS + ' fotos por produto.'); return; }
+        pendingFotos.push(dataUrl); pendingImage = pendingFotos[0];
+        renderModalFotos();
+        $('#m-image-preview').innerHTML = '<img src="' + pendingFotos[0] + '" alt="prévia">';
+      });
+    });
+    e.target.value = '';
   });
   enhanceModal();
   if(!overlayOpen) pushOverlayState('modal');
@@ -5083,10 +5187,16 @@ async function saveProduct(id){
   let duracaoMin = Math.round(Number((($('#m-product-duracao') || {}).value)) || 0);
   if(duracaoMin && (duracaoMin < 5 || duracaoMin > 720)){ toast('Duração inválida. Informe entre 5 e 720 minutos, ou deixe em branco.'); return; }
   let foto = $('#m-product-image').value.trim();
-  if(pendingImage) foto = pendingImage;
+  /* Galeria (Rodada 69): a lista do modal manda. Endereço colado e ainda
+     não adicionado vira a capa, como era antes com uma foto só. */
+  let galeria = pendingFotos.slice(0, MAX_FOTOS);
+  if(foto && !galeria.includes(foto)) galeria = [foto, ...galeria.slice(1)].slice(0, MAX_FOTOS);
+  if(!galeria.length && pendingImage) galeria = [pendingImage];
+  foto = galeria[0] || '';
   const existente = id ? findProduct(id) : null;
-  if(foto && (!existente || existente.foto !== foto) &&
-     !confirm('Você confirma que tem direito de usar esta imagem e as marcas que aparecem nela? Imagens de terceiros sem autorização podem gerar reclamação e remoção.')) return;
+  const galeriaMudou = JSON.stringify(galeria) !== JSON.stringify(existente ? fotosDe(existente) : []);
+  if(galeria.length && galeriaMudou && !galeria.some(f => String(f).startsWith('data:')) &&
+     !confirm('Você confirma que tem direito de usar estas imagens e as marcas que aparecem nelas? Imagens de terceiros sem autorização podem gerar reclamação e remoção.')) return;
   if(!nome){ toast('Informe o nome do produto.'); return; }
   const caixaRaw = $('#m-product-caixa').value.trim();
   const caixa = validUnidadesCaixa(caixaRaw);
@@ -5096,28 +5206,37 @@ async function saveProduct(id){
      banco ou se o upload falhar, fica a data URL como hoje. */
   const pid = id || ('x' + uid());
   let fotoNuvem = false, fotoTentada = false;
-  if(foto && foto.startsWith('data:') && sbSession && sbReady() && sbUserId()){
+  if(galeria.some(f => String(f).startsWith('data:')) && sbSession && sbReady() && sbUserId()){
     fotoTentada = true;
-    const blob = dataUrlToBlob(foto);
-    if(blob){ const pub = await uploadProductPhotoToStorage(blob, pid).catch(() => ''); if(pub){ foto = pub; fotoNuvem = true; } }
+    const nova = [];
+    for(const f of galeria){
+      if(String(f).startsWith('data:')){
+        const blob = dataUrlToBlob(f);
+        const pub = blob ? await uploadProductPhotoToStorage(blob, pid).catch(() => '') : '';
+        if(pub) fotoNuvem = true;
+        nova.push(pub || f);
+      } else nova.push(f);
+    }
+    galeria = nova; foto = galeria[0] || '';
+    if(galeria.some(f => String(f).startsWith('data:'))) fotoNuvem = false;
   }
   if(id){
     const p = findProduct(id); if(!p) return;
-    p.nome = nome; p.embalagem = embalagem; p.foto = foto;
+    p.nome = nome; p.embalagem = embalagem; aplicarFotos(p, galeria);
     p.fotoRemoved = !foto; p.editado = true;
     if(categoria) p.categoria = categoria; else delete p.categoria;
     if(esgotado) p.esgotado = true; else delete p.esgotado;
     if(duracaoMin) p.duracaoMin = duracaoMin; else delete p.duracaoMin;
     if(caixa) p.unidadesPorCaixa = caixa; else delete p.unidadesPorCaixa;
   } else {
-    const np = {id: pid, nome, embalagem, foto};
+    const np = {id: pid, nome, embalagem, foto}; aplicarFotos(np, galeria);
     if(categoria) np.categoria = categoria;
     if(esgotado) np.esgotado = true;
     if(duracaoMin) np.duracaoMin = duracaoMin;
     if(caixa) np.unidadesPorCaixa = caixa;
     db.products.push(np);
   }
-  pendingImage = ''; saveDb(); closeModal(); renderCatalog(); renderDraft(); renderMissing();
+  pendingImage = ''; pendingFotos = []; saveDb(); closeModal(); renderCatalog(); renderDraft(); renderMissing();
   if(editorTipo === 'promocao' && editorId && !$('#promocao-editor').classList.contains('hidden')) renderPromocaoEditor();
   if(fotoNuvem) toast('Produto salvo. Foto enviada para a nuvem — ela aparece na página do cliente.');
   else if(fotoTentada) toast('Produto salvo neste aparelho, mas a foto não foi enviada para a nuvem. Ela não aparece na página do cliente por enquanto.', true);
@@ -5190,7 +5309,7 @@ function enhanceModal(){
 }
 function closeModal(){
   if($('#modal-root').innerHTML && overlayOpen === 'modal'){ overlayOpen = null; closeOverlayFromUI(); }
-  $('#modal-root').innerHTML = ''; pendingImage = '';
+  $('#modal-root').innerHTML = ''; pendingImage = ''; pendingFotos = [];
   updateBackButton();
   if(modalReturnFocus && document.contains(modalReturnFocus)) modalReturnFocus.focus();
   modalReturnFocus = null;
@@ -5945,7 +6064,7 @@ function decodeCatalogo(raw, tipo){
         itens.push({id: validId(String(obj.id || '')) || typeof obj.id === 'number' ? String(obj.id) : 'novo-' + idx,
           nome, embalagem: cleanText(obj.e, 200), foto: validLinkFoto(obj.f), preco: null,
           unidadesPorCaixa: validUnidadesCaixa(obj.u), modoItem: obj.m === 1 ? 's' : 'q',
-          categoria: cleanText(obj.g, 60), esgotado: obj.x === 1, duracaoMin: validDuracao(obj.du)});
+          categoria: cleanText(obj.g, 60), esgotado: obj.x === 1, duracaoMin: validDuracao(obj.du), fotos: validFotos(obj.fs)});
         return;
       }
       if(typeof obj.n === 'string' && obj.n) it.nome = cleanText(obj.n, 300);
@@ -5956,6 +6075,7 @@ function decodeCatalogo(raw, tipo){
       if(typeof obj.g === 'string') it.categoria = cleanText(obj.g, 60);
       if(obj.x === 1) it.esgotado = true;
       const du = validDuracao(obj.du); if(du) it.duracaoMin = du;
+      const fs = validFotos(obj.fs); if(fs.length > 1) aplicarFotos(it, fs);
     });
   } else {
     (Array.isArray(data.ids) ? data.ids : []).forEach(rawId => {
@@ -5967,7 +6087,7 @@ function decodeCatalogo(raw, tipo){
     });
     (Array.isArray(data.c) ? data.c : []).forEach((obj, idx) => {
       if(!obj || typeof obj !== 'object') throw new Error('invalid');
-      itens.push({id: validId(String(obj.id || '')) || typeof obj.id === 'number' ? String(obj.id) : 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: validLinkFoto(obj.f), preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), validadeProduto: validadeFromLink(obj.v), obs: cleanText(obj.ob, 200), _promoCents: obj.p != null ? obj.p : null, _caixaCents: obj.pc != null ? obj.pc : null, modoItem: obj.m === 1 ? 's' : 'q', categoria: cleanText(obj.g, 60), esgotado: obj.x === 1, duracaoMin: validDuracao(obj.du)});
+      itens.push({id: validId(String(obj.id || '')) || typeof obj.id === 'number' ? String(obj.id) : 'novo-' + idx, nome: cleanText(obj.n, 300), embalagem: cleanText(obj.e, 200), foto: validLinkFoto(obj.f), preco: null, unidadesPorCaixa: validUnidadesCaixa(obj.u), validadeProduto: validadeFromLink(obj.v), obs: cleanText(obj.ob, 200), _promoCents: obj.p != null ? obj.p : null, _caixaCents: obj.pc != null ? obj.pc : null, modoItem: obj.m === 1 ? 's' : 'q', categoria: cleanText(obj.g, 60), esgotado: obj.x === 1, duracaoMin: validDuracao(obj.du), fotos: validFotos(obj.fs)});
     });
   }
   /* Lista vazia (ex.: todos os produtos descontinuados) não joga erro
@@ -6070,7 +6190,13 @@ function renderCustomerItems(){
         '<button aria-label="Aumentar quantidade de ' + esc(p.nome) + '" data-action="qty" data-idx="' + i + '" data-delta="1">+</button>' +
         (up != null ? '<span class="subtotal" id="sub-' + i + '">' + money(sub) + '</span>' : '') + '<span class="units-line" id="units-' + i + '"></span></div>' +
         (showPriceReq ? '<label class="small" style="display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer;min-height:44px"><input type="checkbox" data-change="price-request" data-idx="' + i + '"' + (priceRequests[i] ? ' checked' : '') + ' style="width:24px;height:24px"> Quero saber o preço</label>' : '');
-    return catHead + '<article class="customer-item"><div class="product-image" data-action="open-lightbox" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Ampliar foto de ' + esc(p.nome) + '">' + photoHtml(p, true) + '</div>' +
+    const fotosCli = fotosDe(p);
+    const fotoCliHtml = fotosCli.length > 1
+      ? '<div class="galeria"><div class="galeria-trilho" data-galeria="' + i + '">' + fotosCli.map((f, fi) =>
+          '<div class="product-image" data-action="open-lightbox" data-id="' + esc(p.id) + '" data-foto-idx="' + fi + '" role="button" tabindex="0" aria-label="Ampliar foto ' + (fi + 1) + ' de ' + fotosCli.length + ' de ' + esc(p.nome) + '"><img src="' + esc(f) + '" alt="' + esc(p.nome) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer"></div>').join('') +
+        '</div><div class="galeria-pontos" aria-hidden="true">' + fotosCli.map((f, fi) => '<span class="' + (fi === 0 ? 'on' : '') + '"></span>').join('') + '</div></div>'
+      : '<div class="product-image" data-action="open-lightbox" data-id="' + esc(p.id) + '" role="button" tabindex="0" aria-label="Ampliar foto de ' + esc(p.nome) + '">' + photoHtml(p, true) + '</div>';
+    return catHead + '<article class="customer-item">' + fotoCliHtml +
     '<div style="min-width:0;flex:1"><h3>' + esc(p.nome) + '</h3><div class="muted small">' + esc(p.embalagem || '') + '</div>' +
     (!serv && validUnidadesCaixa(p.unidadesPorCaixa) ? '<div class="metric">Caixa com ' + validUnidadesCaixa(p.unidadesPorCaixa) + ' unidades</div>' : '') +
     (p.validadeProduto ? '<div class="metric">Validade: ' + formatValidade(p.validadeProduto) + '</div>' : '') +
@@ -6509,16 +6635,25 @@ document.addEventListener('click', e => {
     case 'close-modal': closeModal(); break;
     case 'open-google-images-modal': openGoogleImagesFromModal(); break;
     case 'use-modal-photo': useModalPhoto(id || ''); break;
+    case 'm-foto-add-url': { const url = $('#m-product-image').value.trim();
+      if(!/^https:\/\//i.test(url)){ toast('Cole um endereço de imagem válido, começando com https://'); break; }
+      if(pendingFotos.includes(url)){ toast('Esta foto já está na galeria.'); break; }
+      if(pendingFotos.length >= MAX_FOTOS){ toast('Máximo de ' + MAX_FOTOS + ' fotos por produto.'); break; }
+      pendingFotos.push(url); renderModalFotos(); toast('Foto adicionada à galeria.'); break; }
+    case 'm-foto-capa': { const i = Number(el.dataset.idx); if(i > 0 && pendingFotos[i]){ const f = pendingFotos.splice(i, 1)[0]; pendingFotos.unshift(f); renderModalFotos(); } break; }
+    case 'm-foto-remover': { const i = Number(el.dataset.idx); pendingFotos.splice(i, 1); renderModalFotos(); break; }
+    case 'lightbox-prev': lightboxNav(-1); break;
+    case 'lightbox-next': lightboxNav(1); break;
     case 'save-product': saveProduct(id || ''); break;
     case 'add-to-draft': addToDraft(id); break;
-    case 'open-lightbox': openLightbox(id); break;
+    case 'open-lightbox': openLightbox(id, Number(el.dataset.fotoIdx || 0)); break;
     case 'remove-product-photo': removeProductPhoto(id); break;
     case 'remove-unidades-caixa': removeUnidadesCaixa(id); break;
     case 'delete-product': deleteProduct(id); break;
     case 'restore-product': restoreProduct(id); break;
     case 'use-missing-photo': useMissingPhoto(id, el); break;
     case 'remove-from-draft': removeFromDraft(id); break;
-    case 'draft-photo-remove': { const it = draft.itens.find(x => String(x.id) === String(id)); if(it){ it.foto = ''; const p = findProduct(id); if(p){ p.foto = ''; p.fotoRemoved = true; p.editado = true; saveDb(); } saveDraft(); renderDraft(); renderCatalog(); toast('Foto removida do painel e do catálogo.'); } break; }
+    case 'draft-photo-remove': { const it = draft.itens.find(x => String(x.id) === String(id)); if(it){ aplicarFotos(it, []); const p = findProduct(id); if(p){ aplicarFotos(p, []); p.fotoRemoved = true; p.editado = true; saveDb(); } saveDraft(); renderDraft(); renderCatalog(); toast('Foto removida do painel e do catálogo.'); } break; }
     case 'draft-mode': setDraftMode(id, el.dataset.mode); break;
     case 'editor-mode': setEditorMode(id, el.dataset.mode); break;
     case 'save-servico': saveServicoSettings(); break;
@@ -6717,7 +6852,7 @@ buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo,
  waNumber, validLinkFoto, saveOrderRecord, sendWhatsApp, resetCustomerState, previewGenerated, openPreview, closePreview, agendamentoValido, setDraftPrice, usaServicos, sbSettingsRow, sbRebuildFromServer, pedidoSetStatus, pedidoDelete, revokeQuoteLink, fetchShortLink, get previewMode(){ return previewMode; }, get customerData(){ return customerData; },
  get sbSession(){ return sbSession; }, get sbStatusText(){ return sbStatusText; },
  assinaturaFlagLigada, assinaturaFlagServidorLigada, atualizarFlagAssinaturaServidor, estadoAssinatura, assinaturaBloqueiaLinkNovo, podeGerarLinkNovo, iniciarDegustacaoSeLigado,
- aceiteTermosOk, pedirAceiteTermos, produtoMetaAtual, validProdutoMeta, limparToast, renderSellerInfo,
+ aceiteTermosOk, pedirAceiteTermos, produtoMetaAtual, validProdutoMeta, fotosDe, aplicarFotos, validFotos, fotosParaLink, buildQuoteDataV2, buildCatalogoData, decodeQuote, decodeCatalogo, limparToast, renderSellerInfo,
  validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora,
  podeCancelarAssinatura, confirmarCancelamentoAssinatura, cancelarAssinaturaOnline, atualizarAssinaturaServidor,
  assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
