@@ -354,9 +354,24 @@ export async function handler(reqIn) {
     let resultado = "registrado";
     const valorCentavos = valorDoRecurso(topico, recurso, preapproval);
     const planoDoValor = PLANOS_POR_VALOR[valorCentavos] || null;
-    const valorConfere = !!planoDoValor && (!planoRef || planoDoValor.codigo === planoRef ||
-      planoDoValor.codigo === atual.plano_pendente || planoDoValor.codigo === atual.plano_assinatura ||
-      (atual.mp_preapproval_id && preapprovalId && String(atual.mp_preapproval_id) === String(preapprovalId)));
+    /* Rodada 74: com lojas extras o valor e plano + 2900/extra. O
+       esperado vem do estado gravado pelo servidor (valor_centavos /
+       lojas_extras), nunca do corpo do webhook. Sem extras, regra de
+       sempre. */
+    const extrasGravadas = Math.max(0, Math.floor(Number(atual.lojas_extras) || 0));
+    const basePlano = {individual:5900,equipe:9900,empresa:14900};
+    const valoresEsperados = new Set();
+    if (Number(atual.valor_centavos) > 0) valoresEsperados.add(Math.round(Number(atual.valor_centavos)));
+    for (const cod of [atual.plano_assinatura, atual.plano_pendente, planoRef]) {
+      if (basePlano[cod]) valoresEsperados.add(basePlano[cod] + 2900 * extrasGravadas);
+    }
+    const valorConfere = (extrasGravadas > 0
+      ? valoresEsperados.has(valorCentavos)
+      : !!planoDoValor && (!planoRef || planoDoValor.codigo === planoRef ||
+        planoDoValor.codigo === atual.plano_pendente || planoDoValor.codigo === atual.plano_assinatura ||
+        (atual.mp_preapproval_id && preapprovalId && String(atual.mp_preapproval_id) === String(preapprovalId))))
+      || (extrasGravadas === 0 && valoresEsperados.has(valorCentavos) &&
+        atual.mp_preapproval_id && preapprovalId && String(atual.mp_preapproval_id) === String(preapprovalId));
 
     const concederPeriodo = (baseData, pagamentoId) => {
       /* Cobrança aprovada antes do fim da degustação (não deveria, o
@@ -371,7 +386,13 @@ export async function handler(reqIn) {
       mudanca.assinatura_ativa_ate = maiorData(atual.assinatura_ativa_ate, fim);
       mudanca.carencia_ate = null;
       if (pagamentoId) mudanca.mp_ultimo_pagamento_id = String(pagamentoId);
-      if (planoDoValor && atual.plano_pendente && planoDoValor.codigo === atual.plano_pendente) {
+      if (extrasGravadas > 0) {
+        /* Mantem plano/extras gravados; o valor pago ja conferiu. */
+        mudanca.plano_assinatura = atual.plano_pendente || atual.plano_assinatura || "individual";
+        mudanca.limite_vendedores = atual.limite_vendedores || {individual:1,equipe:3,empresa:5}[mudanca.plano_assinatura] || 1;
+        mudanca.valor_centavos = valorCentavos; mudanca.lojas_extras = extrasGravadas;
+        mudanca.plano_pendente = null; mudanca.plano_pendente_em = null;
+      } else if (planoDoValor && atual.plano_pendente && planoDoValor.codigo === atual.plano_pendente) {
         mudanca.plano_assinatura = planoDoValor.codigo; mudanca.limite_vendedores = planoDoValor.limite;
         mudanca.valor_centavos = valorCentavos; mudanca.plano_pendente = null; mudanca.plano_pendente_em = null;
       } else if (planoDoValor && !atual.plano_pendente) {

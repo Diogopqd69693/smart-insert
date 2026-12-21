@@ -42,6 +42,10 @@ const TABLES = [
   "produtos_custom",
   "ultimos_precos",
   "configuracoes",
+  /* Rodada 74: todas as lojas da conta e a equipe/convites delas. */
+  "empresa_convites",
+  "empresa_membros",
+  "lojas",
 ];
 
 function env(name: string): string {

@@ -371,6 +371,7 @@ body{font-size:16px;letter-spacing:-.01em}
   <div class="brand"><img id="brand-logo" class="brand-logo hidden" alt="Logo">
   <div><strong>SMART INSERT</strong><small>Cotações e pedidos</small></div></div>
   <div class="seller" id="seller-line"><strong>Olá, Diogo</strong><br><span class="seller-sub">WhatsApp (21) 96495-1774</span></div>
+  <button id="loja-switch" class="back-btn hidden" data-action="ver-lojas" aria-label="Trocar de loja">Loja ▾</button>
   <button id="logout-btn" class="back-btn hidden" data-action="logout">Sair</button>
 </div></header>
 <div class="wrap">
@@ -607,6 +608,11 @@ body{font-size:16px;letter-spacing:-.01em}
     </div>
     <p class="small" style="margin:14px 0 4px"><strong>Prévia de como será enviada:</strong></p>
     <div class="link-box" style="margin-top:0"><p class="small" id="custom-preview-promocao" style="margin:0;white-space:pre-line"></p></div>
+  </div>
+  <div class="panel"><h2>Minhas lojas</h2>
+    <p class="muted small" style="margin:6px 0 12px">Trabalha com mais de um segmento? Cada loja tem nome, logo, tema, WhatsApp, catálogo, clientes, cotações, promoções e pedidos próprios — nada se mistura. A primeira loja está no seu plano; cada loja extra custa <strong>+R$ 29/mês</strong> na mesma assinatura. Na degustação de 7 dias você já pode testar a segunda loja.</p>
+    <div id="minhas-lojas-resumo" class="small" style="margin-bottom:10px"></div>
+    <div class="btn-row"><button class="btn secondary" data-action="ver-lojas">Minhas lojas — criar ou trocar</button></div>
   </div>
   <div class="panel"><h2>Meus dados</h2>
     <p class="muted small" style="margin:6px 0 12px">Nome, WhatsApp e logo que aparecem na página do cliente. Os pedidos chegam no WhatsApp de recebimento. O padrão é o Diogo.</p>
@@ -1560,8 +1566,18 @@ const PLANOS_ASSINATURA = {
 };
 let planoEscolhidoAssinatura = 'individual';
 function planoAssinaturaAtual(){ const a=assinaturaAtual(); return PLANOS_ASSINATURA[a && a.planoAssinatura] || PLANOS_ASSINATURA.individual; }
-function aceiteAssinaturaDoc(plano){ return plano==='individual' ? ASSINATURA_ACEITE_DOCUMENTO : 'assinatura-smart-insert-' + plano + '-v2'; }
+/* Rodada 74: cada loja extra ativa soma R$ 29/mes ao plano, na mesma
+   assinatura. O valor que vale e o derivado no servidor contando as
+   lojas extras ativas; aqui e so a tela mostrando o mesmo calculo
+   antes do aceite. Sem loja extra, documento/texto/valor sao os de
+   sempre, letra por letra. */
+const LOJA_EXTRA_PRECO = 29;
+function lojasExtrasAtivas(){ try{ return (lojasLista().filter(l => l.id !== 'principal' && !l.arquivadaEm)).length; }catch(e){ return 0; } }
+function precoAssinaturaTotal(plano){ const pl=PLANOS_ASSINATURA[plano]||PLANOS_ASSINATURA.individual; return pl.preco + LOJA_EXTRA_PRECO * lojasExtrasAtivas(); }
+function aceiteAssinaturaDoc(plano){ if(lojasExtrasAtivas() > 0) return 'assinatura-smart-insert-lojas-v3'; return plano==='individual' ? ASSINATURA_ACEITE_DOCUMENTO : 'assinatura-smart-insert-' + plano + '-v2'; }
 function aceiteAssinaturaTexto(plano){ const pl=PLANOS_ASSINATURA[plano]||PLANOS_ASSINATURA.individual;
+  const extras = lojasExtrasAtivas();
+  if(extras > 0) return 'Aceito assinar o Smart Insert plano ' + pl.rotulo + ' (até ' + pl.limite + ' pessoa(s)) por R$ ' + pl.preco + ',00 por mês, mais ' + extras + ' loja(s) extra(s) a R$ 29,00 por mês cada, total de R$ ' + (pl.preco + 29 * extras) + ',00 por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; se a degustação já tiver acabado, a primeira cobrança acontece ao autorizar o pagamento no Mercado Pago. Depois, o total por mês no meio de pagamento autorizado, com renovação automática. Criar ou restaurar loja extra soma R$ 29,00 por mês a partir da próxima cobrança; arquivar loja extra tira R$ 29,00 por mês a partir da próxima cobrança, sem apagar os dados dela. Posso cancelar a assinatura em um clique e continuo com acesso até o fim do período já pago; meus dados e os links já enviados não são apagados pelo cancelamento.';
   if(pl.codigo==='individual') return ASSINATURA_ACEITE_TEXTO;
   return 'Aceito assinar o Smart Insert plano ' + pl.rotulo + ' (até ' + pl.limite + ' pessoas) por R$ ' + pl.preco + ',00 por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; depois, todo mês no meio de pagamento autorizado. Troca de plano: subir libera as vagas na hora e o valor novo entra na próxima cobrança; descer vale a partir da próxima cobrança. Posso cancelar e continuo com acesso até o fim do período já pago; dados e links já enviados não são apagados.'; }
 const ASSINATURA_DEGUSTACAO_DIAS = 7;
@@ -1869,28 +1885,32 @@ function mostrarTelaAssinatura(semAtualizar){
   const planoAtual = planoAssinaturaAtual();
   if(!planoEscolhidoAssinatura || !PLANOS_ASSINATURA[planoEscolhidoAssinatura]) planoEscolhidoAssinatura = planoAtual.codigo;
   const planoSel = PLANOS_ASSINATURA[planoEscolhidoAssinatura];
+  const extrasLoja = lojasExtrasAtivas();
+  const precoTotalSel = planoSel.preco + LOJA_EXTRA_PRECO * extrasLoja;
+  const precoTotalAtual = planoAtual.preco + LOJA_EXTRA_PRECO * extrasLoja;
   const membro = souMembroEquipe();
   const cartoesPlanos = Object.values(PLANOS_ASSINATURA).map(pl =>
     '<label style="display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border,#ddd);border-radius:12px;padding:10px;min-height:44px">' +
     '<input type="radio" name="plano-assinatura" value="' + pl.codigo + '"' + (pl.codigo===planoSel.codigo?' checked':'') + ' data-change="plano-assinatura" style="width:22px;height:22px;margin-top:2px">' +
     '<span><strong>' + pl.rotulo + ' — R$ ' + pl.preco + '/mês</strong><br><span class="muted">' + pl.texto + ', cada um no seu aparelho, mesmo catálogo e pedidos.</span></span></label>').join('') +
     '<p style="margin:0" class="muted">Mais de 5 pessoas? Fale no <a href="https://wa.me/' + DIOGO_WHATSAPP + '" target="_blank" rel="noopener">WhatsApp</a>. Na degustação de 7 dias a equipe completa já pode usar; o plano é escolhido ao pagar.</p>' +
-    '<div class="btn-row"><button class="btn secondary small" data-action="ver-equipe">Equipe da loja</button></div>';
+    (extrasLoja ? '<p style="margin:0"><strong>' + extrasLoja + ' loja(s) extra(s) ativa(s): +R$ ' + (LOJA_EXTRA_PRECO * extrasLoja) + '/mês</strong> sobre o plano, na mesma assinatura.</p>' : '') +
+    '<div class="btn-row"><button class="btn secondary small" data-action="ver-equipe">Equipe da loja</button><button class="btn secondary small" data-action="ver-lojas">Minhas lojas</button></div>';
   const pagamento = membro
     ? '<p style="margin:0">Você faz parte da equipe desta loja. Quem paga e cancela a assinatura é o dono; você usa tudo normalmente no seu aparelho.</p>'
     : !online
     ? '<p style="margin:0">Pagamento online em breve: hoje o botão abaixo só registra o seu aceite e abre o WhatsApp do Smart Insert para concluir. <strong>Nada é cobrado agora</strong> e nenhuma assinatura é criada sem o seu aceite.</p>'
     : primeira
-      ? '<p style="margin:0">Pagamento pelo Mercado Pago: você autoriza o cartão lá e <strong>nada é cobrado agora</strong>. A primeira cobrança de R$ ' + planoSel.preco + ' acontece em <strong>' + fmtDate(primeira) + '</strong>, no fim da degustação, e depois todo mês até cancelar. Cancelando antes dessa data, nada é cobrado. Use no Mercado Pago o mesmo e-mail da sua conta Smart Insert. Nenhuma assinatura é criada sem o seu aceite.</p>'
-      : '<p style="margin:0">Pagamento pelo Mercado Pago: <strong>nada é cobrado nesta tela</strong>. A primeira cobrança de R$ ' + planoSel.preco + ' acontece ao autorizar o pagamento no Mercado Pago, e depois todo mês até cancelar. Use no Mercado Pago o mesmo e-mail da sua conta Smart Insert. Nenhuma assinatura é criada sem o seu aceite.</p>';
+      ? '<p style="margin:0">Pagamento pelo Mercado Pago: você autoriza o cartão lá e <strong>nada é cobrado agora</strong>. A primeira cobrança de R$ ' + precoTotalSel + ' acontece em <strong>' + fmtDate(primeira) + '</strong>, no fim da degustação, e depois todo mês até cancelar. Cancelando antes dessa data, nada é cobrado. Use no Mercado Pago o mesmo e-mail da sua conta Smart Insert. Nenhuma assinatura é criada sem o seu aceite.</p>'
+      : '<p style="margin:0">Pagamento pelo Mercado Pago: <strong>nada é cobrado nesta tela</strong>. A primeira cobrança de R$ ' + precoTotalSel + ' acontece ao autorizar o pagamento no Mercado Pago, e depois todo mês até cancelar. Use no Mercado Pago o mesmo e-mail da sua conta Smart Insert. Nenhuma assinatura é criada sem o seu aceite.</p>';
   $('#modal-root').innerHTML =
     '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>' +
     (acabou ? 'Sua degustação grátis acabou' : 'Assinatura do Smart Insert') + '</h2>' +
-    '<p style="margin:6px 0"><strong style="font-size:22px">' + planoSel.rotulo + ' — R$ ' + planoSel.preco + '/mês</strong> <span class="muted">' + planoSel.texto + '</span></p>' + cartoesPlanos +
+    '<p style="margin:6px 0"><strong style="font-size:22px">' + planoSel.rotulo + ' — R$ ' + precoTotalSel + '/mês</strong> <span class="muted">' + planoSel.texto + '</span></p>' + cartoesPlanos +
     '<div class="small" style="display:grid;gap:8px">' +
     '<p style="margin:0">Com a assinatura, você continua gerando links novos de cotação, catálogo e promoção, sem limite de links.</p>' +
     '<p style="margin:0">Seus dados continuam salvos e os links já enviados continuam funcionando, assinando ou não.</p>' +
-    (membro ? pagamento : gerenciar ? '<p style="margin:0">Sua assinatura está ativa até <strong>' + fmtDate(e.assinatura.assinaturaAtivaAte) + '</strong> e renova por R$ ' + planoAtual.preco + '/mês no Mercado Pago.</p>' : pagamento) +
+    (membro ? pagamento : gerenciar ? '<p style="margin:0">Sua assinatura está ativa até <strong>' + fmtDate(e.assinatura.assinaturaAtivaAte) + '</strong> e renova por R$ ' + precoTotalAtual + '/mês no Mercado Pago.</p>' : pagamento) +
     ((e.assinatura && e.assinatura.degustacaoRepetida && acabou)
       ? '<p style="margin:0"><strong>Este aparelho já usou a degustação grátis.</strong> Por isso esta conta não ganha outra degustação — mas você pode assinar agora e usar tudo normalmente. Se for aparelho compartilhado da loja e outra pessoa já usou a degustação aqui, fale com a gente pelo <a href="https://wa.me/' + DIOGO_WHATSAPP + '" target="_blank" rel="noopener">WhatsApp de suporte</a> que resolvemos sem punir ninguém.</p>'
       : '') +
@@ -1898,10 +1918,10 @@ function mostrarTelaAssinatura(semAtualizar){
     '</div>' +
     (membro
       ? '<div class="modal-actions"><button class="btn secondary" data-action="close-modal">Fechar</button></div></div></div>'
-      : '<label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0;min-height:44px"><input type="checkbox" id="assinatura-aceite" style="width:22px;height:22px;margin-top:2px"><span class="small">Li e aceito assinar o Smart Insert ' + planoSel.rotulo + ' por R$ ' + planoSel.preco + '/mês, até cancelar. Sei que nada é cobrado nesta tela.</span></label>' +
+      : '<label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0;min-height:44px"><input type="checkbox" id="assinatura-aceite" style="width:22px;height:22px;margin-top:2px"><span class="small">Li e aceito assinar o Smart Insert ' + planoSel.rotulo + ' por R$ ' + precoTotalSel + '/mês, até cancelar. Sei que nada é cobrado nesta tela.</span></label>' +
         '<div id="assinatura-erro" class="small" style="margin-top:10px"></div>' +
         '<div class="modal-actions"><button class="btn secondary" data-action="close-modal">Agora não</button>' +
-        '<button class="btn" data-action="assinar-agora">' + (membro ? 'Entendi' : online ? 'Assinar ' + planoSel.rotulo + ' por R$ ' + planoSel.preco + '/mês' : 'Assinar — falar no WhatsApp') + '</button></div></div></div>');
+        '<button class="btn" data-action="assinar-agora">' + (membro ? 'Entendi' : online ? 'Assinar ' + planoSel.rotulo + ' por R$ ' + precoTotalSel + '/mês' : 'Assinar — falar no WhatsApp') + '</button></div></div></div>');
   enhanceModal();
   if(!overlayOpen) pushOverlayState('modal');
 }
@@ -2046,7 +2066,7 @@ function assinarWhatsApp(){
   registrarAceiteAssinaturaLocal();
   const empresa = sellerName() ? ' (' + sellerName() + ')' : '';
   const plW = PLANOS_ASSINATURA[planoEscolhidoAssinatura] || PLANOS_ASSINATURA.individual;
-  const msg = 'Olá! Quero assinar o Smart Insert ' + plW.rotulo + ' por R$ ' + plW.preco + '/mês' + empresa + '. Acabei de registrar o aceite no aplicativo.';
+  const msg = 'Olá! Quero assinar o Smart Insert ' + plW.rotulo + ' por R$ ' + precoAssinaturaTotal(plW.codigo) + '/mês' + (lojasExtrasAtivas() ? ' (plano R$ ' + plW.preco + ' + ' + lojasExtrasAtivas() + ' loja(s) extra(s) a R$ 29)' : '') + empresa + '. Acabei de registrar o aceite no aplicativo.';
   toast('Aceite registrado. Nada foi cobrado — conclua pelo WhatsApp.');
   location.href = 'https://wa.me/' + DIOGO_WHATSAPP + '?text=' + encodeURIComponent(msg);
   return true;
@@ -2071,6 +2091,7 @@ async function assinarOnline(){
     if(!ok) throw new Error('Sua sessão expirou. Entre de novo para assinar, ou fale pelo WhatsApp.');
     const planoSel = PLANOS_ASSINATURA[planoEscolhidoAssinatura] || PLANOS_ASSINATURA.individual;
     const hash = await sha256Hex(aceiteAssinaturaDoc(planoSel.codigo) + '\n' + aceiteAssinaturaTexto(planoSel.codigo));
+    const precoTotalSel = precoAssinaturaTotal(planoSel.codigo);
     if(!hash) throw new Error('Não foi possível registrar o aceite neste aparelho. Nada foi cobrado; fale pelo WhatsApp.');
     const c = sbConfig();
     const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -2080,7 +2101,7 @@ async function assinarOnline(){
       r = await fetch(c.url + '/functions/v1/criar-assinatura', {method: 'POST',
         headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': 'application/json'},
         body: JSON.stringify({aceite_expresso: true, documento: aceiteAssinaturaDoc(planoSel.codigo),
-          documento_hash: hash, valor_centavos: planoSel.preco * 100, plano_assinatura: planoSel.codigo}),
+          documento_hash: hash, valor_centavos: precoTotalSel * 100, plano_assinatura: planoSel.codigo}),
         signal: ctrl ? ctrl.signal : undefined});
     }finally{ if(timer) clearTimeout(timer); }
     const data = await r.json().catch(() => ({}));
@@ -2104,7 +2125,7 @@ async function assinarOnline(){
     if(erroBox) erroBox.innerHTML = '<p style="margin:0 0 8px">' + esc(msg) + '</p>' +
       '<button class="btn secondary small" data-action="assinar-whatsapp">Assinar — falar no WhatsApp</button>';
     toast(msg, true);
-    if(btn){ btn.disabled = false; btn.textContent = 'Assinar por R$ ' + planoSel.preco + '/mês'; }
+    if(btn){ btn.disabled = false; btn.textContent = 'Assinar por R$ ' + precoAssinaturaTotal(planoEscolhidoAssinatura) + '/mês'; }
     return false;
   }
 }
@@ -2125,14 +2146,14 @@ async function mostrarTelaEquipe(){
   try{
     const d = await chamarEquipe({acao:'listar'});
     const dono = d.papel !== 'membro';
-    const membros = (d.membros || []).map(m =>
+    const membros = (d.membros || []).filter(m => !m.loja_id || m.loja_id === 'todas' || m.loja_id === lojaAtivaId()).map(m =>
       '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--border,#ddd);padding:8px 0"><span>' + esc(m.email || 'Pessoa da equipe') + '</span>' +
       (dono ? '<button class="btn danger small" data-action="equipe-remover" data-id="' + esc(m.membro_id) + '">Remover</button>' : '') + '</div>').join('') || '<p class="muted">Ninguém além de você por enquanto.</p>';
     const convites = (d.convites || []).map(c =>
       '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--border,#ddd);padding:8px 0"><span>Convite: ' + esc(c.email) + '</span>' +
       '<button class="btn secondary small" data-action="equipe-revogar" data-id="' + esc(c.id) + '">Revogar</button></div>').join('');
     $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Equipe da loja</h2>' +
-      '<p style="margin:6px 0">Plano <strong>' + esc((PLANOS_ASSINATURA[d.plano_assinatura]||{}).rotulo || 'Individual') + '</strong> — até ' + d.limite_vendedores + ' pessoa(s). Todos veem o mesmo catálogo, clientes e pedidos, cada um no seu aparelho.</p>' +
+      '<p style="margin:6px 0">Plano <strong>' + esc((PLANOS_ASSINATURA[d.plano_assinatura]||{}).rotulo || 'Individual') + '</strong> — até ' + d.limite_vendedores + ' pessoa(s). Quem você convidar aqui entra só na loja <strong>' + esc(lojaAtiva().nome || 'atual') + '</strong> e vê o catálogo, os clientes e os pedidos dela, no aparelho dele.</p>' +
       '<p style="margin:6px 0"><strong>Você</strong> (' + (dono ? 'dono' : 'membro') + ')</p>' + membros + convites +
       (dono ? '<label class="small" style="display:block;margin-top:12px">E-mail da pessoa para convidar<input id="equipe-email" type="email" placeholder="pessoa@email.com" style="width:100%;min-height:44px;margin-top:6px"></label>' +
         '<div id="equipe-erro" class="small" style="margin-top:8px"></div>' +
@@ -2148,7 +2169,7 @@ async function mostrarTelaEquipe(){
 async function convidarEquipe(){
   const email = ($('#equipe-email') && $('#equipe-email').value || '').trim();
   try{
-    const d = await chamarEquipe({acao:'convidar', email});
+    const d = await chamarEquipe({acao:'convidar', email, loja_id: lojaAtivaId()});
     const link = d.link;
     $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Convite criado</h2>' +
       '<p>Envie este link para <strong>' + esc(d.email) + '</strong>. Vale por 7 dias e só para esse e-mail. A pessoa entra ou cria a conta com esse e-mail e já cai na sua loja.</p>' +
@@ -2190,7 +2211,12 @@ function loadDb(){
     CATALOGO.forEach(cp => { catIdSet[String(cp.id)] = true; });
     const produtosFestpan = db.products.filter(pr => catIdSet[String(pr.id)]).length;
     const baseExistenteDiogo = !donoLocal && !sessaoId && produtosFestpan >= 100;
-    const isDiogoDb = sessaoId === DIOGO_UUID || donoLocal === DIOGO_UUID || baseExistenteDiogo;
+    /* Rodada 74: o catalogo Festpan e da loja PRINCIPAL do Diogo. Numa
+       loja extra dele, nada de Festpan entra nem volta sozinho. */
+    let lojaLocalStamp = '';
+    try{ lojaLocalStamp = localStorage.getItem(KEY + '.lojaLocal') || ''; }catch(e){}
+    const naLojaPrincipal = !lojaLocalStamp || lojaLocalStamp.endsWith('|principal');
+    const isDiogoDb = naLojaPrincipal && (sessaoId === DIOGO_UUID || donoLocal === DIOGO_UUID || baseExistenteDiogo);
     if(!isDiogoDb){
       const catIds = {};
       CATALOGO.forEach(cp => { catIds[String(cp.id)] = true; });
@@ -2304,13 +2330,286 @@ try{ equipeEstado = JSON.parse(localStorage.getItem(EQUIPE_KEY) || 'null'); }cat
 function sbDataOwnerId(){ const uid = sbUserId(); if(uid && equipeEstado && equipeEstado.uid === uid && equipeEstado.ownerId) return equipeEstado.ownerId; return uid; }
 function souMembroEquipe(){ return !!(equipeEstado && equipeEstado.uid === sbUserId() && equipeEstado.papel === 'membro' && equipeEstado.ownerId && equipeEstado.ownerId !== sbUserId()); }
 function salvarEquipeEstado(ownerId, papel){ equipeEstado = {uid: sbUserId() || '', ownerId: ownerId || sbUserId() || '', papel: papel || 'dono'}; try{ localStorage.setItem(EQUIPE_KEY, JSON.stringify(equipeEstado)); }catch(e){} }
+
+/* ---- mais de uma loja/segmento na mesma conta (Rodada 74) ----
+   Modelo: loja_id de texto em todas as tabelas de dados. 'principal'
+   e a loja de sempre (linhas antigas ganham esse valor por padrao no
+   banco, sem reescrever dado); cada loja extra e um uuid da tabela
+   lojas. Catalogo/clientes/cotacoes/promocoes/pedidos/configuracoes
+   (nome, logo, tema, WhatsApp, pagamentos, servicos) sao por loja:
+   toda leitura/escrita do sync filtra pela loja ativa, e o aparelho
+   guarda uma copia local por loja para trocar sem misturar.
+   Equipe POR LOJA (mais simples e seguro que compartilhada): o
+   convite vale para a loja ativa de quem convida; membro so acessa
+   as lojas em que foi incluido ('todas' = convite antigo, de antes
+   desta rodada, continua valendo para todas). So o dono cria/
+   arquiva/restaura loja e assina/cancela. Arquivar nao apaga nada:
+   dados e links ficam guardados e o dono pode restaurar.
+   Sem a migracao no servidor (tabela lojas ausente), tudo volta a
+   ser exatamente como antes: uma loja so, sem filtro novo. */
+const LOJAS_KEY = KEY + '.lojas';
+let lojasEstado = null;
+try{ lojasEstado = JSON.parse(localStorage.getItem(LOJAS_KEY) || 'null'); }catch(e){ lojasEstado = null; }
+function salvarLojasEstado(){ try{ localStorage.setItem(LOJAS_KEY, JSON.stringify(lojasEstado)); }catch(e){} }
+function lojasDoUsuario(){
+  if(!lojasEstado || lojasEstado.uid !== sbUserId() || lojasEstado.ownerId !== sbDataOwnerId()) return null;
+  return lojasEstado;
+}
+function lojasLista(){
+  const e = lojasDoUsuario();
+  if(e && Array.isArray(e.lojas) && e.lojas.length) return e.lojas;
+  return [{id: 'principal', nome: sellerName() || 'Minha loja', principal: true, arquivadaEm: null}];
+}
+function lojaAtivaId(){
+  const e = lojasDoUsuario();
+  const id = e && e.ativaId ? String(e.ativaId) : 'principal';
+  return lojasLista().some(l => l.id === id && !l.arquivadaEm) ? id : 'principal';
+}
+function lojaAtiva(){ return lojasLista().find(l => l.id === lojaAtivaId()) || lojasLista()[0]; }
+function lojasServidorOk(){ const e = lojasDoUsuario(); return !!(e && e.servidorOk); }
+function comLoja(row){ if(lojasServidorOk()) row.loja_id = lojaAtivaId(); return row; }
+function conflitoLoja(base){ return lojasServidorOk() ? base.replace('owner_id', 'owner_id,loja_id') : base; }
+function filtroLoja(){ return lojasServidorOk() ? '&loja_id=eq.' + encodeURIComponent(lojaAtivaId()) : ''; }
+function lojaLocalStamp(){ try{ return localStorage.getItem(KEY + '.lojaLocal') || ''; }catch(e){ return ''; } }
+function carimbarLojaLocal(){ try{ localStorage.setItem(KEY + '.lojaLocal', (sbDataOwnerId() || '') + '|' + lojaAtivaId()); }catch(e){} }
+function snapshotKey(ownerId, lojaId){ return KEY + '.lojaSnap.' + ownerId + '.' + lojaId; }
+function guardarSnapshotLoja(ownerId, lojaId){
+  if(!ownerId || !lojaId) return;
+  try{
+    localStorage.setItem(snapshotKey(ownerId, lojaId), JSON.stringify({
+      db, draft, pedidos: pedidosCache,
+      dirty: localStorage.getItem(DIRTY_KEY) || '', lastSync: localStorage.getItem(SYNC_KEY) || '',
+      tombstones: localStorage.getItem(TOMBSTONES_KEY) || '', fullresync: localStorage.getItem(FULLRESYNC_KEY) || ''
+    }));
+  }catch(e){}
+}
+function restaurarSnapshotLoja(ownerId, lojaId){
+  let snap = null;
+  try{ snap = JSON.parse(localStorage.getItem(snapshotKey(ownerId, lojaId)) || 'null'); }catch(e){}
+  if(snap && snap.db && Array.isArray(snap.db.products)){
+    db = snap.db; draft = (snap.draft && Array.isArray(snap.draft.itens)) ? snap.draft : {cliente: '', clienteWhatsapp: '', itens: []};
+    pedidosCache = Array.isArray(snap.pedidos) ? snap.pedidos : [];
+    const set = (k, v) => { try{ if(v) localStorage.setItem(k, v); else localStorage.removeItem(k); }catch(e){} };
+    set(DIRTY_KEY, snap.dirty); set(SYNC_KEY, snap.lastSync); set(TOMBSTONES_KEY, snap.tombstones); set(FULLRESYNC_KEY, snap.fullresync);
+  } else {
+    /* Loja nunca aberta neste aparelho: nasce vazia (a principal do
+       Diogo e a unica com o catalogo Festpan) e o pull traz o resto. */
+    const loja = lojasLista().find(l => l.id === lojaId) || {};
+    db = defaultDb(isDiogo() && lojaId === 'principal');
+    if(loja.nome && lojaId !== 'principal') db.settings.businessName = loja.nome;
+    draft = {cliente: '', clienteWhatsapp: '', itens: []};
+    pedidosCache = [];
+    /* Nasce "sincronizada" e sem sujeira: o primeiro movimento e
+       PUXAR do servidor, nunca empurrar a base vazia por cima da
+       configuracao que a criacao da loja ja gravou la. */
+    try{ [DIRTY_KEY, TOMBSTONES_KEY, FULLRESYNC_KEY].forEach(k => localStorage.removeItem(k));
+      localStorage.setItem(SYNC_KEY, String(Date.now())); }catch(e){}
+  }
+  if(!draft.pagamentos) draft.pagamentos = sellerPagamentos();
+  persist(KEY, JSON.stringify(db));
+  persist(KEY + '.draft', JSON.stringify(draft));
+  try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
+  carimbarLojaLocal();
+}
+function renderTudoLoja(){
+  updateStats(); renderClients(); renderCotacoes(); renderDraft(); renderDraftPayments();
+  renderPersonalizar(); renderCatalog(); renderCatalogos(); renderPromocoes();
+  renderPedidos(); renderRelatorio(); renderAssinaturaAviso(); renderLojaSwitch();
+  const dc = $('#draft-client'); if(dc) dc.value = draft.cliente || '';
+  const gl = $('#generated-link'); if(gl) gl.textContent = '';
+  const lb = $('#link-box'); if(lb) lb.classList.add('hidden');
+}
+async function trocarLoja(lojaId){
+  lojaId = String(lojaId || 'principal');
+  if(lojaId === lojaAtivaId()){ closeModal(); return true; }
+  const destino = lojasLista().find(l => l.id === lojaId && !l.arquivadaEm);
+  if(!destino){ toast('Esta loja não está disponível para você.', true); return false; }
+  /* Empurra o que esta pendente na loja atual antes de trocar, para
+     nada ficar preso na loja errada; sem rede, a copia local guarda. */
+  try{ if(sbSession && navigator.onLine && sbIsDirty()) await sbPush(); }catch(e){}
+  guardarSnapshotLoja(sbDataOwnerId(), lojaAtivaId());
+  lojasEstado.ativaId = lojaId; salvarLojasEstado();
+  restaurarSnapshotLoja(sbDataOwnerId(), lojaId);
+  closeModal(); renderTudoLoja();
+  toast('Você está na loja ' + (destino.nome || '') + '.');
+  sbSync();
+  return true;
+}
+function renderLojaSwitch(){
+  const btn = $('#loja-switch'); if(!btn) return;
+  const ativas = lojasLista().filter(l => !l.arquivadaEm);
+  btn.classList.toggle('hidden', !(sbSession && ativas.length > 1));
+  btn.textContent = (lojaAtiva().nome || 'Minha loja') + ' ▾';
+  const resumo = $('#minhas-lojas-resumo');
+  if(resumo){
+    const extras = lojasExtrasAtivas();
+    resumo.innerHTML = 'Loja atual: <strong>' + esc(lojaAtiva().nome || 'Minha loja') + '</strong>' +
+      (ativas.length > 1 ? ' · ' + ativas.length + ' lojas ativas' : '') +
+      (extras ? ' · ' + extras + ' extra(s) a +R$ 29/mês cada na mesma assinatura' : ' · nenhuma loja extra');
+  }
+}
+async function atualizarLojasServidor(){
+  if(!sbSession || !sbUserId() || !sbReady()) return false;
+  try{
+    const rows = await sbRest('lojas', {query: 'select=id,owner_id,nome,principal,arquivada_em&owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + '&order=criado_em.asc'});
+    let lojas = (Array.isArray(rows) ? rows : []).map(r => ({id: String(r.id), nome: r.nome || 'Minha loja', principal: !!r.principal || String(r.id) === 'principal', arquivadaEm: r.arquivada_em || null}));
+    if(!lojas.some(l => l.id === 'principal')) lojas.unshift({id: 'principal', nome: sellerName() || 'Minha loja', principal: true, arquivadaEm: null});
+    /* Membro so ve as lojas em que foi incluido; 'todas' (convite
+       antigo) ve todas. O dono ve todas, inclusive arquivadas. */
+    if(souMembroEquipe()){
+      const acesso = (equipeEstado && Array.isArray(equipeEstado.lojasAcesso)) ? equipeEstado.lojasAcesso : ['todas'];
+      if(!acesso.includes('todas')) lojas = lojas.filter(l => acesso.includes(l.id));
+      if(!lojas.length) lojas = [{id: 'principal', nome: 'Minha loja', principal: true, arquivadaEm: null}];
+    }
+    const anterior = lojasDoUsuario();
+    lojasEstado = {uid: sbUserId(), ownerId: sbDataOwnerId(), servidorOk: true, lojas,
+      ativaId: anterior && lojas.some(l => l.id === anterior.ativaId && !l.arquivadaEm) ? anterior.ativaId : (lojas.find(l => !l.arquivadaEm) || lojas[0]).id};
+    salvarLojasEstado();
+    /* A base local deste aparelho e de outra loja (troca de conta,
+       acesso removido, loja arquivada em outro aparelho): guarda a
+       copia dela e carrega a da loja ativa antes de qualquer push. */
+    const stamp = lojaLocalStamp();
+    const esperado = sbDataOwnerId() + '|' + lojaAtivaId();
+    if(stamp && stamp !== esperado){
+      const partes = stamp.split('|');
+      guardarSnapshotLoja(partes[0], partes[1] || 'principal');
+      restaurarSnapshotLoja(sbDataOwnerId(), lojaAtivaId());
+      renderTudoLoja();
+    } else if(!stamp){
+      /* Sem carimbo, a base local e a legada da loja principal. Se a
+         loja ativa e outra (membro incluido so nela, por exemplo),
+         guarda a principal e carrega a ativa -- nunca carimba a
+         base antiga como se fosse da loja extra. */
+      if(lojaAtivaId() !== 'principal'){
+        guardarSnapshotLoja(sbDataOwnerId(), 'principal');
+        restaurarSnapshotLoja(sbDataOwnerId(), lojaAtivaId());
+        renderTudoLoja();
+      } else carimbarLojaLocal();
+    }
+    renderLojaSwitch();
+    return true;
+  }catch(e){
+    /* Tabela lojas ausente (migracao nao rodada): uma loja so, como
+       sempre. Falha de rede mantem a ultima leitura deste aparelho. */
+    if(e && /404|PGRST205|42P01|does not exist|schema cache/i.test(String(e.message || e))){
+      lojasEstado = {uid: sbUserId(), ownerId: sbDataOwnerId(), servidorOk: false,
+        lojas: [{id: 'principal', nome: sellerName() || 'Minha loja', principal: true, arquivadaEm: null}], ativaId: 'principal'};
+      salvarLojasEstado(); renderLojaSwitch();
+    }
+    return false;
+  }
+}
+async function chamarLoja(corpo){
+  const ok = await sbEnsureToken(); if(!ok) throw new Error('Sua sessão expirou. Entre de novo.');
+  const c = sbConfig();
+  const r = await fetch(c.url + '/functions/v1/lojas', {method: 'POST', headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token, 'Content-Type': 'application/json'}, body: JSON.stringify(corpo || {})});
+  const data = await r.json().catch(() => ({}));
+  if(!r.ok || !data.ok) throw new Error(data.mensagem || 'Não foi possível agora. Tente de novo.');
+  return data;
+}
+function precoTextoLojas(){
+  const e = estadoAssinatura();
+  const plano = planoAssinaturaAtual();
+  const extras = lojasExtrasAtivas();
+  const atual = plano.preco + LOJA_EXTRA_PRECO * extras;
+  if(e.estado === 'dono' || e.estado === 'isento' || e.estado === 'desligado')
+    return 'Sua conta não paga assinatura: criar loja extra não cobra nada de você.';
+  if(e.estado === 'degustacao')
+    return 'Na degustação você já testa a nova loja sem pagar. Ao assinar, o valor será <strong>R$ ' + (atual + LOJA_EXTRA_PRECO) + '/mês</strong> (' + plano.rotulo + ' R$ ' + plano.preco + ' + ' + (extras + 1) + ' loja(s) extra(s) a R$ 29), com renovação automática até cancelar em um clique.';
+  return 'Hoje: <strong>R$ ' + atual + '/mês</strong>. Com a nova loja: <strong>R$ ' + (atual + LOJA_EXTRA_PRECO) + '/mês</strong> a partir da próxima cobrança, na mesma assinatura, com renovação automática até cancelar em um clique.';
+}
+let novaLojaLogo = '';
+function mostrarTelaLojas(){
+  const dono = !souMembroEquipe();
+  const ativa = lojaAtivaId();
+  const itens = lojasLista().map(l =>
+    '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid var(--border,#ddd);padding:10px 0;flex-wrap:wrap">' +
+    '<span style="min-width:0"><strong>' + esc(l.nome || 'Minha loja') + '</strong>' +
+    (l.id === 'principal' ? ' <span class="muted">(loja principal, no seu plano)</span>' : ' <span class="muted">(loja extra, +R$ 29/mês)</span>') +
+    (l.arquivadaEm ? '<br><span class="muted">Arquivada — dados e links guardados, nada apagado.</span>' : '') +
+    (l.id === ativa && !l.arquivadaEm ? '<br><span class="muted">Você está nesta loja.</span>' : '') + '</span>' +
+    '<span class="btn-row">' +
+    (!l.arquivadaEm && l.id !== ativa ? '<button class="btn small" data-action="loja-trocar" data-id="' + esc(l.id) + '">Entrar nesta loja</button>' : '') +
+    (dono && l.id !== 'principal' && !l.arquivadaEm ? '<button class="btn danger small" data-action="loja-arquivar" data-id="' + esc(l.id) + '">Arquivar</button>' : '') +
+    (dono && l.arquivadaEm ? '<button class="btn secondary small" data-action="loja-restaurar" data-id="' + esc(l.id) + '">Restaurar (+R$ 29/mês)</button>' : '') +
+    '</span></div>').join('');
+  const temas = Object.keys(THEMES).map(id => '<option value="' + id + '">' + esc(THEMES[id].nome) + '</option>').join('');
+  const criar = dono
+    ? '<h3 style="margin:16px 0 6px">Criar loja extra</h3>' +
+      '<p class="small" style="margin:0 0 10px">' + precoTextoLojas() + '</p>' +
+      '<label class="small" style="display:block">Nome da nova loja<input id="loja-nome" placeholder="Ex.: Salgados da Maria" style="width:100%;min-height:44px;margin-top:6px"></label>' +
+      '<label class="small" style="display:block;margin-top:10px">WhatsApp de recebimento<input id="loja-whatsapp" inputmode="tel" placeholder="(21) 99999-9999" style="width:100%;min-height:44px;margin-top:6px"></label>' +
+      '<label class="small" style="display:block;margin-top:10px">Tema da página do cliente<select id="loja-tema" style="width:100%;min-height:44px;margin-top:6px">' + temas + '</select></label>' +
+      '<label class="small" style="display:block;margin-top:10px">Logo da nova loja (opcional)<input id="loja-logo-file" type="file" accept="image/*" data-change="loja-logo-file" style="width:100%;min-height:44px;margin-top:6px"></label>' +
+      '<div id="loja-logo-preview" class="small muted"></div>' +
+      '<p class="small muted" style="margin:8px 0 0">A nova loja nasce vazia, com catálogo, clientes e pedidos próprios. Nome, logo, tema e WhatsApp dela você ajusta depois em Personalizar, já dentro dela.</p>' +
+      '<div id="loja-erro" class="small" style="margin-top:8px"></div>' +
+      '<div class="modal-actions"><button class="btn secondary" data-action="close-modal">Fechar</button>' +
+      '<button class="btn" data-action="loja-criar">Criar loja extra (+R$ 29/mês)</button></div>'
+    : '<p class="small" style="margin:12px 0 0">Você faz parte da equipe e só acessa as lojas em que o dono incluiu você. Criar, arquivar e pagar loja é com o dono.</p>' +
+      '<div class="modal-actions"><button class="btn" data-action="close-modal">Fechar</button></div>';
+  $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Minhas lojas</h2>' +
+    '<p style="margin:6px 0" class="small">Cada loja é um segmento separado: catálogo, clientes, cotações, promoções, pedidos e configurações próprios. Toque em “Entrar nesta loja” para trocar.</p>' +
+    itens + criar + '</div></div>';
+  enhanceModal(); if(!overlayOpen) pushOverlayState('modal');
+}
+async function criarLojaExtra(){
+  const nome = (($('#loja-nome') || {}).value || '').trim();
+  const whatsapp = digits((($('#loja-whatsapp') || {}).value || ''));
+  const tema = (($('#loja-tema') || {}).value || 'azul');
+  const erroBox = $('#loja-erro');
+  try{
+    if(nome.length < 2) throw new Error('Digite o nome da nova loja.');
+    if(whatsapp.length < 10) throw new Error('Digite o WhatsApp de recebimento da nova loja, com DDD.');
+    const d = await chamarLoja({acao: 'criar', nome, whatsapp, tema, logo: novaLojaLogo || ''});
+    novaLojaLogo = '';
+    await atualizarLojasServidor();
+    toast(d.mensagem || 'Loja criada.');
+    if(d.loja && d.loja.id) await trocarLoja(d.loja.id); else mostrarTelaLojas();
+  }catch(e){
+    if(erroBox) erroBox.innerHTML = '<p style="margin:0">' + esc(e.message) + '</p>';
+    toast(e.message, true);
+  }
+}
+async function arquivarLoja(id){
+  const loja = lojasLista().find(l => l.id === id); if(!loja) return;
+  if(!confirm('Arquivar a loja ' + (loja.nome || '') + '? Ela sai da sua lista e o +R$ 29/mês dela para a partir da próxima cobrança. Nada é apagado: catálogo, clientes, cotações, pedidos e links já enviados ficam guardados e você pode restaurar quando quiser.')) return;
+  try{
+    const d = await chamarLoja({acao: 'arquivar', loja_id: id});
+    if(lojaAtivaId() === id){ guardarSnapshotLoja(sbDataOwnerId(), id); }
+    await atualizarLojasServidor();
+    if(lojaAtivaId() === id || !lojasLista().some(l => l.id === lojaAtivaId() && !l.arquivadaEm)){
+      lojasEstado.ativaId = 'principal'; salvarLojasEstado();
+      restaurarSnapshotLoja(sbDataOwnerId(), 'principal'); renderTudoLoja(); sbSync();
+    }
+    toast(d.mensagem || 'Loja arquivada. Nada foi apagado.');
+    mostrarTelaLojas();
+  }catch(e){ toast(e.message, true); }
+}
+async function restaurarLoja(id){
+  const loja = lojasLista().find(l => l.id === id); if(!loja) return;
+  if(!confirm('Restaurar a loja ' + (loja.nome || '') + '? Ela volta com todos os dados guardados e o +R$ 29/mês dela volta a partir da próxima cobrança, na mesma assinatura.')) return;
+  try{
+    const d = await chamarLoja({acao: 'restaurar', loja_id: id});
+    await atualizarLojasServidor();
+    toast(d.mensagem || 'Loja restaurada.');
+    mostrarTelaLojas();
+  }catch(e){ toast(e.message, true); }
+}
+
 async function atualizarEquipeServidor(){
   try{
     if(!sbSession || !sbUserId() || !sbReady()) return false;
-    const rows = await sbRest('empresa_membros', {query:'select=owner_id,papel&membro_id=eq.' + encodeURIComponent(sbUserId()) + '&status=eq.ativo'});
-    const row = Array.isArray(rows) && rows.find(r => r.papel === 'membro');
+    let rows;
+    try{ rows = await sbRest('empresa_membros', {query:'select=owner_id,papel,loja_id&membro_id=eq.' + encodeURIComponent(sbUserId()) + '&status=eq.ativo'}); }
+    catch(e){ rows = await sbRest('empresa_membros', {query:'select=owner_id,papel&membro_id=eq.' + encodeURIComponent(sbUserId()) + '&status=eq.ativo'}); }
+    const minhas = (Array.isArray(rows) ? rows : []).filter(r => r.papel === 'membro');
+    const row = minhas[0];
     const antes = sbDataOwnerId();
-    if(row) salvarEquipeEstado(row.owner_id, 'membro'); else salvarEquipeEstado(sbUserId(), 'dono');
+    if(row){ salvarEquipeEstado(row.owner_id, 'membro');
+      equipeEstado.lojasAcesso = minhas.map(r => String(r.loja_id || 'todas'));
+      try{ localStorage.setItem(EQUIPE_KEY, JSON.stringify(equipeEstado)); }catch(e){}
+    } else salvarEquipeEstado(sbUserId(), 'dono');
     return antes !== sbDataOwnerId();
   }catch(e){ return false; }
 }
@@ -2469,8 +2768,8 @@ async function sbRest(table, opts){
    sem foto vão com local_id 'cat-<id>' e origem 'catalogo'; removidos do
    catálogo vão na mesma linha com removido: true (o índice único de
    (owner_id, catalogo_id) só permite uma linha por produto). */
-function sbClientRows(){ return db.clients.map(c => ({owner_id: sbDataOwnerId(), local_id: String(c.id), nome: c.nome, whatsapp: c.whatsapp || ''})); }
-function sbQuoteRows(){ return db.cotacoes.map(c => ({owner_id: sbDataOwnerId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
+function sbClientRows(){ return db.clients.map(c => comLoja({owner_id: sbDataOwnerId(), local_id: String(c.id), nome: c.nome, whatsapp: c.whatsapp || ''})); }
+function sbQuoteRows(){ return db.cotacoes.map(c => comLoja({owner_id: sbDataOwnerId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
 /* Duração/categoria/esgotado por produto (Rodada 65): não têm coluna
    própria em produtos_custom, então viajam no JSONB já existente
    configuracoes.servico (campo produtoMeta), sem SQL novo. Se a coluna
@@ -2506,7 +2805,7 @@ function produtoMetaAtual(){
 }
 function sbSettingsRow(){
   const st = db.settings || {};
-  const row = {owner_id: sbDataOwnerId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', mensagem_catalogo: st.mensagemCatalogo || '', mensagem_promocao: st.mensagemPromocao || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}, servico: {...servicoSettings(), itemModes: validItemModes(db.itemModes), produtoMeta: produtoMetaAtual()}};
+  const row = comLoja({owner_id: sbDataOwnerId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', mensagem_catalogo: st.mensagemCatalogo || '', mensagem_promocao: st.mensagemPromocao || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}, servico: {...servicoSettings(), itemModes: validItemModes(db.itemModes), produtoMeta: produtoMetaAtual()}});
   /* O logo sincroniza quando cabe: URL sempre; upload comprimido só até
      50 KB — maior que isso, fica só neste aparelho e o resto do sync não
      trava (o fallback abaixo tenta sem o logo se a coluna não existir). */
@@ -2523,20 +2822,20 @@ function sbProductRows(){
     if(catIds[id]){
       const cat = CATALOGO.find(cp => String(cp.id) === id);
       if(!p.editado && (p.foto || '') === (cat.foto || '') && !p.fotoRemoved && !p.unidadesPorCaixa && fotosDe(p).length <= 1) return;
-      rows.push({owner_id: sbDataOwnerId(), local_id: 'cat-' + id, catalogo_id: id, origem: 'catalogo', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: !!p.editado, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)});
+      rows.push(comLoja({owner_id: sbDataOwnerId(), local_id: 'cat-' + id, catalogo_id: id, origem: 'catalogo', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: !!p.editado, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)}));
     } else {
-      rows.push({owner_id: sbDataOwnerId(), local_id: id, catalogo_id: null, origem: 'custom', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: true, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)});
+      rows.push(comLoja({owner_id: sbDataOwnerId(), local_id: id, catalogo_id: null, origem: 'custom', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: true, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)}));
     }
   });
   (db.removedCatalogIds || []).forEach(id => {
-    rows.push({owner_id: sbDataOwnerId(), local_id: 'cat-' + String(id), catalogo_id: String(id), origem: 'catalogo', nome: '', embalagem: '', foto: '', foto_removed: false, editado: false, removido: true, unidades_por_caixa: null});
+    rows.push(comLoja({owner_id: sbDataOwnerId(), local_id: 'cat-' + String(id), catalogo_id: String(id), origem: 'catalogo', nome: '', embalagem: '', foto: '', foto_removed: false, editado: false, removido: true, unidades_por_caixa: null}));
   });
   (db.removedCustomProducts || []).forEach(x => {
-    rows.push({owner_id: sbDataOwnerId(), local_id: String(x.id), catalogo_id: null, origem: 'custom', nome: x.nome, embalagem: x.embalagem || '', foto: x.foto || '', foto_removed: false, editado: false, removido: true, unidades_por_caixa: null});
+    rows.push(comLoja({owner_id: sbDataOwnerId(), local_id: String(x.id), catalogo_id: null, origem: 'custom', nome: x.nome, embalagem: x.embalagem || '', foto: x.foto || '', foto_removed: false, editado: false, removido: true, unidades_por_caixa: null}));
   });
   return rows;
 }
-function sbLastPriceRows(){ return Object.keys(db.lastPrices || {}).map(k => ({owner_id: sbDataOwnerId(), produto_id: String(k), preco: Number(db.lastPrices[k])})).filter(r => Number.isFinite(r.preco) && r.preco > 0); }
+function sbLastPriceRows(){ return Object.keys(db.lastPrices || {}).map(k => comLoja({owner_id: sbDataOwnerId(), produto_id: String(k), preco: Number(db.lastPrices[k])})).filter(r => Number.isFinite(r.preco) && r.preco > 0); }
 async function sbUpsert(table, rows, onConflict){
   if(!rows.length) return;
   /* Rodada 63: o PostgREST recusa lote com chaves diferentes entre as
@@ -2567,13 +2866,17 @@ async function sbPush(force){
      da sessão — o sbSync guarda cópia e puxa os dados certos. */
   const donoLocalPush = sbLocalOwner();
   if(donoLocalPush && donoLocalPush !== sbDataOwnerId()) return false;
+  /* Rodada 74: base local carimbada de outra loja nunca empurra para
+     a loja ativa — e assim que segmentos nao se misturam. */
+  const stampPush = lojaLocalStamp();
+  if(stampPush && stampPush !== sbDataOwnerId() + '|' + lojaAtivaId()) return false;
   /* Rodada 60: origem nova com base vazia nunca sincronizada nao empurra
      (apagava configuracoes/listas do servidor); puxa primeiro. */
   if(!force && !sbLastSync() && !sbLocalOwner() && sbLocalVazia()) return false;
   const dirtyStamp = (() => { try{ return Number(localStorage.getItem(DIRTY_KEY) || 0); }catch(e){ return 0; } })();
   const full = (() => { try{ return localStorage.getItem(FULLRESYNC_KEY) === '1'; }catch(e){ return false; } })();
-  await sbUpsert('clientes', sbClientRows(), 'owner_id,local_id');
-  await sbUpsert('cotacoes', sbQuoteRows(), 'owner_id,local_id');
+  await sbUpsert('clientes', sbClientRows(), conflitoLoja('owner_id,local_id'));
+  await sbUpsert('cotacoes', sbQuoteRows(), conflitoLoja('owner_id,local_id'));
   /* O logo (Rodada 23), a prévia da marca (Rodada 24) e a URL do Worker
      (Rodada 26) só existem na tabela depois de rodar as migrações
      supabase-migracao-logo.sql, supabase-migracao-previa.sql e
@@ -2593,7 +2896,7 @@ async function sbPush(force){
   const cfgDrops = [];
   for(let mask = 0; mask < 128; mask++){ const drop = []; cfgFields.forEach((f, i) => { if(mask & (1 << i)) drop.push(f); }); cfgDrops.push(drop); }
   for(const drop of cfgDrops){
-    try{ const r = sbSettingsRow(); drop.forEach(k => delete r[k]); await sbUpsert('configuracoes', [r], 'owner_id'); cfgOk = true; break; }
+    try{ const r = sbSettingsRow(); drop.forEach(k => delete r[k]); await sbUpsert('configuracoes', [r], conflitoLoja('owner_id')); cfgOk = true; break; }
     catch(e){
       /* Rodada 48: só tenta sem campo quando o erro é coluna inexistente.
          Erro de rede ou permissão não pode virar "sincronizado" calado. */
@@ -2612,15 +2915,15 @@ async function sbPush(force){
   ];
   let produtosOk = false;
   for(const v of pushVariants){
-    try{ await sbUpsert('produtos_custom', sbProductRows().map(v), 'owner_id,local_id'); produtosOk = true; break; }
+    try{ await sbUpsert('produtos_custom', sbProductRows().map(v), conflitoLoja('owner_id,local_id')); produtosOk = true; break; }
     catch(e){ if(!/column|schema cache|PGRST204|42703/i.test(String(e && e.message || e))) throw e; }
   }
   if(!produtosOk) throw new Error('sync produtos_custom');
-  await sbUpsert('ultimos_precos', sbLastPriceRows(), 'owner_id,produto_id');
+  await sbUpsert('ultimos_precos', sbLastPriceRows(), conflitoLoja('owner_id,produto_id'));
   const tb = sbTombstones();
   for(const table of ['clientes', 'cotacoes']){
     for(const lid of (tb[table] || [])){
-      await sbRest(table, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + '&local_id=eq.' + encodeURIComponent(lid), prefer: 'return=minimal'});
+      await sbRest(table, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + filtroLoja() + '&local_id=eq.' + encodeURIComponent(lid), prefer: 'return=minimal'});
     }
   }
   if(full){
@@ -2633,7 +2936,7 @@ async function sbPush(force){
     for(const spec of specs){
       const serverRows = await sbPullTable(spec.t);
       for(const row of (serverRows || [])){
-        if(!spec.have.has(String(row[spec.k]))) await sbRest(spec.t, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + '&' + spec.k + '=eq.' + encodeURIComponent(String(row[spec.k])), prefer: 'return=minimal'});
+        if(!spec.have.has(String(row[spec.k]))) await sbRest(spec.t, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + filtroLoja() + '&' + spec.k + '=eq.' + encodeURIComponent(String(row[spec.k])), prefer: 'return=minimal'});
       }
     }
     try{ localStorage.removeItem(FULLRESYNC_KEY); }catch(e){}
@@ -2645,7 +2948,7 @@ async function sbPush(force){
   return true;
 }
 function sbRebuildFromServer(rows){
-  const next = defaultDb(isDiogo());
+  const next = defaultDb(isDiogo() && lojaAtivaId() === 'principal');
   /* Listas (Rodada 33): sem linha de configurações no servidor, o pull
      preserva as listas deste aparelho em vez de apagá-las — o mesmo
      cuidado da coluna `listas` ausente, só que para a linha toda ausente. */
@@ -2665,6 +2968,11 @@ function sbRebuildFromServer(rows){
   next.cotacoes = (rows.cotacoes || []).map(r => ({id: String(r.local_id), cliente: r.cliente || '', validade: r.validade || '', itens: Array.isArray(r.itens) ? r.itens : [], url: r.url || '', criadoEm: r.criado_em || r.created_at || new Date().toISOString(), pagamentos: r.pagamentos ? normPagamentos(r.pagamentos) : null}));
   const cfg = (rows.configuracoes || [])[0];
   let produtoMetaServidor = null; /* Rodada 65: null = servidor antigo/sem o campo */
+  /* Sem linha/campo no servidor, nome e WhatsApp deste aparelho
+     ficam: pull nunca apaga a identidade da loja (cadastro novo
+     ainda nao empurrado, servidor antigo). */
+  if(db.settings && db.settings.businessName) next.settings.businessName = db.settings.businessName;
+  if(db.settings && db.settings.whatsapp) next.settings.whatsapp = db.settings.whatsapp;
   if(cfg){
     next.settings.businessName = cfg.business_name || next.settings.businessName;
     next.settings.whatsapp = cfg.whatsapp || next.settings.whatsapp;
@@ -2761,7 +3069,7 @@ async function sbPullTable(t){
      volta truncada para reconstruir o aplicativo pela metade. */
   const out = [];
   for(let from = 0; ; from += 1000){
-    const page = await sbRest(t, {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + '&limit=1000&offset=' + from});
+    const page = await sbRest(t, {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + filtroLoja() + '&limit=1000&offset=' + from});
     if(!Array.isArray(page) || !page.length) break;
     out.push(...page);
     if(page.length < 1000) break;
@@ -2815,6 +3123,8 @@ function clearLocalOwnerState(){
     localStorage.removeItem(DIRTY_KEY);
     localStorage.removeItem(TOMBSTONES_KEY);
     localStorage.removeItem(FULLRESYNC_KEY);
+    localStorage.removeItem(LOJAS_KEY); lojasEstado = null;
+    localStorage.removeItem(KEY + '.lojaLocal');
   }catch(e){}
   /* Assinatura (Rodada 62): estado do dono anterior não trava quem
      entrou; o estado de quem acabou de criar a conta fica. */
@@ -2823,7 +3133,7 @@ function clearLocalOwnerState(){
     if(a && a.ownerId && a.ownerId !== sbUserId()) delete db.settings.assinatura;
   }catch(e){}
 }
-function sbStampOwner(){ const id = sbDataOwnerId(); if(id){ try{ localStorage.setItem(OWNER_KEY, id); }catch(e){} } }
+function sbStampOwner(){ const id = sbDataOwnerId(); if(id){ try{ localStorage.setItem(OWNER_KEY, id); }catch(e){} carimbarLojaLocal(); } }
 async function aceitarConvitePendente(){
   try{
     const token = localStorage.getItem(KEY + '.convitePendente') || '';
@@ -2846,6 +3156,7 @@ async function sbSync(){
     if(!ok) throw new Error('Sessão expirada. Entre novamente.');
     await aceitarConvitePendente();
     await atualizarEquipeServidor();
+    await atualizarLojasServidor();
     await ensureProfile();
     if(souMembroEquipe()) await atualizarAssinaturaServidor();
     if(await sbCheckBlocked()) return false;
@@ -2875,7 +3186,7 @@ async function sbSync(){
     sbPushWarned = false;
     sbStampOwner();
     sbSetStatus('sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
-    updateStats(); renderClients(); renderCotacoes(); renderDraft(); renderDraftPayments(); renderPersonalizar(); renderCatalog(); renderPedidos(); renderRelatorio(); renderAssinaturaAviso();
+    updateStats(); renderClients(); renderCotacoes(); renderDraft(); renderDraftPayments(); renderPersonalizar(); renderCatalog(); renderCatalogos(); renderPromocoes(); renderPedidos(); renderRelatorio(); renderAssinaturaAviso(); renderLojaSwitch();
     return true;
   }catch(e){
     sbWarnPushFail(e && e.message ? e.message : 'sem conexão');
@@ -2970,7 +3281,7 @@ async function pedidoSetStatus(id, status){
   p.status = status;
   renderPedidos();
   try{
-    const rows = await sbRest('pedidos', {method: 'PATCH', query: 'id=eq.' + encodeURIComponent(id) + '&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || ''), prefer: 'return=representation', body: {status}});
+    const rows = await sbRest('pedidos', {method: 'PATCH', query: 'id=eq.' + encodeURIComponent(id) + '&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + filtroLoja(), prefer: 'return=representation', body: {status}});
     if(!Array.isArray(rows) || !rows.length) throw new Error('pedido não encontrado');
     try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
     toast(status === 'confirmado' ? 'Pedido confirmado.' : 'Pedido cancelado.');
@@ -2987,7 +3298,7 @@ async function pedidoDelete(id){
   pedidosCache = pedidosCache.filter(x => x.id !== id);
   renderPedidos();
   try{
-    const rows = await sbRest('pedidos', {method: 'DELETE', query: 'id=eq.' + encodeURIComponent(id) + '&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || ''), prefer: 'return=representation'});
+    const rows = await sbRest('pedidos', {method: 'DELETE', query: 'id=eq.' + encodeURIComponent(id) + '&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + filtroLoja(), prefer: 'return=representation'});
     if(!Array.isArray(rows) || !rows.length) throw new Error('pedido não encontrado');
     try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
   }catch(e){
@@ -3004,7 +3315,7 @@ function pedidoWhatsApp(id){
 async function sbPullPedidos(){
   if(!sbReady() || !sbSession) return;
   try{
-    const rows = await sbRest('pedidos', {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + '&order=criado_em.desc&limit=200'});
+    const rows = await sbRest('pedidos', {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + filtroLoja() + '&order=criado_em.desc&limit=200'});
     pedidosCache = (Array.isArray(rows) ? rows : []).map(sanitizePedido).filter(Boolean);
     pedidosMissing = false;
     try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
@@ -4295,7 +4606,7 @@ function buildQuoteDataV2(){
      link é exatamente o de hoje, sem esses campos. */
   if(sbSession && sbReady()){
     const ref = sbProjectRef();
-    if(sbUserId() && ref) { data.o = sbDataOwnerId(); data.k = sbConfig().anonKey; data.u = ref; }
+    if(sbUserId() && ref) { data.o = sbDataOwnerId(); data.k = sbConfig().anonKey; data.u = ref; if(lojaAtivaId() !== 'principal') data.loja = lojaAtivaId(); }
   }
   return data;
 }
@@ -4414,7 +4725,7 @@ function decodePedido(data){
   const key = typeof data.ak === 'string' ? data.ak : data.k;
   if(typeof key !== 'string' || !key.trim() || key.length > 500) return null;
   if(typeof data.u !== 'string' || !/^[a-z0-9]{20}$/.test(data.u)) return null;
-  return {owner: data.o, key: key.trim(), ref: data.u};
+  return {owner: data.o, key: key.trim(), ref: data.u, loja: (typeof data.loja === 'string' && UUID_RE.test(data.loja)) ? data.loja : 'principal'};
 }
 function decodeQuote(raw){
   const data = unb64url(raw);
@@ -4702,7 +5013,7 @@ async function revokeQuoteLink(id){
   if(!sbSession || !sbReady()){ toast('Entre na sua conta para desativar o link.', true); return; }
   try{
     await sbEnsureToken();
-    const apagadas = await sbRest('links_curtos', {method: 'DELETE', query: 'code=eq.' + encodeURIComponent(m[1]) + '&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || ''), prefer: 'return=representation'});
+    const apagadas = await sbRest('links_curtos', {method: 'DELETE', query: 'code=eq.' + encodeURIComponent(m[1]) + '&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + filtroLoja(), prefer: 'return=representation'});
     if(!Array.isArray(apagadas) || !apagadas.length) throw new Error('link não encontrado');
     c.url = ''; saveDb(); renderCotacoes();
     toast('Link desativado. Gere um novo em Reabrir, se precisar.');
@@ -4872,7 +5183,7 @@ function buildCatalogoData(lista, tipo){
   data.pu = 1; /* Rodada 59: preço é da unidade; cliente escolhe unidade/caixa */
   const refs = lista.geral ? db.products.map(p => String(p.id)) : (lista.itens || []).map(r => String(r && typeof r === 'object' ? r.id : r));
   const removed = new Set((db.removedCatalogIds || []).map(String));
-  if(lista.geral && isDiogo()){
+  if(lista.geral && isDiogo() && lojaAtivaId() === 'principal'){
     data.g = 1;
     /* Overrides (Rodada 34): foto nova (por URL) ou nome/embalagem
        editados viajam em `c` com o id, para a página do cliente mostrar
@@ -4943,7 +5254,7 @@ function buildCatalogoData(lista, tipo){
   servicoPayload(data);
   /* Registro do pedido (Rodada 14): igual ao link de cotação — só com login
      e Supabase configurado, para o pedido do catálogo aparecer no Painel. */
-  if(sbSession && sbReady()){ const ref = sbProjectRef(); if(sbUserId() && ref){ data.o = sbDataOwnerId(); data.ak = sbConfig().anonKey; data.u = ref; } }
+  if(sbSession && sbReady()){ const ref = sbProjectRef(); if(sbUserId() && ref){ data.o = sbDataOwnerId(); data.ak = sbConfig().anonKey; data.u = ref; if(lojaAtivaId() !== 'principal') data.loja = lojaAtivaId(); } }
   return data;
 }
 function catalogoUrl(lista, tipo){
@@ -4969,7 +5280,7 @@ async function saveShortLink(payload, tipo){
   for(let attempt = 0; attempt < 3; attempt++){
     const code = shortCode(10);
     try{
-      await sbRest('links_curtos', {method: 'POST', prefer: 'return=minimal', body: {code, owner_id: sbDataOwnerId(), tipo, payload}});
+      await sbRest('links_curtos', {method: 'POST', prefer: 'return=minimal', body: comLoja({code, owner_id: sbDataOwnerId(), tipo, payload})});
       return code;
     }catch(e){
       if(String((e && e.message) || '').indexOf('409') < 0) return null;
@@ -5913,8 +6224,9 @@ async function exportData(){
   const copia = {...db, formatVersion: BACKUP_FORMAT_VERSION, exportadoEm: new Date().toISOString(), pedidos: pedidosCache};
   if(sbSession && sbUserId()){
     try{
-      copia.pedidos = await sbRest('pedidos', {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + '&order=criado_em.desc&limit=1000'});
-      copia.linksCurtos = await sbRest('links_curtos', {query: 'select=code,criado_em&owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + '&limit=1000'});
+      copia.loja = {id: lojaAtivaId(), nome: lojaAtiva().nome || ''};
+      copia.pedidos = await sbRest('pedidos', {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + filtroLoja() + '&order=criado_em.desc&limit=1000'});
+      copia.linksCurtos = await sbRest('links_curtos', {query: 'select=code,criado_em&owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + filtroLoja() + '&limit=1000'});
     }catch(e){ toast('Não consegui buscar pedidos e links no servidor; a cópia saiu com os dados deste aparelho.', true); }
   }
   const blob = new Blob([JSON.stringify(copia, null, 2)], {type: 'application/json'});
@@ -6063,6 +6375,7 @@ function updateCustomPreview(){
   pv.textContent = fillEmpresa(v || defaultInstrucao()) + '\n\n[link da cotação]';
 }
 function renderPersonalizar(){
+  renderLojaSwitch();
   const ta = $('#custom-message'); if(!ta) return;
   const slotExclusao = $('#delete-account-slot');
   if(slotExclusao){
@@ -7163,7 +7476,7 @@ function saveOrderRecord(){
   const total = Math.round(itens.reduce((s, it) => s + (it.total == null ? 0 : it.total), 0) * 100) / 100;
   const pagamento = customerData.pagamento || null;
   if(!customerData._pedidoId) customerData._pedidoId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : null;
-  const body = {...(customerData._pedidoId ? {id: customerData._pedidoId} : {}), owner_id: pd.owner, cotacao_id: null, cliente: cleanText(customerData.cliente, 200), cliente_whatsapp: '', itens, total, pagamento, pagamento_detalhe: customerData.agendamentoEscolhido ? 'Agendamento ' + fmtDate(customerData.agendamentoEscolhido.data) + ' ' + customerData.agendamentoEscolhido.hora : (pagamento === 'boleto' ? fmtDate(boletoVencimento()) : null), origem: 'link', link_codigo: customerData.linkCodigo || null};
+  const body = {...(customerData._pedidoId ? {id: customerData._pedidoId} : {}), owner_id: pd.owner, cotacao_id: null, cliente: cleanText(customerData.cliente, 200), cliente_whatsapp: '', itens, total, pagamento, pagamento_detalhe: customerData.agendamentoEscolhido ? 'Agendamento ' + fmtDate(customerData.agendamentoEscolhido.data) + ' ' + customerData.agendamentoEscolhido.hora : (pagamento === 'boleto' ? fmtDate(boletoVencimento()) : null), origem: 'link', link_codigo: customerData.linkCodigo || null, ...(pd.loja && pd.loja !== 'principal' ? {loja_id: pd.loja} : {})};
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 5000);
   fetch('https://' + pd.ref + '.supabase.co/rest/v1/pedidos', {method: 'POST', headers: {'apikey': pd.key, 'Content-Type': 'application/json', 'Prefer': 'return=minimal'}, body: JSON.stringify(body), keepalive: true, signal: ctrl.signal})
@@ -7209,6 +7522,11 @@ document.addEventListener('click', e => {
     case 'aceitar-termos': registrarAceiteTermos(); closeModal(); toast('Termos aceitos. Obrigado!'); break;
     case 'ver-assinatura': mostrarTelaAssinatura(); break;
     case 'ver-equipe': mostrarTelaEquipe(); break;
+    case 'ver-lojas': mostrarTelaLojas(); break;
+    case 'loja-trocar': trocarLoja(id); break;
+    case 'loja-criar': criarLojaExtra(); break;
+    case 'loja-arquivar': arquivarLoja(id); break;
+    case 'loja-restaurar': restaurarLoja(id); break;
     case 'equipe-convidar': convidarEquipe(); break;
     case 'equipe-remover': chamarEquipe({acao:'remover', membro_id:id}).then(d=>{toast(d.mensagem);mostrarTelaEquipe();}).catch(e=>toast(e.message,true)); break;
     case 'equipe-revogar': chamarEquipe({acao:'revogar', convite_id:id}).then(d=>{toast(d.mensagem);mostrarTelaEquipe();}).catch(e=>toast(e.message,true)); break;
@@ -7341,6 +7659,7 @@ document.addEventListener('change', e => {
   const el = e.target.closest('[data-change]');
   if(!el) return;
   if(el.dataset.change === 'plano-assinatura'){ planoEscolhidoAssinatura = el.value; mostrarTelaAssinatura(true); return; }
+  if(el.dataset.change === 'loja-logo-file'){ const f = el.files && el.files[0]; if(f) compressLogoFile(f, dataUrl => { novaLojaLogo = validLogo(dataUrl) || ''; const p = $('#loja-logo-preview'); if(p) p.textContent = novaLojaLogo ? 'Logo escolhido para a nova loja.' : 'Não consegui usar essa imagem como logo.'; }); return; }
   if(el.dataset.change === 'assinatura-flag'){
     if(!isDiogo()){ el.checked = assinaturaFlagLigada(); return; } /* só o dono liga */
     try{ localStorage.setItem(ASSINATURA_FLAG_KEY, el.checked ? '1' : '0'); }catch(e){}
@@ -7474,7 +7793,7 @@ buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo,
  aceiteTermosOk, pedirAceiteTermos, produtoMetaAtual, validProdutoMeta, fotosDe, aplicarFotos, validFotos, fotosParaLink, buildQuoteDataV2, buildCatalogoData, decodeQuote, decodeCatalogo, limparToast, renderSellerInfo,
  validAssinatura, aplicarPerfilAssinatura, renderAssinaturaAviso, mostrarTelaAssinatura, assinarAgora, souMembroEquipe, sbDataOwnerId, mostrarTelaEquipe, chamarEquipe, atualizarEquipeServidor,
  podeCancelarAssinatura, confirmarCancelamentoAssinatura, cancelarAssinaturaOnline, atualizarAssinaturaServidor,
- assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, emailDescartavel, emailNormalizadoDegustacao, registrarDegustacaoAparelho, gerarQRCode, abrirQrBalcao, ehLinkCurto, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
+ assinaturaOnlineDisponivel, primeiraCobrancaAssinatura, assinarWhatsApp, lojasLista, lojaAtivaId, lojaAtiva, lojasExtrasAtivas, precoAssinaturaTotal, aceiteAssinaturaDoc, aceiteAssinaturaTexto, mostrarTelaLojas, trocarLoja, atualizarLojasServidor, renderLojaSwitch, emailDescartavel, emailNormalizadoDegustacao, registrarDegustacaoAparelho, gerarQRCode, abrirQrBalcao, ehLinkCurto, ASSINATURA_ACEITE_DOCUMENTO, ASSINATURA_ACEITE_TEXTO,
  ASSINATURA_PRECO_MES, ASSINATURA_DEGUSTACAO_DIAS};
 init();
 </script>

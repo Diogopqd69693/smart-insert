@@ -263,9 +263,25 @@ export async function handler(reqIn) {
   const planoCodigo = String((corpo && corpo.plano_assinatura) || "individual");
   const planoSel = PLANOS[planoCodigo];
   if (!planoSel) return recusa(422, "plano-invalido", "Plano não encontrado. Escolha Individual, Equipe ou Empresa.");
-  const precoCentavos = planoSel.valor;
-  const aceiteDoc = planoCodigo === "individual" ? ACEITE_DOCUMENTO : "assinatura-smart-insert-" + planoCodigo + "-v2";
-  const aceiteTexto = planoCodigo === "individual" ? ACEITE_TEXTO :
+  /* Rodada 74: lojas extras ativas contadas NO SERVIDOR (tabela
+     lojas); o cliente nunca manda a quantidade nem o preco. Tabela
+     ausente (migracao nao rodada) = zero extras, como sempre. */
+  let lojasExtras = 0;
+  try {
+    const rLojas = await sb(base, serviceKey,
+      `/rest/v1/lojas?owner_id=eq.${encodeURIComponent(uid)}&principal=eq.false&arquivada_em=is.null&select=id`);
+    if (rLojas.ok) { const ll = await rLojas.json().catch(() => []); lojasExtras = Array.isArray(ll) ? ll.length : 0; }
+    else if (rLojas.status !== 404 && rLojas.status !== 400) throw new Error("lojas HTTP " + rLojas.status);
+  } catch (e) {
+    console.error("criar-assinatura lojas:", e instanceof Error ? e.message : e);
+    return recusa(502, "falha-transitoria", "Não foi possível conferir suas lojas agora. Nada foi cobrado; tente de novo em alguns minutos.");
+  }
+  const precoCentavos = planoSel.valor + 2900 * lojasExtras;
+  const aceiteDoc = lojasExtras > 0 ? "assinatura-smart-insert-lojas-v3"
+    : planoCodigo === "individual" ? ACEITE_DOCUMENTO : "assinatura-smart-insert-" + planoCodigo + "-v2";
+  const aceiteTexto = lojasExtras > 0 ?
+    "Aceito assinar o Smart Insert plano " + planoSel.rotulo + " (até " + planoSel.limite + " pessoa(s)) por R$ " + (planoSel.valor/100) + ",00 por mês, mais " + lojasExtras + " loja(s) extra(s) a R$ 29,00 por mês cada, total de R$ " + (precoCentavos/100) + ",00 por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; se a degustação já tiver acabado, a primeira cobrança acontece ao autorizar o pagamento no Mercado Pago. Depois, o total por mês no meio de pagamento autorizado, com renovação automática. Criar ou restaurar loja extra soma R$ 29,00 por mês a partir da próxima cobrança; arquivar loja extra tira R$ 29,00 por mês a partir da próxima cobrança, sem apagar os dados dela. Posso cancelar a assinatura em um clique e continuo com acesso até o fim do período já pago; meus dados e os links já enviados não são apagados pelo cancelamento."
+    : planoCodigo === "individual" ? ACEITE_TEXTO :
     "Aceito assinar o Smart Insert plano " + planoSel.rotulo + " (até " + planoSel.limite + " pessoas) por R$ " + (precoCentavos/100).toFixed(2).replace(".", ",") + " por mês, até cancelar. A primeira cobrança nunca acontece antes do fim dos 7 dias de degustação grátis; depois, todo mês no meio de pagamento autorizado. Troca de plano: subir libera as vagas na hora e o valor novo entra na próxima cobrança; descer vale a partir da próxima cobrança. Posso cancelar e continuo com acesso até o fim do período já pago; dados e links já enviados não são apagados.";
   const pedidoOutro = [corpo && corpo.owner_id, corpo && corpo.user_id,
     corpo && corpo.uid, corpo && corpo.external_reference]
@@ -333,7 +349,7 @@ export async function handler(reqIn) {
     const respMembro = await sb(base, serviceKey, `/rest/v1/empresa_membros?membro_id=eq.${encodeURIComponent(uid)}&status=eq.ativo&papel=eq.membro&select=owner_id`);
     if (respMembro.ok) { const mm = await respMembro.json().catch(() => []); if (Array.isArray(mm) && mm[0]) return recusa(403, "membro-nao-dono", "Quem paga é o dono da equipe. Para assinar por conta própria, saia da equipe antes."); }
     const respEquipe = await sb(base, serviceKey, `/rest/v1/empresa_membros?owner_id=eq.${encodeURIComponent(uid)}&status=eq.ativo&papel=eq.membro&select=membro_id`);
-    if (respEquipe.ok) { const ee = await respEquipe.json().catch(() => []); const totalPessoas = 1 + (Array.isArray(ee) ? ee.length : 0);
+    if (respEquipe.ok) { const ee = await respEquipe.json().catch(() => []); const totalPessoas = 1 + (Array.isArray(ee) ? new Set(ee.map((x) => x.membro_id)).size : 0);
       if (totalPessoas > planoSel.limite) return recusa(422, "equipe-maior-que-plano", "Sua equipe tem " + totalPessoas + " pessoas e o plano " + planoSel.rotulo + " permite até " + planoSel.limite + ". Escolha um plano maior ou remova pessoas antes."); }
     const hoje = hojeSP();
     const primeira = primeiraCobranca(atual.inicio_degustacao, hoje);
@@ -346,13 +362,14 @@ export async function handler(reqIn) {
       body: JSON.stringify({
         owner_id: uid,
         valor_centavos: precoCentavos,
-        documento: aceiteDoc, plano_assinatura: planoCodigo, limite_vendedores: planoSel.limite,
+        documento: aceiteDoc, plano_assinatura: planoCodigo, limite_vendedores: planoSel.limite, lojas_extras: lojasExtras,
         documento_hash: hashEsperado,
       }),
     });
     if (!respAceite.ok) throw new Error(`aceites_assinatura HTTP ${respAceite.status}`);
 
-    atual.plano_assinatura = planoCodigo; atual.limite_vendedores = planoSel.limite; atual.valor_centavos = precoCentavos; atual.plano_pendente = null; atual.plano_pendente_em = null;
+    const valorAnteriorAssinatura = Math.round(Number(atual.valor_centavos || 5900));
+    atual.plano_assinatura = planoCodigo; atual.limite_vendedores = planoSel.limite; atual.valor_centavos = precoCentavos; atual.lojas_extras = lojasExtras; atual.plano_pendente = null; atual.plano_pendente_em = null;
     /* 5. Idempotência: assinatura já criada não duplica. A verdade
        do status vem do Mercado Pago, não só do banco. */
     if (atual.mp_preapproval_id &&
@@ -375,12 +392,13 @@ export async function handler(reqIn) {
             const rPut = await mp(mpToken, `/preapproval/${encodeURIComponent(existente.id)}`, { method: "PUT", body: JSON.stringify({ reason: "Smart Insert " + planoSel.rotulo, external_reference: "si1-" + uid + "-" + planoCodigo, auto_recurring: { transaction_amount: precoCentavos / 100, currency_id: "BRL" } }) });
             if (!rPut.ok) return recusa(502, "mercado-pago-indisponivel", "Não foi possível trocar de plano agora. Nada mudou; tente de novo.");
             const trocada = await rPut.json().catch(() => existente);
-            const downgrade = precoCentavos < Math.round(Number(atual.valor_centavos || 5900));
+            const downgrade = precoCentavos < valorAnteriorAssinatura;
             const periodoPago = atual.assinatura_ativa_ate && hoje <= atual.assinatura_ativa_ate;
             const agendar = stTroca === "authorized" && downgrade && periodoPago;
             const novoEstado = { ...atual, plano_assinatura: agendar ? (atual.plano_assinatura || "individual") : planoCodigo,
               limite_vendedores: agendar ? (atual.limite_vendedores || 1) : planoSel.limite,
-              valor_centavos: agendar ? (atual.valor_centavos || 5900) : precoCentavos,
+              valor_centavos: agendar ? valorAnteriorAssinatura : precoCentavos,
+              lojas_extras: lojasExtras,
               plano_pendente: agendar ? planoCodigo : null, plano_pendente_em: agendar ? new Date().toISOString() : null,
               mp_preapproval_id: String(existente.id), mp_status: stTroca, cancelada_em: null };
             delete novoEstado.criado_em; delete novoEstado.atualizado_em;

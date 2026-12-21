@@ -44,16 +44,19 @@ export async function handler(req){
       if(souMembro&&souMembro.owner_id!==c.owner_id)return recusa(409,"ja-em-equipe","Você já faz parte de outra equipe. Saia dela antes de entrar nesta.");
       const membros=await rows(base,key,`/rest/v1/empresa_membros?owner_id=eq.${c.owner_id}&status=eq.ativo&select=*`);
       const ass=(await rows(base,key,`/rest/v1/assinaturas?owner_id=eq.${c.owner_id}&select=*`))[0];
-      if(1+membros.filter(m=>m.papel==="membro").length>=limitePlano(ass,hojeSP())&&!membros.some(m=>m.membro_id===uid))
+      const pessoas=new Set(membros.filter(m=>m.papel==="membro").map(m=>m.membro_id));
+      if(1+pessoas.size>=limitePlano(ass,hojeSP())&&!pessoas.has(uid))
         return recusa(409,"limite-plano","A equipe já está no limite do plano. Fale com o dono da loja para trocar de plano.");
-      let r=await sb(base,key,"/rest/v1/empresa_membros?on_conflict=owner_id,membro_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({owner_id:c.owner_id,membro_id:uid,email,papel:"membro",status:"ativo",removido_em:null})});
+      /* Rodada 74: equipe por loja; o convite carrega a loja. */
+      const lojaConvite=String(c.loja_id||"todas");
+      let r=await sb(base,key,"/rest/v1/empresa_membros?on_conflict=owner_id,membro_id,loja_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({owner_id:c.owner_id,membro_id:uid,email,papel:"membro",status:"ativo",removido_em:null,loja_id:lojaConvite})});
       if(!r.ok)throw new Error("membro "+r.status);
       await sb(base,key,`/rest/v1/empresa_convites?id=eq.${c.id}`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({aceito_em:new Date().toISOString(),aceito_por:uid})});
-      return json(200,{ok:true,owner_id:c.owner_id,papel:"membro",mensagem:"Você entrou na equipe. Já vê o catálogo, os clientes e os pedidos da loja."});
+      return json(200,{ok:true,owner_id:c.owner_id,papel:"membro",loja_id:lojaConvite,mensagem:"Você entrou na equipe. Já vê o catálogo, os clientes e os pedidos da loja em que foi incluído."});
     }
     if(acao==="sair"){
       if(!souMembro)return json(200,{ok:true,mensagem:"Você não faz parte de uma equipe."});
-      await sb(base,key,`/rest/v1/empresa_membros?owner_id=eq.${souMembro.owner_id}&membro_id=eq.${uid}`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"removido",removido_em:new Date().toISOString()})});
+      await sb(base,key,`/rest/v1/empresa_membros?membro_id=eq.${uid}&status=eq.ativo`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({status:"removido",removido_em:new Date().toISOString()})});
       return json(200,{ok:true,mensagem:"Você saiu da equipe. Os dados da loja continuam com o dono."});
     }
     /* dono daqui para baixo */
@@ -62,10 +65,11 @@ export async function handler(req){
     const ass=(await rows(base,key,`/rest/v1/assinaturas?owner_id=eq.${ownerId}&select=*`))[0]||null;
     const limite=limitePlano(ass,hojeSP());
     const ativos=membros.filter(m=>m.status==="ativo"&&m.papel==="membro");
+    const pessoasAtivas=new Set(ativos.map(m=>m.membro_id));
     if(acao==="listar"){
       const convites=souMembro?[]:await rows(base,key,`/rest/v1/empresa_convites?owner_id=eq.${uid}&aceito_em=is.null&revogado_em=is.null&select=id,email,expira_em,criado_em&order=criado_em.desc`);
       return json(200,{ok:true,owner_id:ownerId,papel:souMembro?"membro":"dono",limite_vendedores:limite,
-        plano_assinatura:ass?.plano_assinatura||"individual",membros:ativos.map(m=>({membro_id:m.membro_id,email:m.email,criado_em:m.criado_em})),
+        plano_assinatura:ass?.plano_assinatura||"individual",membros:ativos.map(m=>({membro_id:m.membro_id,email:m.email,criado_em:m.criado_em,loja_id:m.loja_id||"todas"})),
         convites:convites.filter(c=>new Date(c.expira_em)>new Date())});
     }
     if(souMembro)return recusa(403,"membro-nao-dono","Só o dono da loja convida, remove pessoas e mexe na assinatura.");
@@ -74,11 +78,21 @@ export async function handler(req){
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(alvo))return recusa(422,"email-invalido","Digite um e-mail válido para convidar.");
       if(emailDescartavel(alvo))return recusa(422,"email-descartavel","Use um e-mail de verdade da pessoa da equipe, não e-mail temporário.");
       if(alvo===email)return recusa(422,"proprio-email","Você já é o dono da loja.");
-      if(ativos.some(m=>String(m.email).toLowerCase()===alvo))return recusa(409,"ja-membro","Essa pessoa já faz parte da equipe.");
-      if(1+ativos.length>=limite)return recusa(409,"limite-plano",`Seu plano permite até ${limite} pessoa(s). Troque de plano para convidar mais gente, ou fale no WhatsApp para mais de 5.`);
+      /* Rodada 74: convite vale para a loja ativa do dono (ou 'todas'
+         no formato antigo). Mesma pessoa pode entrar em outra loja
+         sem gastar vaga nova. */
+      const lojaId=String(corpo.loja_id||"todas");
+      if(lojaId!=="todas"&&lojaId!=="principal"&&!/^[0-9a-f-]{36}$/i.test(lojaId))return recusa(422,"loja-invalida","Loja não encontrada.");
+      if(lojaId!=="todas"&&lojaId!=="principal"){
+        const lj=await rows(base,key,`/rest/v1/lojas?owner_id=eq.${uid}&id=eq.${encodeURIComponent(lojaId)}&arquivada_em=is.null&select=id`);
+        if(!lj.length)return recusa(422,"loja-invalida","Loja não encontrada ou arquivada.");
+      }
+      if(ativos.some(m=>String(m.email).toLowerCase()===alvo&&(String(m.loja_id||"todas")==="todas"||String(m.loja_id||"todas")===lojaId)))return recusa(409,"ja-membro","Essa pessoa já faz parte da equipe desta loja.");
+      const jaPessoa=ativos.some(m=>String(m.email).toLowerCase()===alvo);
+      if(!jaPessoa&&1+pessoasAtivas.size>=limite)return recusa(409,"limite-plano",`Seu plano permite até ${limite} pessoa(s). Troque de plano para convidar mais gente, ou fale no WhatsApp para mais de 5.`);
       const token=[...crypto.getRandomValues(new Uint8Array(24))].map(b=>b.toString(16).padStart(2,"0")).join("");
       const expira=new Date(Date.now()+7*864e5).toISOString();
-      const r=await sb(base,key,"/rest/v1/empresa_convites",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({owner_id:uid,email:alvo,token_hash:await sha(token),expira_em:expira})});
+      const r=await sb(base,key,"/rest/v1/empresa_convites",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify({owner_id:uid,email:alvo,token_hash:await sha(token),expira_em:expira,loja_id:lojaId})});
       if(!r.ok)throw new Error("convite "+r.status);
       return json(200,{ok:true,email:alvo,token,expira_em:expira,link:"https://smartinsert.com.br/?convite="+token,mensagem:"Convite criado. Envie o link para a pessoa; vale por 7 dias e só para esse e-mail."});
     }
