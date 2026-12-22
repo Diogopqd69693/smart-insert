@@ -7,6 +7,7 @@
 - Gera um link curto individual e envia ao cliente pelo WhatsApp.
 - O cliente abre o link sem login, sem cadastro e sem instalar aplicativo, escolhe quantidades (Unidade ou Caixa) ou marca um horário e envia o pedido pelo WhatsApp.
 - Inclui catálogos sem preço (cliente pede o valor), promoções com validade, painel de pedidos, clientes, temas visuais, marca própria do vendedor e sincronização na nuvem com login.
+- Cadastro rápido de produtos e serviços: colar uma lista simples ou arquivo CSV/TXT, revisar a prévia antes de salvar e adicionar fotos em lote casadas pelo nome do arquivo; o preço da lista vira só preço lembrado para a próxima cotação, não preço fixo de catálogo.
 - Serve para qualquer vendedor: representantes comerciais, distribuidoras, lojas, padarias e confeitaria por encomenda, cabeleireiras, manicures e outros prestadores de serviço com agenda.
 
 ## Preço

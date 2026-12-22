@@ -132,6 +132,16 @@ img{max-width:100%}
 .list-row{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:16px;border:1px solid var(--line);border-radius:16px;margin:10px 0;background:var(--card);flex-wrap:wrap;box-shadow:var(--shadow)}
 .list-row h3{margin:0 0 4px;font-size:15px}
 .list-row .meta{font-size:12px;color:var(--muted)}
+.import-row{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:14px;margin:10px 0;background:var(--card);flex-wrap:wrap}
+.import-row .imp-check{width:26px;height:26px;accent-color:var(--brand);flex:none;margin-top:6px}
+.import-row .imp-foto{width:64px;height:64px;flex:none;border-radius:10px;overflow:hidden;display:grid;place-items:center;background:#eef2f5;color:var(--muted);font-size:10px;font-weight:700;text-align:center}
+.import-row .imp-foto img{width:100%;height:100%;object-fit:cover;display:block}
+.import-row .imp-campos{flex:1;min-width:200px;display:grid;gap:8px}
+.import-row .imp-linha{display:flex;gap:8px;flex-wrap:wrap}
+.import-row .imp-linha .field{flex:1;min-width:110px;margin:0}
+.imp-selo{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:800;background:#e8f5e9;color:#1b5e20}
+.imp-selo.existe{background:#eef2f5;color:var(--muted)}
+.imp-selo.semfoto{background:#fff3e0;color:#8d5a00}
 .tab .badge{display:inline-block;min-width:20px;padding:2px 7px;margin-left:4px;border-radius:99px;background:var(--red);color:#fff;font-size:11px;font-weight:700;text-align:center}
 .tab.active .badge{background:#fff;color:var(--brand)}
 .pedido-status{display:inline-block;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700}
@@ -462,10 +472,17 @@ body{font-size:16px;letter-spacing:-.01em}
       <input id="catalog-search" class="search" type="search" placeholder="Buscar produto pelo nome..." aria-label="Buscar produto pelo nome">
       <button class="btn" data-action="open-product-modal">Novo produto</button>
     </div>
-    <details style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Importar vários produtos de uma vez</summary>
-      <p class="small muted">Cole sua lista, um produto por linha. Para incluir embalagem e categoria, separe com ponto e vírgula: <strong>Nome do produto; embalagem; categoria</strong>. Também aceita planilha colada (colunas separadas por tabulação). Produtos que já existem não duplicam. A foto você adiciona depois, produto a produto.</p>
-      <div class="field"><label for="import-products-text">Lista de produtos</label><textarea id="import-products-text" rows="6" placeholder="Corte feminino; 1 hora; Cabelo&#10;Escova; 40 minutos; Cabelo&#10;Shampoo profissional; 500ml; Produtos"></textarea></div>
-      <button class="btn" data-action="import-products">Importar produtos</button>
+    <details style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Cadastro rápido — importar vários de uma vez (novo)</summary>
+      <p class="small muted">Cole sua lista do jeito que ela já está, um produto ou serviço por linha — com preço, sem preço, com a embalagem no nome: <strong>Fermento biológico seco 500g R$ 18,90</strong>. Também aceita o formato <strong>Nome; embalagem; categoria</strong> e planilha colada (tabulação). Antes de salvar, você revisa tudo numa prévia: o que já existe não duplica, e o preço da lista fica só como último preço lembrado, editável na cotação — nunca vira preço fixo do catálogo.</p>
+      <div class="field"><label for="import-products-text">Lista de produtos ou serviços</label><textarea id="import-products-text" rows="6" placeholder="Fermento biológico seco 500g R$ 18,90&#10;FARINHA DE TRIGO 5KG - 24,90&#10;Corte de cabelo masculino R$ 40,00&#10;Shampoo profissional; 500ml; Produtos"></textarea></div>
+      <div class="btn-row"><button class="btn" data-action="import-products">Ver prévia da importação</button></div>
+      <div class="field" style="margin-top:12px"><label for="import-list-file">Ou escolha um arquivo de lista (.csv ou .txt)</label><input type="file" id="import-list-file" accept=".csv,.txt,text/csv,text/plain" data-change="import-list-file"><span class="small muted">O conteúdo do arquivo entra na mesma prévia de revisão. Arquivo do Excel (.xlsx) ainda não entra — salve como CSV no Excel ou cole a lista acima.</span></div>
+      <div id="import-preview"></div>
+    </details>
+    <details style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Adicionar fotos em lote pelo nome do arquivo (novo)</summary>
+      <p class="small muted">Selecione várias fotos da galeria de uma vez. A foto casa com o produto quando o nome do arquivo é o nome do produto (ex.: <strong>fermento-biologico-seco-500g.jpg</strong>) ou traz o código numérico que está no nome do produto. Você confere a prévia antes de aplicar; foto sem casamento claro fica de fora, sem chute — nunca entra foto de outro produto.</p>
+      <div class="field"><label for="batch-photos-file">Fotos da galeria (pode selecionar várias)</label><input type="file" id="batch-photos-file" accept="image/*" multiple data-change="batch-photos-file"></div>
+      <div id="batch-photo-preview"></div>
     </details>
     <p class="small muted" style="margin-top:0">Toque na foto de um produto para editar ele — nome, foto, unidades por caixa e o resto. Para colocar na cotação, toque em “Adicionar à cotação”. Para ver a embalagem de perto, toque em “Ampliar foto”. O nome é exibido completo, como vem do catálogo. Para tirar um produto descontinuado, toque em “Excluir produto” no cartão dele; para acrescentar um produto novo, toque em “Novo produto” acima.</p>
     <div id="catalog-grid" class="grid-products"></div>
@@ -4643,29 +4660,350 @@ function showTermos(){
   enhanceModal();
   if(!overlayOpen) pushOverlayState('modal');
 }
-function importProducts(){
+/* ---- Cadastro rápido (Rodada 81) ----
+   Lista bagunçada, CSV/TXT e foto em lote, sempre com prévia revisável
+   antes de salvar. Preço da lista vira só último preço lembrado
+   (db.lastPrices), nunca preço fixo de catálogo. Foto só casa com nome
+   de arquivo ou código claros — sem casamento, fica de fora. */
+let importPreviewItems = null;
+let batchPhotoItems = null;
+function splitCsvLine(line){
+  const out = []; let cur = '', dentro = false;
+  for(let i = 0; i < line.length; i++){
+    const c = line[i];
+    if(dentro){
+      if(c === '"' && line[i + 1] === '"'){ cur += '"'; i++; }
+      else if(c === '"') dentro = false;
+      else cur += c;
+    } else if(c === '"') dentro = true;
+    else if(c === ','){ out.push(cur); cur = ''; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out.map(x => x.trim());
+}
+function extrairPrecoImportacao(texto){
+  let s = String(texto || '').trim();
+  /* Preço negativo nunca vira positivo: descarta e avisa na prévia. */
+  if(/(?:R\$\s*-\s*\d|[-–—]\s*-\s*\d|[\s;|]-\d[\d.,]*\s*$)/.test(s)){
+    s = s.replace(/(?:R\$\s*)?-?\s*\d[\d.,]*\s*$/, '').replace(/[-–—\s;|]+$/, '').trim();
+    return {texto: s, preco: null, aviso: 'preço negativo descartado'};
+  }
+  let m = s.match(/([-–—:]\s*|\s+|;\s*|\t\s*)(R\$\s*)?(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}|\d+\.\d{2})\s*$/);
+  if(!m) m = s.match(/([-–—:]\s*|\s+|;\s*|\t\s*)(R\$\s*)(\d{1,6})\s*$/);
+  if(m){
+    const v = parseBRL(m[3]);
+    const resto = s.slice(0, m.index).replace(/[-–—\s;|]+$/, '').trim();
+    if(v != null && resto){
+      if(v > 1000000) return {texto: resto, preco: null, aviso: 'preço acima do limite, descartado'};
+      return {texto: resto, preco: v, aviso: ''};
+    }
+  }
+  return {texto: s, preco: null, aviso: ''};
+}
+function extrairEmbalagemImportacao(nome){
+  const padroes = [
+    /\s*[-–—(]?\s*((?:cx|caixa|fardo|pct|pacote|display)\s*c\/\s*\d+)\)?\s*$/i,
+    /\s*[-–—(]?\s*(\d+\s*[xX]\s*\d+(?:[.,]\d+)?\s*(?:kg|g|l|ml))\)?\s*$/i,
+    /\s*[-–—(]?\s*(\d+(?:[.,]\d+)?\s*(?:kg|g|mg|l|ml))\)?\s*$/i,
+    /\s*[-–—(]?\s*(\d+\s*(?:unidades?|unid|un|peças?|pecas?))\)?\s*$/i,
+    /\s*[-–—(]?\s*(\d+(?:[.,]\d+)?\s*(?:horas?|minutos?|min))\)?\s*$/i
+  ];
+  for(const re of padroes){
+    const m = nome.match(re);
+    if(!m) continue;
+    const resto = nome.slice(0, m.index).replace(/[-–—\s(]+$/, '').trim();
+    /* Não mutila: só separa se sobra um nome de verdade. */
+    if(resto.length >= 2 && /[A-Za-zÀ-ÿ]/.test(resto))
+      return {nome: resto, embalagem: m[1].replace(/\s+/g, ' ').trim()};
+  }
+  return {nome, embalagem: ''};
+}
+function parseImportLine(rawLine, csv){
+  let line = String(rawLine || '').trim().replace(/^[-•*]\s+/, '').replace(/^\d{1,4}[.)]\s+/, '');
+  if(!line) return null;
+  const comPreco = extrairPrecoImportacao(line);
+  line = comPreco.texto;
+  let preco = comPreco.preco;
+  let fields;
+  if(/[\t;]/.test(line)) fields = line.split(/[\t;]/).map(x => x.trim());
+  else if(csv && line.indexOf(',') >= 0) fields = splitCsvLine(line);
+  else fields = [line];
+  let nome = (fields[0] || '').slice(0, 300);
+  let embalagem = (fields[1] || '').slice(0, 200);
+  let categoria = (fields[2] || '').slice(0, 60);
+  /* Preço pode vir como campo separado: nome; embalagem; 18,90 */
+  if(preco == null && categoria && parseBRL(categoria) != null && /R\$|,\d{2}$|\.\d{2}$/.test(categoria)){
+    preco = parseBRL(categoria); categoria = '';
+  }
+  if(preco == null && embalagem && parseBRL(embalagem) != null && /R\$|,\d{2}$|\.\d{2}$/.test(embalagem)){
+    preco = parseBRL(embalagem); embalagem = '';
+  }
+  /* CSV com preço na quarta coluna: nome, embalagem, categoria, 32,90 */
+  if(preco == null && fields[3] && parseBRL(fields[3]) != null) preco = parseBRL(fields[3]);
+  if(!nome) return null;
+  if(!embalagem){
+    const ex = extrairEmbalagemImportacao(nome);
+    nome = ex.nome; embalagem = ex.embalagem;
+  }
+  return {nome, embalagem, categoria, preco, aviso: comPreco.aviso || ''};
+}
+function parseImportList(text, csv){
+  const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if(lines.length > 2000) return {erro: 'Lista grande demais (máximo 2.000 produtos por vez).'};
+  const porChave = {}, porNome = {};
+  db.products.forEach(p => {
+    porChave[norm(p.nome) + '|' + norm(p.embalagem || '')] = p;
+    const n = norm(p.nome);
+    (porNome[n] = porNome[n] || []).push(p);
+  });
+  const vistos = new Set();
+  const items = [];
+  lines.forEach((line, li) => {
+    const it = parseImportLine(line, csv);
+    if(!it) return;
+    /* Cabeçalho de planilha/CSV não vira produto. */
+    if(li === 0 && ['nome','produto','produtos','item','servico','descricao'].indexOf(norm(it.nome)) >= 0 &&
+       ['embalagem','unidade','peso',''].indexOf(norm(it.embalagem)) >= 0 &&
+       ['categoria','preco','valor',''].indexOf(norm(it.categoria)) >= 0) return;
+    const chave = norm(it.nome) + '|' + norm(it.embalagem);
+    let existente = porChave[chave] || null;
+    if(!existente && !it.embalagem){
+      const mesmos = porNome[norm(it.nome)] || [];
+      if(mesmos.length === 1) existente = mesmos[0];
+    }
+    it.existenteId = existente ? String(existente.id) : '';
+    it.fotoExistente = existente ? (existente.foto || '') : '';
+    it.status = (existente || vistos.has(chave)) ? 'existe' : 'novo';
+    if(it.status === 'existe' && !existente) it.aviso = (it.aviso ? it.aviso + ' · ' : '') + 'repetido na própria lista';
+    vistos.add(chave);
+    items.push(it);
+  });
+  return {items};
+}
+function importProducts(csv){
   const ta = $('#import-products-text'); if(!ta) return;
-  const lines = ta.value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  if(!lines.length){ toast('Cole a lista de produtos primeiro.'); ta.focus(); return; }
-  if(lines.length > 2000){ toast('Lista grande demais (máximo 2.000 produtos por vez).'); return; }
+  if(!ta.value.trim()){ toast('Cole a lista de produtos primeiro.'); ta.focus(); return; }
+  const r = parseImportList(ta.value, !!csv);
+  if(r.erro){ toast(r.erro, true); return; }
+  if(!r.items.length){ toast('Nenhum produto reconhecido na lista.'); return; }
+  importPreviewItems = r.items;
+  renderImportPreview();
+}
+function renderImportPreview(){
+  const box = $('#import-preview'); if(!box || !importPreviewItems) return;
+  const novos = importPreviewItems.filter(i => i.status === 'novo').length;
+  const existem = importPreviewItems.length - novos;
+  const semFoto = importPreviewItems.filter(i => i.status === 'novo' && !i.fotoExistente).length;
+  box.innerHTML =
+    '<h3 style="margin:16px 0 4px">Prévia da importação — confira antes de salvar</h3>' +
+    '<p class="small muted" style="margin:0 0 6px">' + novos + ' novo(s)' +
+    (existem ? ' · ' + existem + ' já existe(m) e não duplica(m)' : '') +
+    (semFoto ? ' · ' + semFoto + ' entra(m) sem foto e aparece(m) em Fotos faltando' : '') +
+    '. Desmarque o que não quer e corrija nome, embalagem ou preço. Nada é salvo até confirmar.</p>' +
+    importPreviewItems.map((it, idx) => {
+      const existe = it.status === 'existe';
+      const foto = it.fotoExistente
+        ? '<img src="' + esc(it.fotoExistente) + '" alt="">'
+        : '<span>SEM<br>FOTO</span>';
+      const selos = existe
+        ? '<span class="imp-selo existe">Já existe — não duplica</span>'
+        : '<span class="imp-selo">Novo</span>' + (it.fotoExistente ? '' : ' <span class="imp-selo semfoto">Sem foto</span>');
+      const google = (!existe && !it.fotoExistente)
+        ? ' <a class="btn ghost small" href="' + googleSearchUrl((it.nome + ' ' + it.embalagem).trim()) + '" target="_blank" rel="noopener">Buscar no Google Imagens</a>'
+        : '';
+      return '<div class="import-row" data-idx="' + idx + '">' +
+        '<input type="checkbox" class="imp-check" aria-label="Importar ' + esc(it.nome) + '"' +
+          (existe ? ' disabled' : ' checked') + '>' +
+        '<div class="imp-foto">' + foto + '</div>' +
+        '<div class="imp-campos"><div>' + selos + google +
+          (it.aviso ? '<div class="small" style="color:#8d5a00;margin-top:4px">' + esc(it.aviso) + '</div>' : '') + '</div>' +
+        '<div class="imp-linha">' +
+          '<div class="field" style="flex:1 1 100%"><label>Nome</label><input class="imp-nome" value="' + esc(it.nome) + '"' + (existe ? ' disabled' : '') + '></div>' +
+          '<div class="field"><label>Embalagem</label><input class="imp-embalagem" value="' + esc(it.embalagem) + '"' + (existe ? ' disabled' : '') + '></div>' +
+        '</div><div class="imp-linha">' +
+          '<div class="field"><label>Categoria</label><input class="imp-categoria" value="' + esc(it.categoria) + '"' + (existe ? ' disabled' : '') + '></div>' +
+          '<div class="field"><label>Último preço lembrado (R$)</label><input class="imp-preco" inputmode="decimal" placeholder="sem preço" value="' +
+            (it.preco != null ? esc(it.preco.toFixed(2).replace('.', ',')) : '') + '"' + (existe ? ' disabled' : '') + '></div>' +
+        '</div></div></div>';
+    }).join('') +
+    '<div class="btn-row" style="margin-top:12px">' +
+      '<button class="btn" data-action="confirm-import-products">Confirmar importação</button>' +
+      '<button class="btn secondary" data-action="cancel-import-products">Cancelar</button></div>';
+  box.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+function cancelImportProducts(){
+  importPreviewItems = null;
+  const box = $('#import-preview'); if(box) box.innerHTML = '';
+  toast('Importação cancelada. Nada foi alterado.');
+}
+function confirmImportProducts(){
+  if(!importPreviewItems) return;
+  const rows = document.querySelectorAll('#import-preview .import-row');
   const seen = new Set(db.products.map(p => norm(p.nome) + '|' + norm(p.embalagem || '')));
-  let added = 0, skipped = 0;
-  lines.forEach(line => {
-    const parts = line.split(/\t|;/).map(x => x.trim());
-    const nome = (parts[0] || '').slice(0, 300);
+  let added = 0, skipped = 0, semFoto = 0;
+  rows.forEach(row => {
+    const it = importPreviewItems[Number(row.dataset.idx)];
+    if(!it || it.status === 'existe') return;
+    const check = row.querySelector('.imp-check');
+    if(!check || !check.checked){ skipped++; return; }
+    const nome = row.querySelector('.imp-nome').value.trim().slice(0, 300);
+    const embalagem = row.querySelector('.imp-embalagem').value.trim().slice(0, 200);
+    const categoria = row.querySelector('.imp-categoria').value.trim().slice(0, 60);
+    const precoRaw = row.querySelector('.imp-preco').value.trim();
+    const preco = precoRaw ? parseBRL(precoRaw) : null;
     if(!nome){ skipped++; return; }
-    const embalagem = (parts[1] || '').slice(0, 200);
-    const categoria = (parts[2] || '').slice(0, 60);
-    const key = norm(nome) + '|' + norm(embalagem);
-    if(seen.has(key)){ skipped++; return; }
-    seen.add(key);
+    const chave = norm(nome) + '|' + norm(embalagem);
+    if(seen.has(chave)){ skipped++; return; }
+    seen.add(chave);
     const np = {id: 'x' + uid(), nome, embalagem, foto: ''};
     if(categoria) np.categoria = categoria;
-    db.products.push(np); added++;
+    db.products.push(np); added++; semFoto++;
+    /* Preço da lista: só último preço lembrado, editável na cotação. */
+    if(preco != null && preco > 0 && preco <= 1000000) db.lastPrices[String(np.id)] = preco;
   });
-  ta.value = '';
+  importPreviewItems = null;
+  const box = $('#import-preview'); if(box) box.innerHTML = '';
+  const ta = $('#import-products-text'); if(ta && added) ta.value = '';
   saveDb(); renderCatalog(); renderMissing();
-  toast(added + (added === 1 ? ' produto importado' : ' produtos importados') + (skipped ? ' · ' + skipped + ' já existiam ou estavam vazios' : '') + '. Adicione as fotos quando puder.');
+  toast(added + (added === 1 ? ' produto importado' : ' produtos importados') +
+    (skipped ? ' · ' + skipped + ' fora da importação' : '') +
+    (semFoto ? '. Os novos entraram sem foto — complete em Fotos faltando ou pelas fotos em lote.' : '.'));
+}
+function importListFile(input){
+  const f = input.files && input.files[0]; if(!f) return;
+  const nome = (f.name || '').toLowerCase();
+  if(/\.xlsx?$/.test(nome)){
+    toast('Arquivo do Excel (.xlsx) ainda não entra. Salve como CSV no Excel ou cole a lista.', true);
+    input.value = ''; return;
+  }
+  if(!/\.(csv|txt)$/.test(nome)){
+    toast('Escolha um arquivo .csv ou .txt.', true); input.value = ''; return;
+  }
+  if(f.size > 2000000){ toast('Arquivo acima de 2 MB. Divida a lista.', true); input.value = ''; return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const ta = $('#import-products-text');
+    if(ta) ta.value = String(reader.result || '');
+    input.value = '';
+    importProducts(/\.csv$/.test(nome));
+  };
+  reader.onerror = () => { toast('Não foi possível ler o arquivo.', true); input.value = ''; };
+  reader.readAsText(f);
+}
+/* Foto em lote: casa só com nome de arquivo ou código claros. */
+function matchBatchPhoto(filename, products){
+  const base = norm(String(filename || '').replace(/\.[a-z0-9]+$/i, ''));
+  if(!base) return null;
+  const codigos = base.match(/\d{6,}/g) || [];
+  const genericas = ['foto', 'img', 'imagem', 'produto', 'copy', 'copia', 'novo', 'nova'];
+  const fileTokens = base.split(' ');
+  const candidatos = (products || []).filter(p => {
+    const chaves = [norm(p.nome), norm(p.nome + ' ' + (p.embalagem || '')), norm((p.embalagem || '') + ' ' + p.nome)];
+    if(chaves.indexOf(base) >= 0) return true;
+    const nomeTokens = norm(p.nome).split(' ');
+    if(codigos.some(c => nomeTokens.indexOf(c) >= 0)) return true;
+    /* Nome do produto inteiro dentro do arquivo, sobrando só palavra
+       genérica ou número curto (ex.: foto-fermento-biologico-seco). */
+    return chaves.some(chave => {
+      const tokens = chave.split(' ').filter(Boolean);
+      if(tokens.length < 2) return false;
+      if(!tokens.every(t => fileTokens.indexOf(t) >= 0)) return false;
+      const extras = fileTokens.filter(t => tokens.indexOf(t) < 0);
+      return extras.every(t => genericas.indexOf(t) >= 0 || /^\d{1,5}$/.test(t));
+    });
+  });
+  return candidatos.length === 1 ? candidatos[0] : null;
+}
+function batchPhotosSelected(input){
+  const files = Array.from(input.files || []);
+  if(!files.length) return;
+  if(files.length > 100){ toast('Selecione no máximo 100 fotos por vez.', true); input.value = ''; return; }
+  if(!confirm('Você confirma que tem direito de usar estas imagens e as marcas que aparecem nelas?')){ input.value = ''; return; }
+  batchPhotoItems = files.map(f => {
+    const p = matchBatchPhoto(f.name, db.products);
+    return {file: f, produtoId: p ? String(p.id) : '', produtoNome: p ? p.nome : '',
+      jaTemFoto: !!(p && p.foto), url: URL.createObjectURL(f)};
+  });
+  input.value = '';
+  renderBatchPhotoPreview();
+}
+function renderBatchPhotoPreview(){
+  const box = $('#batch-photo-preview'); if(!box || !batchPhotoItems) return;
+  const casadas = batchPhotoItems.filter(i => i.produtoId);
+  const semCasar = batchPhotoItems.filter(i => !i.produtoId);
+  box.innerHTML =
+    '<h3 style="margin:16px 0 4px">Prévia das fotos — confira antes de aplicar</h3>' +
+    '<p class="small muted" style="margin:0 0 6px">' + casadas.length + ' foto(s) casaram com um produto' +
+    (semCasar.length ? ' · ' + semCasar.length + ' sem casamento claro ficam de fora' : '') +
+    '. Produto que já tem foto vem desmarcado: marque só se quer trocar a foto dele.</p>' +
+    batchPhotoItems.map((it, idx) =>
+      '<div class="import-row" data-idx="' + idx + '">' +
+      '<input type="checkbox" class="imp-check" aria-label="Aplicar foto ' + esc(it.file.name) + '"' +
+        (it.produtoId && !it.jaTemFoto ? ' checked' : '') + (it.produtoId ? '' : ' disabled') + '>' +
+      '<div class="imp-foto"><img src="' + esc(it.url) + '" alt=""></div>' +
+      '<div class="imp-campos"><div class="small"><strong>' + esc(it.file.name) + '</strong></div>' +
+      (it.produtoId
+        ? '<div><span class="imp-selo' + (it.jaTemFoto ? ' existe' : '') + '">' +
+          (it.jaTemFoto ? 'Já tem foto — trocar?' : 'Casa com') + '</span> ' + esc(it.produtoNome) + '</div>'
+        : '<div><span class="imp-selo semfoto">Sem casamento claro — fica de fora</span></div>') +
+      '</div></div>').join('') +
+    '<div class="btn-row" style="margin-top:12px">' +
+      '<button class="btn" data-action="confirm-batch-photos">Aplicar fotos marcadas</button>' +
+      '<button class="btn secondary" data-action="cancel-batch-photos">Cancelar</button></div>';
+  box.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+function cancelBatchPhotos(){
+  (batchPhotoItems || []).forEach(i => { try{ URL.revokeObjectURL(i.url); }catch(e){} });
+  batchPhotoItems = null;
+  const box = $('#batch-photo-preview'); if(box) box.innerHTML = '';
+  toast('Fotos em lote canceladas. Nada foi alterado.');
+}
+function compressImageFileP(file){
+  return new Promise(resolve => {
+    if(!file || !file.type.startsWith('image/') || file.size > 8000000){ resolve(''); return; }
+    let feito = false;
+    compressImageFile(file, out => { if(!feito){ feito = true; resolve(out); } });
+    setTimeout(() => { if(!feito){ feito = true; resolve(''); } }, 15000);
+  });
+}
+async function confirmBatchPhotos(){
+  if(!batchPhotoItems) return;
+  const rows = document.querySelectorAll('#batch-photo-preview .import-row');
+  const escolhidas = [];
+  rows.forEach(row => {
+    const it = batchPhotoItems[Number(row.dataset.idx)];
+    const check = row.querySelector('.imp-check');
+    if(it && it.produtoId && check && check.checked) escolhidas.push(it);
+  });
+  if(!escolhidas.length){ toast('Nenhuma foto marcada para aplicar.'); return; }
+  toast('Aplicando ' + escolhidas.length + ' foto(s)...');
+  let aplicadas = 0, naNuvem = 0, falharam = 0;
+  for(const it of escolhidas){
+    const p = findProduct(it.produtoId);
+    if(!p){ falharam++; continue; }
+    const dataUrl = await compressImageFileP(it.file);
+    if(!dataUrl){ falharam++; continue; }
+    let foto = dataUrl;
+    if(sbSession && sbReady() && sbUserId()){
+      const blob = dataUrlToBlob(dataUrl);
+      if(blob){
+        const pub = await uploadProductPhotoToStorage(blob, p.id).catch(() => '');
+        if(pub){ foto = pub; naNuvem++; }
+      }
+    }
+    aplicarFotos(p, [foto, ...fotosDe(p).slice(1)]);
+    p.fotoRemoved = false; p.editado = true; aplicadas++;
+  }
+  (batchPhotoItems || []).forEach(i => { try{ URL.revokeObjectURL(i.url); }catch(e){} });
+  batchPhotoItems = null;
+  const box = $('#batch-photo-preview'); if(box) box.innerHTML = '';
+  saveDb(); renderCatalog(); renderMissing(); renderDraft();
+  const locais = aplicadas - naNuvem;
+  toast(aplicadas + ' foto(s) aplicada(s)' +
+    (naNuvem ? ' · ' + naNuvem + ' na nuvem' : '') +
+    (locais > 0 ? ' · ' + locais + ' só neste aparelho por enquanto (envie em Fotos faltando)' : '') +
+    (falharam ? ' · ' + falharam + ' não deu para ler' : '') + '.', falharam > 0);
 }
 function toggleEsgotado(id){
   const p = findProduct(id); if(!p) return;
@@ -8103,6 +8441,10 @@ document.addEventListener('click', e => {
     case 'open-product-modal': openProductModal(id || undefined); break;
     case 'load-more': loadMore(); break;
     case 'import-products': importProducts(); break;
+    case 'confirm-import-products': confirmImportProducts(); break;
+    case 'cancel-import-products': cancelImportProducts(); break;
+    case 'confirm-batch-photos': confirmBatchPhotos(); break;
+    case 'cancel-batch-photos': cancelBatchPhotos(); break;
     case 'termos': showTermos(); break;
     case 'aceitar-termos': registrarAceiteTermos(); closeModal(); toast('Termos aceitos. Obrigado!'); break;
     case 'ver-assinatura': mostrarTelaAssinatura(); break;
@@ -8283,6 +8625,8 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'draft-obs'){ const it = draft.itens.find(x => String(x.id) === String(el.dataset.id)); if(it){ it.obs = el.value.trim().slice(0,200); saveDraft(); } }
   else if(el.dataset.change === 'manual-qty') manualQty(Number(el.dataset.idx));
   else if(el.dataset.change === 'missing-file') useMissingFile(el, el.dataset.id);
+  else if(el.dataset.change === 'import-list-file') importListFile(el);
+  else if(el.dataset.change === 'batch-photos-file') batchPhotosSelected(el);
   else if(el.dataset.change === 'draft-photo-file') useDraftPhotoFile(el, el.dataset.id);
   else if(el.dataset.change === 'logo-file') useLogoFile(el);
   else if(el.dataset.change === 'draft-payment') onDraftPaymentChange(el);
@@ -8378,7 +8722,7 @@ window.addEventListener('hashchange', () => {
     navigate('painel', {push: false});
   }
 });
-window.__si = {parsePaste, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, precoCaixaEfetivo, orderRecordItems, validFuncionamento, validBloqueios, slotsDoDia, validateBackup, parseBloqueioLine, bloqueioRange, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
+window.__si = {parsePaste, parseImportLine, parseImportList, matchBatchPhoto, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, precoCaixaEfetivo, orderRecordItems, validFuncionamento, validBloqueios, slotsDoDia, validateBackup, parseBloqueioLine, bloqueioRange, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, sbPush, sbPull, sbEnsureToken, sbLocalVazia, saveDb, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
 sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
 buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes, catalogoLinkCurto, shortCode, shortUrl, saveShortLink, shortLinkFor, fetchShortLink, loadShortLink, showQuoteCustomer, showCustomerError, generateLink, quoteUrl, quoteUrlComPrevia,
