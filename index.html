@@ -4552,39 +4552,76 @@ function renderDuplicados(){
   const extras = duplicadosGrupos.reduce((n, g) => n + g.itens.length - 1, 0);
   box.innerHTML =
     '<p class="small muted" style="margin:6px 0">' + duplicadosGrupos.length + ' grupo(s) repetido(s), ' + extras + ' produto(s) a mais. ' +
-    'Grupo de nome e embalagem iguais vem marcado. Grupo de mesma foto com nome diferente vem desmarcado: confira um a um, porque pode ser produto distinto com a foto trocada. ' +
-    'Ao limpar, fica o cadastro mais completo, o último preço e as listas passam para ele, e cotações e pedidos antigos não mudam. Dá para restaurar depois em Produtos removidos.</p>' +
+    'Você escolhe produto por produto: <strong>marcado = excluir</strong>, desmarcado = fica. O cadastro mais completo vem desmarcado para ficar; nos grupos de nome e embalagem iguais os outros já vêm marcados, e nos de mesma foto nada vem marcado, porque pode ser produto distinto com a foto trocada. Pode inverter qualquer um. ' +
+    'Ao limpar, último preço, categoria, foto e unidades passam para quem fica, listas são remapeadas, cotações e pedidos antigos não mudam e dá para restaurar depois em Produtos removidos.</p>' +
     duplicadosGrupos.map((g, gi) => {
       const keep = keeperDoGrupo(g);
       return '<div class="import-row" data-grupo="' + gi + '">' +
-        '<input type="checkbox" class="dup-check" aria-label="Limpar duplicado ' + esc(keep.nome) + '"' + (g.tipo === 'forte' ? ' checked' : '') + '>' +
         '<div class="imp-foto">' + (keep.foto ? '<img src="' + esc(keep.foto) + '" alt="">' : '<span>SEM<br>FOTO</span>') + '</div>' +
         '<div class="imp-campos"><div><span class="imp-selo' + (g.tipo === 'forte' ? ' existe' : ' semfoto') + '">' +
           (g.tipo === 'forte' ? 'Nome e embalagem iguais' : 'Mesma foto, nome diferente — confira') + '</span></div>' +
-          g.itens.map(p => '<div class="small">' + (String(p.id) === String(keep.id) ? '<strong>Fica:</strong> ' : 'Sai: ') +
-            esc(p.nome) + (p.embalagem ? ' · ' + esc(p.embalagem) : '') + '</div>').join('') +
+          g.itens.map(p => {
+            const excluir = g.tipo === 'forte' && String(p.id) !== String(keep.id);
+            return '<label class="small" style="display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer">' +
+              '<input type="checkbox" class="dup-item-check" data-change="dup-item" data-grupo="' + gi + '" data-id="' + esc(p.id) + '" style="width:26px;height:26px;flex:0 0 auto" aria-label="Excluir ' + esc(p.nome) + '"' + (excluir ? ' checked' : '') + '>' +
+              '<span><strong class="dup-estado">' + (excluir ? 'Excluir:' : 'Fica:') + '</strong> ' +
+              esc(p.nome) + (p.embalagem ? ' · ' + esc(p.embalagem) : '') +
+              (String(p.id) === String(keep.id) ? ' <span class="muted">(cadastro mais completo)</span>' : '') + '</span></label>';
+          }).join('') +
         '</div></div>';
     }).join('') +
-    '<div class="btn-row" style="margin-top:12px"><button class="btn" data-action="limpar-duplicados">Limpar os grupos marcados</button></div>' +
+    '<p class="small" id="duplicados-resumo" style="margin:12px 0 0;font-weight:700"></p>' +
+    '<div class="btn-row" style="margin-top:10px"><button class="btn" data-action="limpar-duplicados">Limpar os produtos marcados</button></div>' +
     '<p class="small muted" style="margin:8px 0 0">' + fortes.length + ' grupo(s) de nome igual · ' + foto.length + ' grupo(s) de mesma foto.</p>';
+  atualizarResumoDuplicados();
+}
+function selecaoDuplicados(){
+  const porGrupo = duplicadosGrupos.map((g, gi) => {
+    const checks = [...document.querySelectorAll('#duplicados-lista .dup-item-check[data-grupo="' + gi + '"]')];
+    const excluirIds = new Set(checks.filter(c => c.checked).map(c => String(c.dataset.id)));
+    return {g, gi, checks,
+      sai: g.itens.filter(p => excluirIds.has(String(p.id))),
+      fica: g.itens.filter(p => !excluirIds.has(String(p.id)))};
+  });
+  return porGrupo;
+}
+function atualizarResumoDuplicados(){
+  const el = document.getElementById('duplicados-resumo'); if(!el) return;
+  const sel = selecaoDuplicados();
+  const sai = sel.reduce((n, x) => n + x.sai.length, 0);
+  const fica = sel.reduce((n, x) => n + x.fica.length, 0);
+  const gruposMexidos = sel.filter(x => x.sai.length).length;
+  el.textContent = sai
+    ? 'Resumo: ' + sai + ' produto(s) marcado(s) para excluir e ' + fica + ' para ficar, em ' + gruposMexidos + ' grupo(s).'
+    : 'Resumo: nenhum produto marcado para excluir. Marque ao lado de quem deve sair.';
+}
+function onDupItemChange(el){
+  const gi = Number(el.dataset.grupo);
+  const g = duplicadosGrupos[gi]; if(!g) return;
+  const checks = [...document.querySelectorAll('#duplicados-lista .dup-item-check[data-grupo="' + gi + '"]')];
+  if(checks.length && checks.every(c => c.checked)){
+    el.checked = false;
+    toast('Pelo menos um produto de cada grupo precisa ficar. Desmarquei esse para o grupo não sumir inteiro.', true);
+  }
+  const rotulo = el.closest('label') && el.closest('label').querySelector('.dup-estado');
+  if(rotulo) rotulo.textContent = el.checked ? 'Excluir:' : 'Fica:';
+  atualizarResumoDuplicados();
 }
 function limparDuplicados(){
-  const rows = document.querySelectorAll('#duplicados-lista .import-row');
-  const escolhidos = [];
-  rows.forEach(row => {
-    const g = duplicadosGrupos[Number(row.dataset.grupo)];
-    const check = row.querySelector('.dup-check');
-    if(g && check && check.checked) escolhidos.push(g);
-  });
-  if(!escolhidos.length){ toast('Nenhum grupo marcado para limpar.'); return; }
-  const totalSai = escolhidos.reduce((n, g) => n + g.itens.length - 1, 0);
-  if(!confirm('Limpar ' + escolhidos.length + ' grupo(s) e remover ' + totalSai + ' produto(s) duplicado(s)? Fica o cadastro mais completo de cada grupo, listas e último preço passam para ele, e cotações e pedidos antigos não mudam.')) return;
+  const sel = selecaoDuplicados().filter(x => x.sai.length);
+  if(!sel.length){ toast('Nenhum produto marcado para excluir. Marque ao lado de quem deve sair.'); return; }
+  const invalido = sel.find(x => !x.fica.length);
+  if(invalido){ toast('Pelo menos um produto de cada grupo precisa ficar. Desmarque um deles antes de limpar.', true); return; }
+  const totalSai = sel.reduce((n, x) => n + x.sai.length, 0);
+  const totalFica = selecaoDuplicados().reduce((n, x) => n + x.fica.length, 0);
+  if(!confirm('Excluir ' + totalSai + ' produto(s) marcado(s) e manter ' + totalFica + ' nos grupos repetidos? Último preço, categoria, foto e unidades passam para quem fica, listas são remapeadas, e cotações e pedidos antigos não mudam. Dá para restaurar depois em Produtos removidos.')) return;
   let removidos = 0;
   const mapa = {}; /* id que sai -> id que fica */
-  escolhidos.forEach(g => {
-    const keep = keeperDoGrupo(g);
-    g.itens.forEach(p => {
-      if(String(p.id) === String(keep.id)) return;
+  sel.forEach(({g, sai, fica}) => {
+    /* quem fica é a escolha do vendedor; se ele manteve mais de um,
+       o cadastro mais completo entre os mantidos recebe o que falta */
+    const keep = keeperDoGrupo({itens: fica});
+    sai.forEach(p => {
       mapa[String(p.id)] = String(keep.id);
       /* o que falta no que fica, herda do que sai */
       if(!keep.foto && p.foto) aplicarFotos(keep, fotosDe(p));
@@ -4625,7 +4662,7 @@ function limparDuplicados(){
     saveDraft();
   }
   saveDb(); renderCatalog(); renderDraft(); renderMissing();
-  toast(removidos + (removidos === 1 ? ' produto duplicado removido' : ' produtos duplicados removidos') + '. Ficou um de cada nos grupos marcados.');
+  toast(removidos + (removidos === 1 ? ' produto duplicado removido' : ' produtos duplicados removidos') + '. Quem você desmarcou ficou no catálogo.');
 }
 function renderCatalog(){
   const eb = $('#catalog-eyebrow'); if(eb) eb.textContent = 'Catálogo';
@@ -8822,6 +8859,7 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'cat-unidades') onEditorUnidades(el, 'catalogo');
   else if(el.dataset.change === 'draft-validade') setDraftValidade(el.dataset.id, el.value);
   else if(el.dataset.change === 'draft-obs'){ const it = draft.itens.find(x => String(x.id) === String(el.dataset.id)); if(it){ it.obs = el.value.trim().slice(0,200); saveDraft(); } }
+  else if(el.dataset.change === 'dup-item') onDupItemChange(el);
   else if(el.dataset.change === 'manual-qty') manualQty(Number(el.dataset.idx));
   else if(el.dataset.change === 'missing-file') useMissingFile(el, el.dataset.id);
   else if(el.dataset.change === 'import-list-file') importListFile(el);
@@ -8921,7 +8959,7 @@ window.addEventListener('hashchange', () => {
     navigate('painel', {push: false});
   }
 });
-window.__si = {produtoChave, embalagemChave, produtoDuplicadoDe, gruposDuplicados, limparDuplicados, renderDuplicados, parsePaste, parseImportLine, parseImportList, matchBatchPhoto, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, precoCaixaEfetivo, orderRecordItems, validFuncionamento, validBloqueios, slotsDoDia, validateBackup, parseBloqueioLine, bloqueioRange, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
+window.__si = {produtoChave, embalagemChave, produtoDuplicadoDe, gruposDuplicados, limparDuplicados, renderDuplicados, selecaoDuplicados, onDupItemChange, parsePaste, parseImportLine, parseImportList, matchBatchPhoto, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, precoCaixaEfetivo, orderRecordItems, validFuncionamento, validBloqueios, slotsDoDia, validateBackup, parseBloqueioLine, bloqueioRange, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, sbPush, sbPull, sbEnsureToken, sbLocalVazia, saveDb, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
 sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
 buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes, catalogoLinkCurto, shortCode, shortUrl, saveShortLink, shortLinkFor, fetchShortLink, loadShortLink, showQuoteCustomer, showCustomerError, generateLink, quoteUrl, quoteUrlComPrevia,
