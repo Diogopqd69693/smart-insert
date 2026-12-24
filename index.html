@@ -834,7 +834,7 @@ body{font-size:16px;letter-spacing:-.01em}
       <p class="small" style="margin:6px 0 0">Toque na foto de um produto para ampliar e ver melhor.</p>
     </div>
     <div id="cust-error" class="empty hidden">Este link está incompleto. Peça um novo link ao vendedor.</div>
-    <div class="field hidden" id="cust-search-field" style="margin-bottom:14px"><label for="cust-search">Buscar produto</label><input id="cust-search" class="search" type="search" placeholder="Digite o nome do produto" data-input="cust-search" autocomplete="off"></div>
+    <div class="field hidden" id="cust-search-field" style="margin-bottom:14px"><label for="cust-search">Buscar produto</label><div style="display:flex;gap:8px;align-items:stretch"><input id="cust-search" class="search" type="search" placeholder="Digite para buscar: fermento, recheio..." data-input="cust-search" autocomplete="off" style="flex:1;min-width:0"><button type="button" class="btn secondary hidden" id="cust-search-clear" data-action="cust-search-clear">Limpar</button></div><div class="small muted" id="cust-search-count" aria-live="polite" style="margin-top:6px"></div></div>
     <div id="cust-products" class="customer-products"></div>
     <div style="text-align:center;margin:0 0 14px"><button class="btn secondary hidden" id="cust-load-more" data-action="cust-load-more">Carregar mais</button></div>
     <div id="cust-nome-field" class="panel hidden" style="margin-bottom:14px">
@@ -7910,14 +7910,28 @@ function renderCustomerItems(){
   const isCat = customerData.modo === 'catalogo' || customerData.modo === 'promocao';
   const all = customerData.itens;
   const sf = $('#cust-search-field');
-  if(sf) sf.classList.toggle('hidden', all.length <= 30);
-  const term = norm(custSearchTerm);
-  const indexed = all.map((p, i) => ({p, i})).filter(x => !term || norm(x.p.nome + ' ' + (x.p.embalagem || '') + ' ' + (x.p.categoria || '')).includes(term));
+  if(sf) sf.classList.toggle('hidden', !all.length);
+  const term = norm(custSearchTerm).trim();
+  const terms = term ? term.split(/\s+/) : [];
+  const indexed = all.map((p, i) => {
+    const nome = norm(p.nome || '');
+    const texto = norm((p.nome || '') + ' ' + (p.embalagem || '') + ' ' + (p.categoria || ''));
+    const palavras = texto.split(/[^a-z0-9]+/).filter(Boolean);
+    const aliases = {res: 'rec', rech: 'rec', ferm: 'fermento'};
+    const ok = terms.every(t => texto.includes(t) || (aliases[t] && texto.includes(aliases[t])));
+    const comeca = terms.length && terms.every(t => nome.startsWith(t) || palavras.some(w => w.startsWith(t) || (aliases[t] && w.startsWith(aliases[t]))));
+    return {p, i, ok, rank: comeca ? 0 : 1};
+  }).filter(x => x.ok);
+  if(term) indexed.sort((a, b) => a.rank - b.rank || a.i - b.i);
+  const countEl = $('#cust-search-count');
+  if(countEl) countEl.textContent = term ? (indexed.length === 1 ? '1 produto encontrado' : indexed.length + ' produtos encontrados') : '';
+  const clearBtn = $('#cust-search-clear');
+  if(clearBtn) clearBtn.classList.toggle('hidden', !term);
   const shownIdx = isCat && !term ? indexed.slice(0, customerShown) : indexed;
   const showPriceReq = isCat && (customerData.modo === 'catalogo' || customerData.vencida);
   let lastCat = null;
   el.innerHTML = shownIdx.map(({p, i}) => {
-    const catHead = (p.categoria && p.categoria !== lastCat) ? '<h2 class="cust-cat-head">' + esc(p.categoria) + '</h2>' : '';
+    const catHead = (!term && p.categoria && p.categoria !== lastCat) ? '<h2 class="cust-cat-head">' + esc(p.categoria) + '</h2>' : '';
     lastCat = p.categoria || lastCat;
     const up = customerUnitPrice(p, i);
     const q = quantities[i] || 0;
@@ -7958,7 +7972,7 @@ function renderCustomerItems(){
     control +
     '</div></article>';
   }).join('');
-  if(term && !shownIdx.length) el.innerHTML = '<div class="empty">Nenhum produto com esse nome. Confira a escrita ou limpe a busca.</div>';
+  if(term && !shownIdx.length) el.innerHTML = '<div class="empty">Nenhum produto encontrado para “' + esc(custSearchTerm.trim()) + '”. Confira a escrita ou toque em Limpar para ver tudo de novo.</div>';
   const lm = $('#cust-load-more');
   if(lm){ const more = isCat && !term && all.length > customerShown; lm.classList.toggle('hidden', !more); if(more) lm.textContent = 'Carregar mais (' + (all.length - customerShown) + ' restantes)'; }
   updateCustomerTotal();
@@ -8588,6 +8602,7 @@ document.addEventListener('click', e => {
     case 'remove-promo-item': removePromoItem(id); break;
     case 'promocao-load-more': editorShown += 60; renderPromocaoEditor(); break;
     case 'cust-load-more': customerShown += 60; renderCustomerItems(); break;
+    case 'cust-search-clear': custSearchTerm = ''; { const si = $('#cust-search'); if(si){ si.value = ''; si.focus(); } } renderCustomerItems(); break;
     case 'qty': setQty(Number(el.dataset.idx), Number(el.dataset.delta)); break;
     case 'unit-choice': unitChoices[Number(el.dataset.idx)] = el.dataset.choice === 'c' ? 'c' : 'u'; renderCustomerItems(); break;
   }
