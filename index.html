@@ -495,6 +495,9 @@ body{font-size:16px;letter-spacing:-.01em}
       <div class="field"><label for="batch-photos-file">Fotos da galeria (pode selecionar várias)</label><input type="file" id="batch-photos-file" accept="image/*" multiple data-change="batch-photos-file"></div>
       <div id="batch-photo-preview"></div>
     </details>
+    <details style="margin-bottom:14px" id="duplicados-box"><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Produtos duplicados — revisar e limpar</summary>
+      <div id="duplicados-lista"></div>
+    </details>
     <p class="small muted" style="margin-top:0">Toque na foto de um produto para editar ele — nome, foto, unidades por caixa e o resto. Para colocar na cotação, toque em “Adicionar à cotação”. Para ver a embalagem de perto, toque em “Ampliar foto”. O nome é exibido completo, como vem do catálogo. Para tirar um produto descontinuado, toque em “Excluir produto” no cartão dele; para acrescentar um produto novo, toque em “Novo produto” acima.</p>
     <div id="catalog-grid" class="grid-products"></div>
     <div style="text-align:center;margin-top:16px"><button class="btn secondary" id="load-more" data-action="load-more">Carregar mais</button></div>
@@ -4471,6 +4474,159 @@ function filteredCatalog(){
   if(!q) return db.products;
   return db.products.filter(p => norm(p.nome).includes(q) || norm(p.embalagem).includes(q));
 }
+
+/* ---- duplicados (Rodada 84): um de cada no catálogo ----
+   Duplicado forte: mesmo nome normalizado e embalagem equivalente
+   (C/400 = 400un = 400 un; 15KG = 15 kg). Nome igual com embalagem
+   realmente diferente é produto distinto e fica. Mesma foto com nome
+   diferente entra só na revisão, desmarcado: pode ser o mesmo produto
+   com código no nome, mas também pode ser foto errada em produto certo. */
+function embalagemChave(e){
+  let x = norm(e).replace(/ /g, '').replace(/,/g, '.');
+  x = x.replace(/(unidades|unidade|unid|un)$/, '');
+  x = x.replace(/^c(?=\d)/, '');
+  return x;
+}
+function produtoChave(nome, embalagem){ return norm(nome) + '|' + embalagemChave(embalagem || ''); }
+function fotoChave(f){ return String(f || '').trim(); }
+function produtoDuplicadoDe(nome, embalagem, fotos, ignorarId){
+  const chave = produtoChave(nome, embalagem);
+  const fotosNovas = (fotos || []).map(fotoChave).filter(Boolean);
+  for(const p of db.products){
+    if(ignorarId && String(p.id) === String(ignorarId)) continue;
+    if(produtoChave(p.nome, p.embalagem || '') === chave) return {produto: p, motivo: 'nome e embalagem iguais aos de'};
+    if(!embalagemChave(embalagem || '') && norm(p.nome) === norm(nome)) return {produto: p, motivo: 'nome igual ao de'};
+    if(fotosNovas.length && fotosDe(p).some(f => fotosNovas.includes(fotoChave(f))))
+      return {produto: p, motivo: 'mesma foto de'};
+  }
+  return null;
+}
+function gruposDuplicados(){
+  const fortes = {}, porFoto = {};
+  db.products.forEach(p => {
+    const k = produtoChave(p.nome, p.embalagem || '');
+    (fortes[k] = fortes[k] || []).push(p);
+    fotosDe(p).forEach(f => { const fk = fotoChave(f); if(fk) (porFoto[fk] = porFoto[fk] || []).push(p); });
+  });
+  const grupos = [], vistos = new Set();
+  Object.values(fortes).forEach(g => {
+    if(g.length < 2) return;
+    grupos.push({tipo: 'forte', itens: g});
+    g.forEach(p => vistos.add(String(p.id)));
+  });
+  Object.values(porFoto).forEach(g => {
+    const unicos = [...new Map(g.map(p => [String(p.id), p])).values()];
+    if(unicos.length < 2) return;
+    if(unicos.every(p => vistos.has(String(p.id)))) return;
+    if(new Set(unicos.map(p => norm(p.nome))).size < 2) return; /* nome igual já é grupo forte ou embalagem distinta */
+    grupos.push({tipo: 'foto', itens: unicos});
+  });
+  return grupos;
+}
+function produtoCompletoScore(p){
+  let n = 0;
+  if(p.foto) n += 4;
+  n += Math.min(fotosDe(p).length, 5);
+  if(p.categoria) n += 2;
+  if(p.unidadesPorCaixa) n += 2;
+  if(p.duracaoMin) n += 1;
+  if(p.editado) n += 2;
+  if(db.lastPrices && db.lastPrices[String(p.id)] != null) n += 3;
+  return n;
+}
+function keeperDoGrupo(g){
+  return g.itens.slice().sort((a, b) =>
+    produtoCompletoScore(b) - produtoCompletoScore(a) ||
+    (Number(a.id) || 1e9) - (Number(b.id) || 1e9))[0];
+}
+let duplicadosGrupos = [];
+function renderDuplicados(){
+  const box = document.getElementById('duplicados-lista'); if(!box) return;
+  duplicadosGrupos = gruposDuplicados();
+  if(!duplicadosGrupos.length){
+    box.innerHTML = '<p class="small muted" style="margin:6px 0">Nenhum produto duplicado encontrado: um de cada, do jeito certo. Produto novo com nome ou foto que já existe é ignorado na hora de adicionar, com aviso.</p>';
+    return;
+  }
+  const fortes = duplicadosGrupos.filter(g => g.tipo === 'forte');
+  const foto = duplicadosGrupos.filter(g => g.tipo === 'foto');
+  const extras = duplicadosGrupos.reduce((n, g) => n + g.itens.length - 1, 0);
+  box.innerHTML =
+    '<p class="small muted" style="margin:6px 0">' + duplicadosGrupos.length + ' grupo(s) repetido(s), ' + extras + ' produto(s) a mais. ' +
+    'Grupo de nome e embalagem iguais vem marcado. Grupo de mesma foto com nome diferente vem desmarcado: confira um a um, porque pode ser produto distinto com a foto trocada. ' +
+    'Ao limpar, fica o cadastro mais completo, o último preço e as listas passam para ele, e cotações e pedidos antigos não mudam. Dá para restaurar depois em Produtos removidos.</p>' +
+    duplicadosGrupos.map((g, gi) => {
+      const keep = keeperDoGrupo(g);
+      return '<div class="import-row" data-grupo="' + gi + '">' +
+        '<input type="checkbox" class="dup-check" aria-label="Limpar duplicado ' + esc(keep.nome) + '"' + (g.tipo === 'forte' ? ' checked' : '') + '>' +
+        '<div class="imp-foto">' + (keep.foto ? '<img src="' + esc(keep.foto) + '" alt="">' : '<span>SEM<br>FOTO</span>') + '</div>' +
+        '<div class="imp-campos"><div><span class="imp-selo' + (g.tipo === 'forte' ? ' existe' : ' semfoto') + '">' +
+          (g.tipo === 'forte' ? 'Nome e embalagem iguais' : 'Mesma foto, nome diferente — confira') + '</span></div>' +
+          g.itens.map(p => '<div class="small">' + (String(p.id) === String(keep.id) ? '<strong>Fica:</strong> ' : 'Sai: ') +
+            esc(p.nome) + (p.embalagem ? ' · ' + esc(p.embalagem) : '') + '</div>').join('') +
+        '</div></div>';
+    }).join('') +
+    '<div class="btn-row" style="margin-top:12px"><button class="btn" data-action="limpar-duplicados">Limpar os grupos marcados</button></div>' +
+    '<p class="small muted" style="margin:8px 0 0">' + fortes.length + ' grupo(s) de nome igual · ' + foto.length + ' grupo(s) de mesma foto.</p>';
+}
+function limparDuplicados(){
+  const rows = document.querySelectorAll('#duplicados-lista .import-row');
+  const escolhidos = [];
+  rows.forEach(row => {
+    const g = duplicadosGrupos[Number(row.dataset.grupo)];
+    const check = row.querySelector('.dup-check');
+    if(g && check && check.checked) escolhidos.push(g);
+  });
+  if(!escolhidos.length){ toast('Nenhum grupo marcado para limpar.'); return; }
+  const totalSai = escolhidos.reduce((n, g) => n + g.itens.length - 1, 0);
+  if(!confirm('Limpar ' + escolhidos.length + ' grupo(s) e remover ' + totalSai + ' produto(s) duplicado(s)? Fica o cadastro mais completo de cada grupo, listas e último preço passam para ele, e cotações e pedidos antigos não mudam.')) return;
+  let removidos = 0;
+  const mapa = {}; /* id que sai -> id que fica */
+  escolhidos.forEach(g => {
+    const keep = keeperDoGrupo(g);
+    g.itens.forEach(p => {
+      if(String(p.id) === String(keep.id)) return;
+      mapa[String(p.id)] = String(keep.id);
+      /* o que falta no que fica, herda do que sai */
+      if(!keep.foto && p.foto) aplicarFotos(keep, fotosDe(p));
+      if(!keep.categoria && p.categoria) keep.categoria = p.categoria;
+      if(!keep.unidadesPorCaixa && p.unidadesPorCaixa) keep.unidadesPorCaixa = p.unidadesPorCaixa;
+      if(!keep.duracaoMin && p.duracaoMin) keep.duracaoMin = p.duracaoMin;
+      if(db.lastPrices[String(keep.id)] == null && db.lastPrices[String(p.id)] != null)
+        db.lastPrices[String(keep.id)] = db.lastPrices[String(p.id)];
+      delete db.lastPrices[String(p.id)];
+      if(db.itemModes && db.itemModes[String(keep.id)] == null && db.itemModes[String(p.id)] != null)
+        db.itemModes[String(keep.id)] = db.itemModes[String(p.id)];
+      if(db.itemModes) delete db.itemModes[String(p.id)];
+      keep.editado = true;
+      if(CATALOGO.some(cp => String(cp.id) === String(p.id))){
+        if(!db.removedCatalogIds.includes(String(p.id))) db.removedCatalogIds.push(String(p.id));
+      } else if(!(db.removedCustomProducts || []).some(x => String(x.id) === String(p.id))){
+        const rem = {id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''};
+        if(p.unidadesPorCaixa) rem.unidadesPorCaixa = p.unidadesPorCaixa;
+        db.removedCustomProducts.push(rem);
+      }
+      removidos++;
+    });
+  });
+  db.products = db.products.filter(p => !mapa[String(p.id)]);
+  /* referências vivas passam para quem ficou; histórico não muda */
+  (db.catalogos || []).forEach(l => {
+    l.itens = [...new Set((l.itens || []).map(id => mapa[String(id)] || String(id)))];
+  });
+  (db.promocoes || []).forEach(l => {
+    const vistos = new Set();
+    l.itens = (l.itens || []).map(it => mapa[String(it.id)] ? {...it, id: mapa[String(it.id)]} : it)
+      .filter(it => { if(vistos.has(String(it.id))) return false; vistos.add(String(it.id)); return true; });
+  });
+  if(typeof draft !== 'undefined' && draft && Array.isArray(draft.itens)){
+    const vistos = new Set();
+    draft.itens = draft.itens.map(it => mapa[String(it.id)] ? {...it, id: mapa[String(it.id)]} : it)
+      .filter(it => { if(vistos.has(String(it.id))) return false; vistos.add(String(it.id)); return true; });
+    saveDraft();
+  }
+  saveDb(); renderCatalog(); renderDraft(); renderMissing();
+  toast(removidos + (removidos === 1 ? ' produto duplicado removido' : ' produtos duplicados removidos') + '. Ficou um de cada nos grupos marcados.');
+}
 function renderCatalog(){
   const eb = $('#catalog-eyebrow'); if(eb) eb.textContent = 'Catálogo';
   const items = filteredCatalog();
@@ -4495,7 +4651,7 @@ function renderCatalog(){
   lm.textContent = items.length > catalogShown ? 'Carregar mais (' + (items.length - catalogShown) + ' restantes)' : 'Carregar mais';
   const cc = $('#catalog-count');
   cc.textContent = db.products.length + ' produtos, ' + db.products.filter(p => p.foto).length + ' com foto' + (catalogQuery ? ' · ' + items.length + ' na busca' : '');
-  renderRemoved();
+  renderRemoved(); renderDuplicados();
 }
 function loadMore(){ catalogShown += BATCH; renderCatalog(); }
 const TERMOS_VERSAO = '2026-12-21';
@@ -4764,7 +4920,7 @@ function parseImportList(text, csv){
   if(lines.length > 2000) return {erro: 'Lista grande demais (máximo 2.000 produtos por vez).'};
   const porChave = {}, porNome = {};
   db.products.forEach(p => {
-    porChave[norm(p.nome) + '|' + norm(p.embalagem || '')] = p;
+    porChave[produtoChave(p.nome, p.embalagem || '')] = p;
     const n = norm(p.nome);
     (porNome[n] = porNome[n] || []).push(p);
   });
@@ -4777,7 +4933,7 @@ function parseImportList(text, csv){
     if(li === 0 && ['nome','produto','produtos','item','servico','descricao'].indexOf(norm(it.nome)) >= 0 &&
        ['embalagem','unidade','peso',''].indexOf(norm(it.embalagem)) >= 0 &&
        ['categoria','preco','valor',''].indexOf(norm(it.categoria)) >= 0) return;
-    const chave = norm(it.nome) + '|' + norm(it.embalagem);
+    const chave = produtoChave(it.nome, it.embalagem);
     let existente = porChave[chave] || null;
     if(!existente && !it.embalagem){
       const mesmos = porNome[norm(it.nome)] || [];
@@ -4851,7 +5007,7 @@ function cancelImportProducts(){
 function confirmImportProducts(){
   if(!importPreviewItems) return;
   const rows = document.querySelectorAll('#import-preview .import-row');
-  const seen = new Set(db.products.map(p => norm(p.nome) + '|' + norm(p.embalagem || '')));
+  const seen = new Set(db.products.map(p => produtoChave(p.nome, p.embalagem || '')));
   let added = 0, skipped = 0, semFoto = 0;
   rows.forEach(row => {
     const it = importPreviewItems[Number(row.dataset.idx)];
@@ -4864,8 +5020,8 @@ function confirmImportProducts(){
     const precoRaw = row.querySelector('.imp-preco').value.trim();
     const preco = precoRaw ? parseBRL(precoRaw) : null;
     if(!nome){ skipped++; return; }
-    const chave = norm(nome) + '|' + norm(embalagem);
-    if(seen.has(chave)){ skipped++; return; }
+    const chave = produtoChave(nome, embalagem);
+    if(seen.has(chave) || (!embalagemChave(embalagem) && db.products.some(p => norm(p.nome) === norm(nome)))){ skipped++; return; }
     seen.add(chave);
     const np = {id: 'x' + uid(), nome, embalagem, foto: ''};
     if(categoria) np.categoria = categoria;
@@ -4878,7 +5034,7 @@ function confirmImportProducts(){
   const ta = $('#import-products-text'); if(ta && added) ta.value = '';
   saveDb(); renderCatalog(); renderMissing();
   toast(added + (added === 1 ? ' produto importado' : ' produtos importados') +
-    (skipped ? ' · ' + skipped + ' fora da importação' : '') +
+    (skipped ? ' · ' + skipped + ' ignorado(s): já existia(m) no catálogo ou fora da importação' : '') +
     (semFoto ? '. Os novos entraram sem foto — complete em Fotos faltando ou pelas fotos em lote.' : '.'));
 }
 function importListFile(input){
@@ -5202,6 +5358,11 @@ function parsePaste(text){
       : {id: 'novo-' + uid(), nome: name, embalagem: '', foto: '', preco, qtdColagem: qtd, novo: true, modo: 'q'};
     if(!hit) warnings.push('Produto novo, sem foto no catálogo: ' + name + '. Cadastre a imagem dele em Produtos.');
     if(preco == null) warnings.push('Sem preço claro na linha: ' + name + '. O preço ficou em branco.');
+    if(items.some(x => norm(x.nome) === norm(item.nome))){
+      warnings.push('Linha repetida ignorada: ' + name + ' (já estava na lista colada).');
+      pending = null;
+      continue;
+    }
     items.push(item);
     if(negPrice) warnings.push('Preço inválido (negativo) na linha: ' + rawLine.trim() + '. O produto entrou sem preço.');
     pending = item;
@@ -6909,6 +7070,17 @@ async function saveProduct(id){
   if(galeria.length && galeriaMudou && !galeria.some(f => String(f).startsWith('data:')) &&
      !confirm('Você confirma que tem direito de usar estas imagens e as marcas que aparecem nelas? Imagens de terceiros sem autorização podem gerar reclamação e remoção.')) return;
   if(!nome){ toast('Informe o nome do produto.'); return; }
+  /* Rodada 84: um de cada. Produto novo com nome/embalagem ou foto que
+     já existe é ignorado com aviso. Editar um produto que já estava
+     duplicado continua permitido; só não pode criar duplicado novo. */
+  const dupNovo = produtoDuplicadoDe(nome, embalagem, galeria, id || null);
+  const jaEraDuplicado = existente && produtoDuplicadoDe(existente.nome, existente.embalagem || '', fotosDe(existente), id);
+  if(dupNovo && !jaEraDuplicado){
+    toast('Produto ignorado: ' + dupNovo.motivo + ' "' + dupNovo.produto.nome + '"' +
+      (dupNovo.produto.embalagem ? ' (' + dupNovo.produto.embalagem + ')' : '') +
+      ', que já está no catálogo. Um de cada, sem duplicar.', true);
+    return;
+  }
   const caixaRaw = $('#m-product-caixa').value.trim();
   const caixa = validUnidadesCaixa(caixaRaw);
   if(caixaRaw !== '' && caixa == null){ toast('Unidades por caixa inválidas. Informe um número inteiro maior que zero, ou deixe em branco.'); return; }
@@ -8469,6 +8641,7 @@ document.addEventListener('click', e => {
     case 'confirm-import-products': confirmImportProducts(); break;
     case 'cancel-import-products': cancelImportProducts(); break;
     case 'confirm-batch-photos': confirmBatchPhotos(); break;
+    case 'limpar-duplicados': limparDuplicados(); break;
     case 'cancel-batch-photos': cancelBatchPhotos(); break;
     case 'termos': showTermos(); break;
     case 'aceitar-termos': registrarAceiteTermos(); closeModal(); toast('Termos aceitos. Obrigado!'); break;
@@ -8748,7 +8921,7 @@ window.addEventListener('hashchange', () => {
     navigate('painel', {push: false});
   }
 });
-window.__si = {parsePaste, parseImportLine, parseImportList, matchBatchPhoto, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, precoCaixaEfetivo, orderRecordItems, validFuncionamento, validBloqueios, slotsDoDia, validateBackup, parseBloqueioLine, bloqueioRange, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
+window.__si = {produtoChave, embalagemChave, produtoDuplicadoDe, gruposDuplicados, limparDuplicados, renderDuplicados, parsePaste, parseImportLine, parseImportList, matchBatchPhoto, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, precoCaixaEfetivo, orderRecordItems, validFuncionamento, validBloqueios, slotsDoDia, validateBackup, parseBloqueioLine, bloqueioRange, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, sbPush, sbPull, sbEnsureToken, sbLocalVazia, saveDb, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
 sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
 buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes, catalogoLinkCurto, shortCode, shortUrl, saveShortLink, shortLinkFor, fetchShortLink, loadShortLink, showQuoteCustomer, showCustomerError, generateLink, quoteUrl, quoteUrlComPrevia,
