@@ -323,6 +323,17 @@ body{font-size:16px;letter-spacing:-.01em}
 .slot-btn,.agenda-btn{border-radius:99px;padding:10px 18px}
 .mode-toggle{border-radius:99px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Rodada 83 — busca do cliente com destaque em qualquer tema. */
+#cust-search-field{background:var(--card);border:2px solid var(--brand);border-radius:20px;padding:14px;margin-bottom:16px;box-shadow:0 8px 24px rgba(0,0,0,.14)}
+#cust-search-field>label{font-size:15px;font-weight:800;color:var(--ink)}
+.cust-search-row{display:flex;gap:8px;align-items:stretch}
+.cust-search-box{position:relative;flex:1;min-width:0}
+.cust-search-icon{position:absolute;left:16px;top:50%;transform:translateY(-50%);font-size:22px;line-height:1;color:var(--brand);pointer-events:none;font-weight:800}
+#cust-search{width:100%;min-height:58px;background:var(--card);color:var(--ink);border:3px solid var(--brand);border-radius:99px;padding:14px 18px 14px 50px;font-size:17px;font-weight:600;box-shadow:inset 0 0 0 1px var(--line-soft),0 4px 14px rgba(0,0,0,.10);outline:none}
+#cust-search::placeholder{color:var(--muted);opacity:1;font-weight:600}
+#cust-search:focus{border-color:var(--brand-dark);box-shadow:0 0 0 5px var(--ring),0 8px 22px rgba(0,0,0,.16)}
+#cust-search-clear{min-height:58px;border:2px solid var(--brand);background:var(--brand);color:#fff;font-weight:800;padding:12px 18px}
+#cust-search-count{font-size:14px;font-weight:700;color:var(--ink);margin-top:8px;min-height:20px}
 /* Rodada 70 — QR Code para o balcão: cartaz limpo no celular e no A4. */
 .qr-cartaz{text-align:center;background:#fff;color:#1d1d1f;border:1px solid var(--line);border-radius:18px;padding:22px 18px}
 .qr-titulo{font-size:24px;font-weight:800;line-height:1.2;letter-spacing:-.01em}
@@ -834,7 +845,7 @@ body{font-size:16px;letter-spacing:-.01em}
       <p class="small" style="margin:6px 0 0">Toque na foto de um produto para ampliar e ver melhor.</p>
     </div>
     <div id="cust-error" class="empty hidden">Este link está incompleto. Peça um novo link ao vendedor.</div>
-    <div class="field hidden" id="cust-search-field" style="margin-bottom:14px"><label for="cust-search">Buscar produto</label><div style="display:flex;gap:8px;align-items:stretch"><input id="cust-search" class="search" type="search" placeholder="Digite para buscar: fermento, recheio..." data-input="cust-search" autocomplete="off" style="flex:1;min-width:0"><button type="button" class="btn secondary hidden" id="cust-search-clear" data-action="cust-search-clear">Limpar</button></div><div class="small muted" id="cust-search-count" aria-live="polite" style="margin-top:6px"></div></div>
+    <div class="field hidden" id="cust-search-field"><label for="cust-search">🔎 Buscar produto</label><div class="cust-search-row"><div class="cust-search-box"><span class="cust-search-icon" aria-hidden="true">⌕</span><input id="cust-search" class="search" type="search" placeholder="Buscar produto..." data-input="cust-search" autocomplete="off"></div><button type="button" class="btn hidden" id="cust-search-clear" data-action="cust-search-clear">Limpar</button></div><div id="cust-search-count" aria-live="polite"></div></div>
     <div id="cust-products" class="customer-products"></div>
     <div style="text-align:center;margin:0 0 14px"><button class="btn secondary hidden" id="cust-load-more" data-action="cust-load-more">Carregar mais</button></div>
     <div id="cust-nome-field" class="panel hidden" style="margin-bottom:14px">
