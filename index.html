@@ -2474,7 +2474,7 @@ function confirmarConviteEquipe(){
     '<p style="margin:6px 0">Convidar <strong>' + esc(email) + '</strong> para a equipe da loja <strong>' + esc(lojaAtiva().nome || 'atual') + '</strong>?</p>' +
     '<p style="margin:6px 0">' + texto + '</p>' +
     (d.isento ? '' : contaAssinaturaHTML(funcDepois, lojasExtras)) +
-    '<p class="small muted" style="margin:6px 0">Ao confirmar, enviamos um e-mail de convite para esse endereço. O convite vale por 7 dias e só para esse e-mail: a pessoa abre o e-mail, cria a senha e já cai na sua loja. Se o e-mail não chegar, você também pode enviar o link pelo WhatsApp. Não pedimos CPF.</p>' +
+    '<p class="small muted" style="margin:6px 0">Ao confirmar, tentamos enviar um e-mail de convite para esse endereço e mostramos na tela se ele saiu. O convite vale por 7 dias e só para esse e-mail: a pessoa abre o link, cria a senha e já cai na sua loja. Se o e-mail não sair, envie o link pelo WhatsApp na hora. Não pedimos CPF.</p>' +
     '<div id="equipe-erro" class="small" style="margin-top:8px"></div>' +
     '<div class="modal-actions"><button class="btn secondary" data-action="ver-equipe">Voltar</button>' +
     '<button class="btn" data-action="equipe-convidar-confirmar" data-email="' + esc(email) + '">Confirmar e convidar</button></div></div></div>';
@@ -2491,7 +2491,14 @@ async function enviarEmailConvite(email, link){
     return {enviado: true, motivo: ''};
   }catch(e){
     const msg = String((e && e.message) || '');
-    const motivo = (e && e.status === 429) || /rate|limit|too many/i.test(msg) ? 'limite'
+    const cod = String((e && e.code) || '');
+    /* Rodada 89: sem SMTP proprio, o servico embutido do Supabase so
+       envia para a equipe da organizacao (email_address_not_authorized)
+       e no maximo 2 e-mails/hora no projeto (over_email_send_rate_limit).
+       A tela precisa dizer isso, nao um 'falha' generico. */
+    const motivo = cod === 'email_address_not_authorized' || /not authorized/i.test(msg) ? 'nao-autorizado'
+      : (e && e.status === 429) || cod === 'over_email_send_rate_limit' || /rate|limit|too many/i.test(msg) ? 'limite'
+      : cod === 'email_address_invalid' ? 'invalido'
       : (e && e.network) ? 'sem-conexao' : 'falha';
     return {enviado: false, motivo};
   }
@@ -2509,16 +2516,19 @@ async function convidarEquipe(emailConfirmado){
     }
     const textoEmail = emailStatus.enviado
       ? '<p style="margin:6px 0">\u2709\uFE0F <strong>E-mail de convite enviado para ' + esc(d.email) + '.</strong> Peça para a pessoa conferir também o spam ou lixo eletrônico. Ao abrir o e-mail, ela cria a senha e já cai na sua loja.</p>'
-      : '<p style="margin:6px 0">\u26A0\uFE0F <strong>O e-mail automático não foi enviado</strong>' + (emailStatus.motivo === 'limite' ? ' (limite de e-mails do servidor atingido por agora)' : emailStatus.motivo === 'sem-conexao' ? ' (sem conexão neste aparelho)' : '') + '. Não fique esperando na caixa de entrada: envie o link abaixo pelo WhatsApp, pelo seu e-mail ou copie e mande para <strong>' + esc(d.email) + '</strong>.</p>';
+      : '<p style="margin:6px 0">\u26A0\uFE0F <strong>O e-mail automático não foi enviado</strong>' + (emailStatus.motivo === 'limite' ? ' (limite de e-mails do servidor atingido por agora; tentar de novo em seguida não adianta)' : emailStatus.motivo === 'nao-autorizado' ? ' (o servidor de e-mail do sistema ainda não está liberado para enviar para endereços fora da equipe; falta configurar o e-mail próprio do Smart Insert. Não é erro do endereço digitado)' : emailStatus.motivo === 'invalido' ? ' (o servidor recusou esse endereço como inválido; confira a digitação)' : emailStatus.motivo === 'sem-conexao' ? ' (sem conexão neste aparelho)' : '') + '. Não fique esperando na caixa de entrada: envie o link abaixo pelo WhatsApp, pelo seu e-mail ou copie e mande para <strong>' + esc(d.email) + '</strong>.</p>';
     const textoConvite = 'Você foi convidado para a equipe da loja no Smart Insert. Entre com o e-mail ' + d.email + ' por este link: ' + link;
     $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Convite criado</h2>' +
       textoEmail +
       '<p class="small">Vale por 7 dias e só para esse e-mail. A pessoa entra ou cria a conta com esse e-mail e já cai na sua loja.</p>' +
       (d.mensagem ? '<p class="small">' + esc(d.mensagem) + '</p>' : '') +
       '<p style="word-break:break-all" class="small">' + esc(link) + '</p>' +
-      '<div class="modal-actions"><button class="btn secondary" data-action="equipe-copiar" data-link="' + esc(link) + '">Copiar link</button>' +
+      '<div class="modal-actions">' +
+      (emailStatus.enviado ? '' : '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(textoConvite) + '">Enviar no WhatsApp</a>') +
+      '<button class="btn secondary" data-action="equipe-copiar" data-link="' + esc(link) + '">Copiar link</button>' +
       '<a class="btn secondary" href="mailto:' + encodeURIComponent(d.email) + '?subject=' + encodeURIComponent('Convite para a equipe da loja no Smart Insert') + '&body=' + encodeURIComponent(textoConvite) + '">Enviar pelo meu e-mail</a>' +
-      '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(textoConvite) + '">Enviar no WhatsApp</a></div></div></div>';
+      (emailStatus.enviado ? '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(textoConvite) + '">Enviar no WhatsApp</a>' : '') +
+      '</div></div></div>';
     enhanceModal();
   }catch(e){ const b=$('#equipe-erro'); if(b) b.innerHTML='<p style="margin:0">'+esc(e.message)+'</p>'; toast(e.message,true); }
 }
