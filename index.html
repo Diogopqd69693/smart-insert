@@ -2474,24 +2474,51 @@ function confirmarConviteEquipe(){
     '<p style="margin:6px 0">Convidar <strong>' + esc(email) + '</strong> para a equipe da loja <strong>' + esc(lojaAtiva().nome || 'atual') + '</strong>?</p>' +
     '<p style="margin:6px 0">' + texto + '</p>' +
     (d.isento ? '' : contaAssinaturaHTML(funcDepois, lojasExtras)) +
-    '<p class="small muted" style="margin:6px 0">O convite vale por 7 dias e só para esse e-mail. A pessoa entra ou cria a conta com esse e-mail e já cai na sua loja. Não pedimos CPF.</p>' +
+    '<p class="small muted" style="margin:6px 0">Ao confirmar, enviamos um e-mail de convite para esse endereço. O convite vale por 7 dias e só para esse e-mail: a pessoa abre o e-mail, cria a senha e já cai na sua loja. Se o e-mail não chegar, você também pode enviar o link pelo WhatsApp. Não pedimos CPF.</p>' +
     '<div id="equipe-erro" class="small" style="margin-top:8px"></div>' +
     '<div class="modal-actions"><button class="btn secondary" data-action="ver-equipe">Voltar</button>' +
     '<button class="btn" data-action="equipe-convidar-confirmar" data-email="' + esc(email) + '">Confirmar e convidar</button></div></div></div>';
   enhanceModal(); if(!overlayOpen) pushOverlayState('modal');
   return true;
 }
+async function enviarEmailConvite(email, link){
+  /* Rodada 88: o convite criado no servidor nao mandava e-mail nenhum;
+     o dono esperava na caixa de entrada e nada chegava. Agora o e-mail
+     sai pelo Auth do Supabase (link de acesso que ja traz o convite).
+     Se o servidor ja informou o estado do e-mail, nao manda de novo. */
+  try{
+    await sbAuthRequest('/otp', {email, create_user: true, options: {email_redirect_to: link}});
+    return {enviado: true, motivo: ''};
+  }catch(e){
+    const msg = String((e && e.message) || '');
+    const motivo = (e && e.status === 429) || /rate|limit|too many/i.test(msg) ? 'limite'
+      : (e && e.network) ? 'sem-conexao' : 'falha';
+    return {enviado: false, motivo};
+  }
+}
 async function convidarEquipe(emailConfirmado){
   const email = String(emailConfirmado || (($('#equipe-email') && $('#equipe-email').value) || '')).trim();
   try{
     const d = await chamarEquipe({acao:'convidar', email, loja_id: lojaAtivaId(), confirmacao_preco: true});
     const link = d.link;
+    let emailStatus;
+    if(typeof d.email_enviado === 'boolean'){
+      emailStatus = {enviado: d.email_enviado, motivo: d.email_motivo || ''};
+    }else{
+      emailStatus = await enviarEmailConvite(d.email, link);
+    }
+    const textoEmail = emailStatus.enviado
+      ? '<p style="margin:6px 0">\u2709\uFE0F <strong>E-mail de convite enviado para ' + esc(d.email) + '.</strong> Peça para a pessoa conferir também o spam ou lixo eletrônico. Ao abrir o e-mail, ela cria a senha e já cai na sua loja.</p>'
+      : '<p style="margin:6px 0">\u26A0\uFE0F <strong>O e-mail automático não foi enviado</strong>' + (emailStatus.motivo === 'limite' ? ' (limite de e-mails do servidor atingido por agora)' : emailStatus.motivo === 'sem-conexao' ? ' (sem conexão neste aparelho)' : '') + '. Não fique esperando na caixa de entrada: envie o link abaixo pelo WhatsApp, pelo seu e-mail ou copie e mande para <strong>' + esc(d.email) + '</strong>.</p>';
+    const textoConvite = 'Você foi convidado para a equipe da loja no Smart Insert. Entre com o e-mail ' + d.email + ' por este link: ' + link;
     $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Convite criado</h2>' +
-      '<p>Envie este link para <strong>' + esc(d.email) + '</strong>. Vale por 7 dias e só para esse e-mail. A pessoa entra ou cria a conta com esse e-mail e já cai na sua loja.</p>' +
+      textoEmail +
+      '<p class="small">Vale por 7 dias e só para esse e-mail. A pessoa entra ou cria a conta com esse e-mail e já cai na sua loja.</p>' +
       (d.mensagem ? '<p class="small">' + esc(d.mensagem) + '</p>' : '') +
       '<p style="word-break:break-all" class="small">' + esc(link) + '</p>' +
       '<div class="modal-actions"><button class="btn secondary" data-action="equipe-copiar" data-link="' + esc(link) + '">Copiar link</button>' +
-      '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent('Você foi convidado para a equipe da loja no Smart Insert. Entre com o e-mail ' + d.email + ' por este link: ' + link) + '">Enviar no WhatsApp</a></div></div></div>';
+      '<a class="btn secondary" href="mailto:' + encodeURIComponent(d.email) + '?subject=' + encodeURIComponent('Convite para a equipe da loja no Smart Insert') + '&body=' + encodeURIComponent(textoConvite) + '">Enviar pelo meu e-mail</a>' +
+      '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(textoConvite) + '">Enviar no WhatsApp</a></div></div></div>';
     enhanceModal();
   }catch(e){ const b=$('#equipe-erro'); if(b) b.innerHTML='<p style="margin:0">'+esc(e.message)+'</p>'; toast(e.message,true); }
 }
@@ -4070,11 +4097,18 @@ async function doResetPassword(){
    é limpo da URL antes de processar, para não reprocessar ao recarregar. */
 function handleAuthHash(){
   const h = location.hash || '';
+  if(h.indexOf('error=') >= 0 || h.indexOf('error_code=') >= 0){
+    const ep = new URLSearchParams(h.slice(1));
+    try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
+    showLogin();
+    loginShowError('Esse link de e-mail expirou ou já foi usado. Peça um convite novo ao dono da loja ou entre com seu e-mail e senha.');
+    return true;
+  }
   if(h.indexOf('access_token=') < 0) return false;
   const params = new URLSearchParams(h.slice(1));
   const token = params.get('access_token');
   const type = params.get('type');
-  if(!token || (type !== 'recovery' && type !== 'signup')) return false;
+  if(!token || (type !== 'recovery' && type !== 'signup' && type !== 'invite' && type !== 'magiclink')) return false;
   try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){}
   (async () => {
     try{
@@ -4086,6 +4120,12 @@ function handleAuthHash(){
       sbSaveSession({access_token: token, refresh_token: params.get('refresh_token') || '', expires_at: Date.now() + expiresIn * 1000, user: {id: u.id, email: u.email || ''}});
       sbSetLocalOnly(false);
       if(type === 'recovery'){ showLogin(); setLoginMode('reset'); toast('Defina a nova senha.'); }
+      else if(type === 'invite' || (type === 'magiclink' && localStorage.getItem(KEY + '.convitePendente'))){
+        /* Convite da equipe (Rodada 88): quem chega pelo e-mail ainda
+           nao tem senha; cria a senha e o aceite roda no sbSync. */
+        showLogin(); setLoginMode('reset'); toast('Convite da equipe: crie sua senha para entrar na loja.');
+      }
+      else if(type === 'magiclink'){ showAdmin(); sbSync(); }
       else { iniciarDegustacaoSeLigado(); await ensureProfile(); showAdmin(); sbSync(); }
     }catch(e){
       showLogin();
@@ -8999,7 +9039,7 @@ document.addEventListener('input', e => {
 /* ---- init ---- */
 document.addEventListener('click', e => { if(e.target && e.target.id === 'lightbox-img') e.target.classList.toggle('zoomed'); });
 function init(){
-  try{ const conv = new URLSearchParams(location.search).get('convite'); if(conv){ localStorage.setItem(KEY + '.convitePendente', conv); history.replaceState(null,'',location.pathname); toast('Convite da equipe recebido. Entre ou crie sua conta com o e-mail convidado para entrar na loja.'); } }catch(e){}
+  try{ const conv = new URLSearchParams(location.search).get('convite'); if(conv){ localStorage.setItem(KEY + '.convitePendente', conv); history.replaceState(null,'',location.pathname + location.hash); toast('Convite da equipe recebido. Entre ou crie sua conta com o e-mail convidado para entrar na loja.'); } }catch(e){}
   $('#draft-client').value = draft.cliente || '';
   $('#draft-client').addEventListener('input', () => { draft.cliente = $('#draft-client').value; updateClientSuggestions(); saveDraft(); });
   $('#catalog-search').addEventListener('input', e => { catalogQuery = e.target.value; catalogShown = BATCH; renderCatalog(); });
