@@ -3078,7 +3078,17 @@ function sbIsDirty(){
   if(!sbLastSync()) return true; /* nunca sincronizou: empurra antes de puxar */
   try{ return Number(localStorage.getItem(DIRTY_KEY) || 0) > sbLastSync(); }catch(e){ return false; }
 }
-function sbTombstones(){ try{ const t = JSON.parse(localStorage.getItem(TOMBSTONES_KEY) || 'null'); return t && Array.isArray(t.clientes) && Array.isArray(t.cotacoes) ? t : {clientes: [], cotacoes: []}; }catch(e){ return {clientes: [], cotacoes: []}; } }
+function sbTombstones(){ try{ const t = JSON.parse(localStorage.getItem(TOMBSTONES_KEY) || 'null'); if(t && Array.isArray(t.clientes) && Array.isArray(t.cotacoes)){ t.produtos_custom = Array.isArray(t.produtos_custom) ? t.produtos_custom : []; t.ultimos_precos = Array.isArray(t.ultimos_precos) ? t.ultimos_precos : []; return t; } }catch(e){} return {clientes: [], cotacoes: [], produtos_custom: [], ultimos_precos: []}; }
+/* Rodada 86: a trava do banco protege a conta administrativa principal
+   contra QUALQUER exclusao fisica (P0001). Excluir cliente/cotacao
+   legitimo nao pode derrubar a sincronizacao: a exclusao recusada fica
+   guardada neste aparelho (tombstone retido, o pull nao ressuscita) e o
+   resto sincroniza. A trava continua intacta no servidor. */
+function erroContaProtegida(e){ return /P0001|administrativa principal protegida/i.test(String((e && e.message) || e || '')); }
+async function sbDeleteSeguro(table, query){
+  try{ await sbRest(table, {method: 'DELETE', query, prefer: 'return=minimal'}); return true; }
+  catch(e){ if(erroContaProtegida(e)) return false; throw e; }
+}
 function sbSaveTombstones(t){ try{ localStorage.setItem(TOMBSTONES_KEY, JSON.stringify(t)); }catch(e){} }
 function sbAddTombstone(table, localId){
   const t = sbTombstones();
@@ -3202,7 +3212,7 @@ async function sbRest(table, opts){
   const r = await fetch(url, {method: opts.method || 'GET', headers, body: opts.body ? JSON.stringify(opts.body) : undefined});
   if(!r.ok){
     const t = await r.text().catch(() => '');
-    throw new Error('Supabase ' + r.status + (t ? ': ' + t.slice(0, 200) : ''));
+    const err = new Error('Supabase ' + r.status + ' em ' + table + (t ? ': ' + t.slice(0, 200) : '')); err.status = r.status; err.table = table; throw err;
   }
   if(opts.prefer && opts.prefer.indexOf('return=minimal') >= 0) return null;
   const txt = await r.text();
@@ -3212,8 +3222,22 @@ async function sbRest(table, opts){
    sem foto vão com local_id 'cat-<id>' e origem 'catalogo'; removidos do
    catálogo vão na mesma linha com removido: true (o índice único de
    (owner_id, catalogo_id) só permite uma linha por produto). */
-function sbClientRows(){ return db.clients.map(c => comLoja({owner_id: sbDataOwnerId(), local_id: String(c.id), nome: c.nome, whatsapp: c.whatsapp || ''})); }
-function sbQuoteRows(){ return db.cotacoes.map(c => comLoja({owner_id: sbDataOwnerId(), local_id: String(c.id), cliente: c.cliente, validade: c.validade || null, itens: c.itens || [], url: c.url || '', pagamentos: c.pagamentos || null, criado_em: c.criadoEm || new Date().toISOString()})); }
+/* Rodada 86: linha que o banco recusaria com 400 (nome nulo, data
+   invalida, preco fora da coluna) e saneada ANTES do envio, sem apagar
+   o dado local. Uma linha ruim nao pode travar a sincronizacao toda. */
+function sbTexto(v){ return typeof v === 'string' ? v : (v == null ? '' : String(v)); }
+function sbDataValida(v){
+  if(typeof v !== 'string') return null;
+  const m = v.trim().match(/^(\d{4})-(\d{2})-(\d{2})/); if(!m) return null;
+  const d = new Date(m[1] + '-' + m[2] + '-' + m[3] + 'T12:00:00');
+  return (!isNaN(d) && d.getFullYear() === Number(m[1]) && d.getMonth() + 1 === Number(m[2]) && d.getDate() === Number(m[3])) ? m[1] + '-' + m[2] + '-' + m[3] : null;
+}
+function sbTimestampValido(v){
+  const d = typeof v === 'string' ? new Date(v) : null;
+  return (d && !isNaN(d)) ? d.toISOString() : new Date().toISOString();
+}
+function sbClientRows(){ return (db.clients || []).filter(c => c && c.id != null && String(c.id) !== '').map(c => comLoja({owner_id: sbDataOwnerId(), local_id: String(c.id), nome: sbTexto(c.nome), whatsapp: sbTexto(c.whatsapp)})); }
+function sbQuoteRows(){ return (db.cotacoes || []).filter(c => c && c.id != null && String(c.id) !== '').map(c => comLoja({owner_id: sbDataOwnerId(), local_id: String(c.id), cliente: sbTexto(c.cliente), validade: sbDataValida(c.validade), itens: Array.isArray(c.itens) ? c.itens : [], url: sbTexto(c.url), pagamentos: c.pagamentos || null, criado_em: sbTimestampValido(c.criadoEm)})); }
 /* Duração/categoria/esgotado por produto (Rodada 65): não têm coluna
    própria em produtos_custom, então viajam no JSONB já existente
    configuracoes.servico (campo produtoMeta), sem SQL novo. Se a coluna
@@ -3266,22 +3290,33 @@ function sbProductRows(){
     if(catIds[id]){
       const cat = CATALOGO.find(cp => String(cp.id) === id);
       if(!p.editado && (p.foto || '') === (cat.foto || '') && !p.fotoRemoved && !p.unidadesPorCaixa && fotosDe(p).length <= 1) return;
-      rows.push(comLoja({owner_id: sbDataOwnerId(), local_id: 'cat-' + id, catalogo_id: id, origem: 'catalogo', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: !!p.editado, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)}));
+      rows.push(comLoja({owner_id: sbDataOwnerId(), local_id: 'cat-' + id, catalogo_id: id, origem: 'catalogo', nome: sbTexto(p.nome), embalagem: sbTexto(p.embalagem), foto: sbTexto(p.foto), foto_removed: !!p.fotoRemoved, editado: !!p.editado, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)}));
     } else {
-      rows.push(comLoja({owner_id: sbDataOwnerId(), local_id: id, catalogo_id: null, origem: 'custom', nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || '', foto_removed: !!p.fotoRemoved, editado: true, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)}));
+      rows.push(comLoja({owner_id: sbDataOwnerId(), local_id: id, catalogo_id: null, origem: 'custom', nome: sbTexto(p.nome), embalagem: sbTexto(p.embalagem), foto: sbTexto(p.foto), foto_removed: !!p.fotoRemoved, editado: true, removido: false, unidades_por_caixa: validUnidadesCaixa(p.unidadesPorCaixa)}));
     }
   });
   (db.removedCatalogIds || []).forEach(id => {
     rows.push(comLoja({owner_id: sbDataOwnerId(), local_id: 'cat-' + String(id), catalogo_id: String(id), origem: 'catalogo', nome: '', embalagem: '', foto: '', foto_removed: false, editado: false, removido: true, unidades_por_caixa: null}));
   });
   (db.removedCustomProducts || []).forEach(x => {
-    rows.push(comLoja({owner_id: sbDataOwnerId(), local_id: String(x.id), catalogo_id: null, origem: 'custom', nome: x.nome, embalagem: x.embalagem || '', foto: x.foto || '', foto_removed: false, editado: false, removido: true, unidades_por_caixa: null}));
+    rows.push(comLoja({owner_id: sbDataOwnerId(), local_id: String(x.id), catalogo_id: null, origem: 'custom', nome: sbTexto(x.nome), embalagem: sbTexto(x.embalagem), foto: sbTexto(x.foto), foto_removed: false, editado: false, removido: true, unidades_por_caixa: null}));
   });
   return rows;
 }
-function sbLastPriceRows(){ return Object.keys(db.lastPrices || {}).map(k => comLoja({owner_id: sbDataOwnerId(), produto_id: String(k), preco: Number(db.lastPrices[k])})).filter(r => Number.isFinite(r.preco) && r.preco > 0); }
+function sbLastPriceRows(){ return Object.keys(db.lastPrices || {}).map(k => comLoja({owner_id: sbDataOwnerId(), produto_id: String(k), preco: Math.round(Number(db.lastPrices[k]) * 100) / 100})).filter(r => Number.isFinite(r.preco) && r.preco > 0 && r.preco <= 99999999.99); }
 async function sbUpsert(table, rows, onConflict){
   if(!rows.length) return;
+  /* Rodada 86: o Postgres recusa com 400 o lote inteiro quando a mesma
+     chave de conflito aparece duas vezes ("cannot affect row a second
+     time") -- ex.: produto ativo e removido com o mesmo local_id depois
+     da limpeza de duplicados. Deduplica pela chave, a ultima linha
+     vence (removido vem depois do ativo em sbProductRows). */
+  const conflictKeys = String(onConflict || '').split(',').map(k => k.trim()).filter(Boolean);
+  if(conflictKeys.length){
+    const byKey = new Map();
+    rows.forEach(r => byKey.set(conflictKeys.map(k => String(r[k] == null ? '' : r[k])).join('\u0001'), r));
+    rows = Array.from(byKey.values());
+  }
   /* Rodada 63: o PostgREST recusa lote com chaves diferentes entre as
      linhas (PGRST102 "All object keys must match") — ex.: produto ativo
      com unidades_por_caixa e produto removido sem o campo. Normaliza
@@ -3289,7 +3324,32 @@ async function sbUpsert(table, rows, onConflict){
   const keys = [];
   rows.forEach(r => Object.keys(r).forEach(k => { if(!keys.includes(k)) keys.push(k); }));
   const norm = rows.map(r => { const o = {}; keys.forEach(k => { o[k] = (k in r) ? r[k] : null; }); return o; });
-  await sbRest(table, {method: 'POST', query: 'on_conflict=' + onConflict, prefer: 'resolution=merge-duplicates,return=minimal', body: norm});
+  /* Envia em pedacos e, se um pedaco for recusado, divide ate isolar a
+     linha recusada: as boas sobem, a ruim fica nomeada no aviso em vez
+     de travar clientes, cotacoes, produtos e precos de uma vez so.
+     Erro de coluna ausente, sessao ou permissao nao divide: quem chamou
+     tem fallback proprio para esses casos. */
+  async function enviarLote(lote){
+    try{
+      await sbRest(table, {method: 'POST', query: 'on_conflict=' + onConflict, prefer: 'resolution=merge-duplicates,return=minimal', body: lote});
+    }catch(e){
+      const msg = String((e && e.message) || e);
+      if(lote.length <= 1 || /column|schema cache|PGRST204|42703|401|403|404|PGRST205/i.test(msg)){
+        if(lote.length === 1){
+          const id = lote[0].local_id || lote[0].produto_id || '';
+          throw new Error(msg + (id ? ' (linha recusada: ' + id + ')' : ''));
+        }
+        throw e;
+      }
+      const meio = Math.ceil(lote.length / 2);
+      const erros = [];
+      for(const parte of [lote.slice(0, meio), lote.slice(meio)]){
+        try{ await enviarLote(parte); }catch(err){ erros.push(err); }
+      }
+      if(erros.length) throw erros[0];
+    }
+  }
+  for(let i = 0; i < norm.length; i += 400) await enviarLote(norm.slice(i, i + 400));
 }
 let sbPushWarned = false;
 function sbWarnPushFail(msg){
@@ -3365,9 +3425,12 @@ async function sbPush(force){
   if(!produtosOk) throw new Error('sync produtos_custom');
   await sbUpsert('ultimos_precos', sbLastPriceRows(), conflitoLoja('owner_id,produto_id'));
   const tb = sbTombstones();
+  const tbRetidos = {clientes: [], cotacoes: [], produtos_custom: [], ultimos_precos: []};
+  let exclusoesProtegidas = 0;
   for(const table of ['clientes', 'cotacoes']){
     for(const lid of (tb[table] || [])){
-      await sbRest(table, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + filtroLoja() + '&local_id=eq.' + encodeURIComponent(lid), prefer: 'return=minimal'});
+      const apagou = await sbDeleteSeguro(table, 'owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + filtroLoja() + '&local_id=eq.' + encodeURIComponent(lid));
+      if(!apagou){ tbRetidos[table].push(String(lid)); exclusoesProtegidas++; }
     }
   }
   if(full){
@@ -3380,12 +3443,19 @@ async function sbPush(force){
     for(const spec of specs){
       const serverRows = await sbPullTable(spec.t);
       for(const row of (serverRows || [])){
-        if(!spec.have.has(String(row[spec.k]))) await sbRest(spec.t, {method: 'DELETE', query: 'owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + filtroLoja() + '&' + spec.k + '=eq.' + encodeURIComponent(String(row[spec.k])), prefer: 'return=minimal'});
+        if(!spec.have.has(String(row[spec.k]))){
+          const apagou = await sbDeleteSeguro(spec.t, 'owner_id=eq.' + encodeURIComponent(sbDataOwnerId()) + filtroLoja() + '&' + spec.k + '=eq.' + encodeURIComponent(String(row[spec.k])));
+          if(!apagou){ if(!tbRetidos[spec.t].includes(String(row[spec.k]))) tbRetidos[spec.t].push(String(row[spec.k])); exclusoesProtegidas++; }
+        }
       }
     }
     try{ localStorage.removeItem(FULLRESYNC_KEY); }catch(e){}
   }
-  sbSaveTombstones({clientes: [], cotacoes: []});
+  /* Retem so as exclusoes que a trava recusou; as demais ja apagaram. */
+  const idsAtuais = {produtos_custom: new Set(sbProductRows().map(r => r.local_id)), ultimos_precos: new Set(sbLastPriceRows().map(r => r.produto_id))};
+  ['produtos_custom', 'ultimos_precos'].forEach(t => (tb[t] || []).forEach(id => { if(!idsAtuais[t].has(String(id)) && !tbRetidos[t].includes(String(id))) tbRetidos[t].push(String(id)); }));
+  sbSaveTombstones(tbRetidos);
+  if(exclusoesProtegidas) toast('Sincronizado. A conta principal é protegida contra exclusão no banco, então ' + exclusoesProtegidas + ' item(ns) excluído(s) ficaram guardados só neste aparelho e não voltam para a sua lista.');
   sbSetLastSync(Date.now());
   const dirtyNow = (() => { try{ return Number(localStorage.getItem(DIRTY_KEY) || 0); }catch(e){ return 0; } })();
   if(dirtyNow <= dirtyStamp) sbClearDirty();
@@ -3408,8 +3478,9 @@ function sbRebuildFromServer(rows){
   next.settings.observacaoCliente = (db.settings && db.settings.observacaoCliente) || '';
   next.settings.funcionamento = validFuncionamento(db.settings && db.settings.funcionamento);
   next.settings.bloqueios = validBloqueios(db.settings && db.settings.bloqueios);
-  next.clients = (rows.clientes || []).map(r => ({id: String(r.local_id), nome: r.nome || '', whatsapp: r.whatsapp || ''}));
-  next.cotacoes = (rows.cotacoes || []).map(r => ({id: String(r.local_id), cliente: r.cliente || '', validade: r.validade || '', itens: Array.isArray(r.itens) ? r.itens : [], url: r.url || '', criadoEm: r.criado_em || r.created_at || new Date().toISOString(), pagamentos: r.pagamentos ? normPagamentos(r.pagamentos) : null}));
+  const tbPull = sbTombstones();
+  next.clients = (rows.clientes || []).filter(r => !tbPull.clientes.includes(String(r.local_id))).map(r => ({id: String(r.local_id), nome: r.nome || '', whatsapp: r.whatsapp || ''}));
+  next.cotacoes = (rows.cotacoes || []).filter(r => !tbPull.cotacoes.includes(String(r.local_id))).map(r => ({id: String(r.local_id), cliente: r.cliente || '', validade: r.validade || '', itens: Array.isArray(r.itens) ? r.itens : [], url: r.url || '', criadoEm: r.criado_em || r.created_at || new Date().toISOString(), pagamentos: r.pagamentos ? normPagamentos(r.pagamentos) : null}));
   const cfg = (rows.configuracoes || [])[0];
   let produtoMetaServidor = null; /* Rodada 65: null = servidor antigo/sem o campo */
   /* Sem linha/campo no servidor, nome e WhatsApp deste aparelho
@@ -3466,7 +3537,7 @@ function sbRebuildFromServer(rows){
   next.settings.previaPaginaHash = (db.settings && db.settings.previaPaginaHash) || '';
   const byId = {};
   next.products.forEach(p => { byId[String(p.id)] = p; });
-  (rows.produtos_custom || []).forEach(r => {
+  (rows.produtos_custom || []).filter(r => !tbPull.produtos_custom.includes(String(r.local_id))).forEach(r => {
     const lid = String(r.local_id);
     if(r.origem === 'custom'){
       if(r.removido){ next.removedCustomProducts.push({id: lid, nome: r.nome || '', embalagem: r.embalagem || '', foto: r.foto || ''}); }
@@ -3505,7 +3576,7 @@ function sbRebuildFromServer(rows){
     });
   }
   next.products = next.products.filter(pr => !next.removedCatalogIds.includes(String(pr.id)));
-  (rows.ultimos_precos || []).forEach(r => { const v = Number(r.preco); if(Number.isFinite(v) && v > 0) next.lastPrices[String(r.produto_id)] = v; });
+  (rows.ultimos_precos || []).filter(r => !tbPull.ultimos_precos.includes(String(r.produto_id))).forEach(r => { const v = Number(r.preco); if(Number.isFinite(v) && v > 0) next.lastPrices[String(r.produto_id)] = v; });
   return next;
 }
 async function sbPullTable(t){
@@ -3633,6 +3704,9 @@ async function sbSync(){
     updateStats(); renderClients(); renderCotacoes(); renderDraft(); renderDraftPayments(); renderPersonalizar(); renderCatalog(); renderCatalogos(); renderPromocoes(); renderPedidos(); renderRelatorio(); renderAssinaturaAviso(); renderLojaSwitch();
     return true;
   }catch(e){
+    /* Rodada 86: envio recusado nao pode esconder pedido aceito que ja
+       esta no banco -- puxa Pedidos mesmo assim antes de avisar. */
+    try{ await sbPullPedidos(); renderPedidos(); renderRelatorio(); }catch(_){}
     sbWarnPushFail(e && e.message ? e.message : 'sem conexão');
     return false;
   }finally{ sbSyncing = false; }
@@ -3790,6 +3864,13 @@ async function pedidoDelete(id){
     if(!Array.isArray(rows) || !rows.length) throw new Error('pedido não encontrado');
     try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
   }catch(e){
+    if(erroContaProtegida(e)){
+      /* Conta principal protegida: some deste aparelho, fica guardado no banco. */
+      try{ const ex = JSON.parse(localStorage.getItem(PEDIDOS_KEY + '.excluidos') || '[]'); if(!ex.includes(id)) ex.push(id); localStorage.setItem(PEDIDOS_KEY + '.excluidos', JSON.stringify(ex)); }catch(_){}
+      try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(_){}
+      toast('Pedido removido deste aparelho. A conta principal é protegida contra exclusão, então ele continua guardado no banco.');
+      return;
+    }
     pedidosCache.splice(Math.max(0, indice), 0, p); renderPedidos();
     toast('Não foi possível excluir o pedido no banco. Ele continua na lista.', true);
   }
@@ -3804,7 +3885,8 @@ async function sbPullPedidos(){
   if(!sbReady() || !sbSession) return;
   try{
     const rows = await sbRest('pedidos', {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + filtroLoja() + '&order=criado_em.desc&limit=200'});
-    pedidosCache = (Array.isArray(rows) ? rows : []).map(sanitizePedido).filter(Boolean);
+    let excluidosLocais = []; try{ excluidosLocais = JSON.parse(localStorage.getItem(PEDIDOS_KEY + '.excluidos') || '[]'); }catch(_){}
+    pedidosCache = (Array.isArray(rows) ? rows : []).map(sanitizePedido).filter(Boolean).filter(p => !excluidosLocais.includes(p.id));
     pedidosMissing = false;
     try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
   }catch(e){
@@ -6015,7 +6097,10 @@ async function revokeQuoteLink(id){
     if(!Array.isArray(apagadas) || !apagadas.length) throw new Error('link não encontrado');
     c.url = ''; saveDb(); renderCotacoes();
     toast('Link desativado. Gere um novo em Reabrir, se precisar.');
-  }catch(e){ toast('Não foi possível desativar o link agora. Confira a conexão e tente de novo.', true); }
+  }catch(e){
+    if(erroContaProtegida(e)) toast('Este link não foi desativado: a conta principal é protegida contra exclusão no banco. Gere um link novo e avise o cliente para usar o novo.', true);
+    else toast('Não foi possível desativar o link agora. Confira a conexão e tente de novo.', true);
+  }
 }
 function duplicateQuote(id){
   const c = findQuote(id); if(!c) return;
