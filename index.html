@@ -409,6 +409,7 @@ body{font-size:16px;letter-spacing:-.01em}
   <button class="tab" data-page="cotacoes" data-action="navigate" data-page="cotacoes">Minhas cotações</button>
   <button class="tab" data-page="pedidos" data-action="navigate" data-page="pedidos">Pedidos <span id="pedidos-badge" class="badge hidden">0</span></button>
   <button class="tab" data-page="relatorio" data-action="navigate" data-page="relatorio">Relatório</button>
+  <button class="tab" data-action="ver-equipe">Equipe</button>
   <button class="tab" data-page="personalizar" data-action="navigate" data-page="personalizar">Personalizar</button>
   <button class="tab hidden" id="tab-admin" data-page="admin" data-action="navigate" data-page="admin">Administração</button>
 </nav>
@@ -649,6 +650,10 @@ body{font-size:16px;letter-spacing:-.01em}
     <p class="muted small" style="margin:6px 0 12px">Trabalha com mais de um segmento? Cada loja tem nome, logo, tema, WhatsApp, catálogo, clientes, cotações, promoções e pedidos próprios — nada se mistura. A primeira loja está no seu plano; cada loja extra custa <strong>+R$ 29/mês</strong> na mesma assinatura. Na degustação de 7 dias você já pode testar a segunda loja.</p>
     <div id="minhas-lojas-resumo" class="small" style="margin-bottom:10px"></div>
     <div class="btn-row"><button class="btn secondary" data-action="ver-lojas">Minhas lojas — criar ou trocar</button></div>
+  </div>
+  <div class="panel"><h2>Equipe da loja</h2>
+    <p class="muted small" style="margin:6px 0 12px">Convide funcionário por e-mail para usar esta loja no aparelho dele, com o login dele. Só o e-mail: não pedimos CPF nem documento. Até 5 pessoas no total. Quem paga assinatura soma <strong>+R$ 29/mês</strong> por funcionário adicional, sempre com confirmação do novo total antes de convidar; conta isenta não paga nada.</p>
+    <div class="btn-row"><button class="btn secondary" data-action="ver-equipe">Equipe da loja — convidar funcionário</button></div>
   </div>
   <div class="panel"><h2>Meus dados</h2>
     <p class="muted small" style="margin:6px 0 12px">Nome, WhatsApp e logo que aparecem na página do cliente. Os pedidos chegam no WhatsApp de recebimento. O padrão é o Diogo.</p>
@@ -2406,6 +2411,10 @@ function assinarAgora(){
    confirma a reducao. Membro nao convida, nao remove e nao assina. */
 let equipeUltimaLista = null;
 async function mostrarTelaEquipe(){
+  if(!sbSession || !sbUserId()){
+    $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Equipe da loja</h2><p>Para convidar funcionário, entre na sua conta primeiro: o convite é ligado à sua loja e a pessoa entra com o login dela. Neste aparelho sem login, não dá para convidar.</p><div class="modal-actions"><button class="btn" data-action="close-modal">Entendi</button></div></div></div>';
+    enhanceModal(); if(!overlayOpen) pushOverlayState('modal'); return;
+  }
   $('#modal-root').innerHTML = '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal"><h2>Equipe da loja</h2><p class="muted">Carregando…</p></div></div>';
   enhanceModal(); if(!overlayOpen) pushOverlayState('modal');
   try{
