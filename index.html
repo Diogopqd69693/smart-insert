@@ -561,7 +561,7 @@ body{font-size:16px;letter-spacing:-.01em}
 </section>
 
 <section id="page-fotos" class="page hidden">
-  <div class="page-head"><div class="eyebrow">Fotos faltando</div><h1>Fotos faltando</h1><p class="muted" style="margin:0" id="missing-count"></p><p class="muted" style="margin:4px 0 0">Complete a foto dos produtos abaixo para o cliente ver exatamente o que vai pedir.</p></div>
+  <div class="page-head"><div class="eyebrow">Fotos faltando</div><h1>Fotos faltando</h1><p class="muted" style="margin:0" id="missing-count"></p><p class="muted" style="margin:4px 0 0">Complete a foto dos produtos abaixo para o cliente ver exatamente o que vai pedir. Se um produto estiver repetido ou não for mais usado, toque em “Excluir produto” no cartão dele: ele sai daqui e do catálogo e fica guardado na aba Excluídos, onde dá para restaurar.</p></div>
   <div class="panel">
     <h2>Como completar a foto pelo Google Imagens</h2>
     <ol class="muted" style="margin:6px 0 12px;padding-left:20px">
@@ -572,6 +572,7 @@ body{font-size:16px;letter-spacing:-.01em}
     </ol>
     <div class="notice warn">Use somente a foto do produto exato, com a mesma marca e a mesma embalagem. Nunca use a foto de outro produto, de outra marca ou uma ilustração gerada.</div>
     <div class="field" style="margin-top:14px"><span class="lbl">Fotos da galeria na nuvem</span><div class="btn-row"><button class="btn secondary" data-action="upload-pending-photos">Enviar fotos da galeria para a nuvem</button></div><span class="small muted" id="pending-photos-info">As fotos da galeria ficam salvas neste aparelho. Envie para a nuvem para elas aparecerem na página do cliente.</span></div>
+    <div id="missing-actions" style="margin:14px 0"></div>
     <div id="missing-list"></div>
   </div>
 </section>
@@ -4306,6 +4307,7 @@ function updateStats(){
   }
   renderSellerInfo();
   updateFotosTab();
+  if(typeof atualizarAbaExcluidos === 'function') atualizarAbaExcluidos();
 }
 function findProduct(id){ return db.products.find(p => String(p.id) === String(id)); }
 function photoHtml(p, zoomable){
@@ -4370,6 +4372,11 @@ function renderMissing(){
   var pend = db.products.filter(function(p){ return String(p.foto || '').indexOf('data:') === 0; }).length;
   var pi = $('#pending-photos-info');
   if(pi) pi.textContent = pend ? pend + (pend === 1 ? ' foto da galeria só neste aparelho. Envie para a nuvem para ela aparecer na página do cliente.' : ' fotos da galeria só neste aparelho. Envie para a nuvem para elas aparecerem na página do cliente.') : 'Nenhuma foto da galeria pendente — todas já estão na nuvem.';
+  var acoes = $('#missing-actions');
+  if(acoes) acoes.innerHTML = missing.length > 1
+    ? '<div class="notice warn">Importou errado ou tem muito produto repetido sem foto? <strong>Excluir todos os ' + missing.length + ' produtos sem foto</strong> manda todos para a aba Excluídos, onde dá para restaurar um por um se foi engano. Produto com foto não é tocado.</div>' +
+      '<div class="btn-row" style="margin-top:10px"><button class="btn danger" data-action="delete-all-missing">Excluir todos os ' + missing.length + ' sem foto</button></div>'
+    : '';
   var list = $('#missing-list'); if(!list) return;
   if(!missing.length){ list.innerHTML = '<div class="empty">Tudo com foto! O catálogo está completo.</div>'; return; }
   list.innerHTML = missing.map(function(p){
@@ -4379,7 +4386,8 @@ function renderMissing(){
     '<div class="missing-preview product-image" style="height:110px"><span class="no-photo">SEM FOTO</span></div>' +
     '<div class="btn-row" style="margin-top:10px"><a class="btn secondary small" href="' + googleSearchUrl(p.nome) + '" target="_blank" rel="noopener">Buscar no Google Imagens</a>' +
     '<button class="btn small" data-action="use-missing-photo" data-id="' + esc(p.id) + '">Usar esta imagem</button>' +
-    '<button class="btn ghost small" data-action="open-product-modal" data-id="' + esc(p.id) + '">Editar produto</button></div>' +
+    '<button class="btn ghost small" data-action="open-product-modal" data-id="' + esc(p.id) + '">Editar produto</button>' +
+    '<button class="btn danger small" data-action="delete-product" data-id="' + esc(p.id) + '">Excluir produto</button></div>' +
     '<div class="field" style="margin-top:10px"><label>Da galeria / arquivos</label><input type="file" accept="image/*" class="missing-file" aria-label="Escolher foto da galeria ou do gerenciador de arquivos para ' + esc(p.nome) + '" data-change="missing-file" data-id="' + esc(p.id) + '"><span class="small muted">No celular, abre a galeria e o gerenciador de arquivos. A imagem fica guardada neste navegador.</span></div></div></div>';
   }).join('');
 }
@@ -7329,19 +7337,34 @@ function removeUnidadesCaixa(id){
   saveDb(); renderCatalog(); renderDraft();
   toast('Unidades por caixa removidas de ' + p.nome + '.');
 }
-function deleteProduct(id){
-  const p = findProduct(id); if(!p) return;
-  if(!confirm('Excluir "' + p.nome + '" do catálogo? Ele some das próximas cotações, mas links já enviados continuam funcionando. Dá para restaurar depois.')) return;
-  if(CATALOGO.some(cp => String(cp.id) === String(id))){
-    if(!db.removedCatalogIds.includes(String(id))) db.removedCatalogIds.push(String(id));
-  } else if(!(db.removedCustomProducts || []).some(x => String(x.id) === String(id))){
-    const rem = {id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''};
+function moverParaExcluidos(p){
+  const id = String(p.id);
+  if(CATALOGO.some(cp => String(cp.id) === id)){
+    if(!db.removedCatalogIds.includes(id)) db.removedCatalogIds.push(id);
+  } else if(!(db.removedCustomProducts || []).some(x => String(x.id) === id)){
+    const rem = {id, nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''};
     if(p.unidadesPorCaixa) rem.unidadesPorCaixa = p.unidadesPorCaixa;
+    if(!Array.isArray(db.removedCustomProducts)) db.removedCustomProducts = [];
     db.removedCustomProducts.push(rem);
   }
-  db.products = db.products.filter(x => String(x.id) !== String(id));
-  draft.itens = draft.itens.filter(i => String(i.id) !== String(id));
-  saveDb(); saveDraft(); renderCatalog(); renderDraft(); renderMissing();
+  db.products = db.products.filter(x => String(x.id) !== id);
+  draft.itens = draft.itens.filter(i => String(i.id) !== id);
+}
+function deleteAllMissing(){
+  const missing = missingProducts();
+  if(!missing.length){ toast('Nenhum produto sem foto para excluir.', true); renderMissing(); return; }
+  if(!confirm('Excluir todos os ' + missing.length + ' produtos sem foto de uma vez? Eles saem de Fotos faltando e do catálogo. Produto com foto não é tocado. Links já enviados e pedidos antigos não mudam. Todos ficam guardados na aba Excluídos, onde dá para restaurar um por um se foi engano.')) return;
+  if(!confirm('Tem certeza? São ' + missing.length + ' produtos sem foto saindo do catálogo agora. Dá para restaurar depois na aba Excluídos.')) return;
+  missing.slice().forEach(moverParaExcluidos);
+  saveDb(); saveDraft(); renderCatalog(); renderDraft(); renderMissing(); atualizarAbaExcluidos();
+  toast(missing.length + ' produto(s) sem foto excluído(s). Eles ficam guardados na aba Excluídos, se precisar restaurar.');
+}
+function deleteProduct(id){
+  const p = findProduct(id);
+  if(!p){ toast('Este produto já não está no catálogo. Atualize a tela e tente de novo.', true); renderMissing(); renderCatalog(); return; }
+  if(!confirm('Excluir "' + p.nome + '"? Só este item sai de Fotos faltando e do catálogo — se houver outro produto parecido ou repetido, ele continua. Links já enviados e pedidos antigos não mudam. Ele fica guardado na aba Excluídos, onde dá para restaurar se foi engano.')) return;
+  moverParaExcluidos(p);
+  saveDb(); saveDraft(); renderCatalog(); renderDraft(); renderMissing(); atualizarAbaExcluidos();
   toast('Produto excluído do catálogo. Ele fica guardado na aba Excluídos, se precisar restaurar.');
 }
 function restoreProduct(id){
@@ -7372,8 +7395,10 @@ function atualizarAbaExcluidos(){
   tab.textContent = n ? 'Excluídos (' + n + ')' : 'Excluídos';
 }
 function excluirDefinitivo(id){
-  const item = produtosExcluidos().find(x => String(x.id) === String(id)); if(!item) return;
-  if(!confirm('Excluir de vez "' + item.nome + '"? Ele sai da aba Excluídos e não dá mais para restaurar. Se precisar dele depois, cadastre de novo no catálogo. Links já enviados e pedidos antigos não mudam.')) return;
+  const item = produtosExcluidos().find(x => String(x.id) === String(id));
+  if(!item){ toast('Este produto já não está na aba Excluídos. Atualize a tela e tente de novo.', true); renderRemoved(); return; }
+  if(!confirm('Excluir de vez "' + item.nome + '"? Produto que saiu de linha e não volta: ele sai da aba Excluídos e não dá mais para restaurar. Se precisar dele depois, cadastre de novo no catálogo. Links já enviados e pedidos antigos não mudam.')) return;
+  if(!confirm('Tem certeza? Excluir de vez "' + item.nome + '" não tem volta.')) return;
   if(!Array.isArray(db.excluidosDefinitivos)) db.excluidosDefinitivos = [];
   if(!db.excluidosDefinitivos.map(String).includes(String(id))) db.excluidosDefinitivos.push(String(id));
   saveDb(); renderRemoved(); renderCatalog();
@@ -8927,6 +8952,7 @@ document.addEventListener('click', e => {
     case 'restore-product': restoreProduct(id); break;
     case 'excluir-definitivo': excluirDefinitivo(id); break;
     case 'use-missing-photo': useMissingPhoto(id, el); break;
+    case 'delete-all-missing': deleteAllMissing(); break;
     case 'remove-from-draft': removeFromDraft(id); break;
     case 'draft-photo-remove': { const it = draft.itens.find(x => String(x.id) === String(id)); if(it){ aplicarFotos(it, []); const p = findProduct(id); if(p){ aplicarFotos(p, []); p.fotoRemoved = true; p.editado = true; saveDb(); } saveDraft(); renderDraft(); renderCatalog(); toast('Foto removida do painel e do catálogo.'); } break; }
     case 'draft-mode': setDraftMode(id, el.dataset.mode); break;
