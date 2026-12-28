@@ -402,6 +402,7 @@ body{font-size:16px;letter-spacing:-.01em}
 <nav class="tabs" aria-label="Seções do painel">
   <button class="tab active" aria-current="page" data-page="painel" data-action="navigate" data-page="painel">Painel</button>
   <button class="tab" data-page="catalogo" data-action="navigate" data-page="catalogo">Catálogo</button>
+  <button class="tab hidden" id="tab-excluidos" data-page="excluidos" data-action="navigate" data-page="excluidos">Excluídos</button>
   <button class="tab" data-page="catalogos" data-action="navigate" data-page="catalogos">Catálogos</button>
   <button class="tab" data-page="promocoes" data-action="navigate" data-page="promocoes">Promoções</button>
   <button class="tab hidden" id="tab-fotos" data-page="fotos" data-action="navigate" data-page="fotos">Fotos faltando</button>
@@ -502,8 +503,12 @@ body{font-size:16px;letter-spacing:-.01em}
     <p class="small muted" style="margin-top:0">Toque na foto de um produto para editar ele — nome, foto, unidades por caixa e o resto. Para colocar na cotação, toque em “Adicionar à cotação”. Para ver a embalagem de perto, toque em “Ampliar foto”. O nome é exibido completo, como vem do catálogo. Para tirar um produto descontinuado, toque em “Excluir produto” no cartão dele; para acrescentar um produto novo, toque em “Novo produto” acima.</p>
     <div id="catalog-grid" class="grid-products"></div>
     <div style="text-align:center;margin-top:16px"><button class="btn secondary" id="load-more" data-action="load-more">Carregar mais</button></div>
-    <div id="removed-list"></div>
   </div>
+</section>
+
+<section id="page-excluidos" class="page hidden">
+  <div class="page-head"><div class="eyebrow">Catálogo</div><h1>Excluídos</h1><p class="muted" style="margin:0">Produtos fora do catálogo, guardados aqui para não lotar a tela de produtos. Restaure se foi engano, ou exclua de vez quando tiver certeza.</p></div>
+  <div id="removed-list"></div>
 </section>
 
 <section id="page-catalogos" class="page hidden">
@@ -1742,7 +1747,7 @@ function defaultDb(isDiogoUser){
   if(isDiogoUser === undefined) isDiogoUser = false; /* banco novo nasce vazio: só o Diogo carrega o catálogo Festpan */
   return {
     products: isDiogoUser ? CATALOGO.map(p => ({id: String(p.id), nome: p.nome, embalagem: p.embalagem || '', foto: p.foto || ''})) : [],
-    clients: [], cotacoes: [], catalogos: [], promocoes: [], lastPrices: {}, itemModes: {}, removedCatalogIds: [], removedCustomProducts: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', mensagemCatalogo: '', mensagemPromocao: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(isDiogoUser), usaServicos: isDiogoUser ? undefined : false, agendamento: false, sinalPct: 0, observacaoCliente: '', funcionamento: null, bloqueios: [], supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
+    clients: [], cotacoes: [], catalogos: [], promocoes: [], lastPrices: {}, itemModes: {}, removedCatalogIds: [], removedCustomProducts: [], excluidosDefinitivos: [], settings: {businessName: isDiogoUser ? 'Festpan — Diogo' : '', whatsapp: isDiogoUser ? DIOGO_WHATSAPP : '', mensagem: '', mensagemCatalogo: '', mensagemPromocao: '', logo: '', previaMarca: false, previaPaginaUrl: '', previaPaginaHash: '', workerPreviaUrl: '', tema: 'azul', pagamentos: defaultPagamentos(isDiogoUser), usaServicos: isDiogoUser ? undefined : false, agendamento: false, sinalPct: 0, observacaoCliente: '', funcionamento: null, bloqueios: [], supabase: {url: SB_PROJECT_URL, anonKey: SB_ANON_KEY}}
   };
 }
 /* Listas de catálogo e promoções (Rodada 32): a lista guarda só a
@@ -2603,6 +2608,7 @@ function loadDb(){
     db.lastPrices = db.lastPrices || {};
     db.removedCatalogIds = Array.isArray(db.removedCatalogIds) ? db.removedCatalogIds.map(String) : [];
     db.removedCustomProducts = Array.isArray(db.removedCustomProducts) ? db.removedCustomProducts.filter(x => x && typeof x.nome === 'string') : [];
+    db.excluidosDefinitivos = Array.isArray(db.excluidosDefinitivos) ? db.excluidosDefinitivos.map(String) : [];
     db.products = db.products.filter(pr => !db.removedCatalogIds.includes(String(pr.id)));
     /* Validade do lote (Rodada 22): a validade saiu do produto — ela é do
        lote e é preenchida na cotação, por item. Valores antigos guardados
@@ -3319,7 +3325,7 @@ function produtoMetaAtual(){
 }
 function sbSettingsRow(){
   const st = db.settings || {};
-  const row = comLoja({owner_id: sbDataOwnerId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', mensagem_catalogo: st.mensagemCatalogo || '', mensagem_promocao: st.mensagemPromocao || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}, servico: {...servicoSettings(), itemModes: validItemModes(db.itemModes), produtoMeta: produtoMetaAtual()}});
+  const row = comLoja({owner_id: sbDataOwnerId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', mensagem_catalogo: st.mensagemCatalogo || '', mensagem_promocao: st.mensagemPromocao || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}, servico: {...servicoSettings(), itemModes: validItemModes(db.itemModes), produtoMeta: produtoMetaAtual(), excluidosDefinitivos: (db.excluidosDefinitivos || []).map(String)}});
   /* O logo sincroniza quando cabe: URL sempre; upload comprimido só até
      50 KB — maior que isso, fica só neste aparelho e o resto do sync não
      trava (o fallback abaixo tenta sem o logo se a coluna não existir). */
@@ -3515,6 +3521,7 @@ function sbRebuildFromServer(rows){
   next.catalogos = validCatalogos(db.catalogos);
   next.promocoes = validPromocoes(db.promocoes);
   next.itemModes = validItemModes(db.itemModes);
+  next.excluidosDefinitivos = Array.isArray(db.excluidosDefinitivos) ? db.excluidosDefinitivos.map(String) : [];
   /* usaServicos (Rodada 61): sem linha/coluna no servidor, vale o deste
      aparelho (inclusive ausente = ligado, como sempre foi). */
   if(db.settings && typeof db.settings.usaServicos === 'boolean') next.settings.usaServicos = db.settings.usaServicos;
@@ -3560,6 +3567,7 @@ function sbRebuildFromServer(rows){
       next.settings.bloqueios = validBloqueios(cfg.servico.bloqueios);
       next.itemModes = validItemModes(cfg.servico.itemModes);
       if(isPlainObj(cfg.servico.produtoMeta)) produtoMetaServidor = validProdutoMeta(cfg.servico.produtoMeta);
+      if(Array.isArray(cfg.servico.excluidosDefinitivos)) next.excluidosDefinitivos = Array.from(new Set([...(db.excluidosDefinitivos || []).map(String), ...cfg.servico.excluidosDefinitivos.map(String)]));
     }
     /* Sem a coluna servico (migração não rodada), valem os valores deste
        aparelho, já preservados acima. */
@@ -4505,6 +4513,7 @@ function showPage(page){
   if(activeTab) activeTab.scrollIntoView({behavior: 'smooth', inline: 'center', block: 'nearest'});
   currentPage = page;
   if(page === 'catalogo') renderCatalog();
+  if(page === 'excluidos') renderRemoved();
   if(page === 'fotos') renderMissing();
   if(page === 'clientes') renderClients();
   if(page === 'cotacoes') renderCotacoes();
@@ -4694,7 +4703,7 @@ function renderDuplicados(){
   box.innerHTML =
     '<p class="small muted" style="margin:6px 0">' + duplicadosGrupos.length + ' grupo(s) repetido(s), ' + extras + ' produto(s) a mais. ' +
     'Você escolhe produto por produto: <strong>marcado = excluir</strong>, desmarcado = fica. O cadastro mais completo vem desmarcado para ficar; nos grupos de nome e embalagem iguais os outros já vêm marcados, e nos de mesma foto nada vem marcado, porque pode ser produto distinto com a foto trocada. Pode inverter qualquer um. ' +
-    'Ao limpar, último preço, categoria, foto e unidades passam para quem fica, listas são remapeadas, cotações e pedidos antigos não mudam e dá para restaurar depois em Produtos removidos.</p>' +
+    'Ao limpar, último preço, categoria, foto e unidades passam para quem fica, listas são remapeadas, cotações e pedidos antigos não mudam e dá para restaurar depois na aba Excluídos.</p>' +
     duplicadosGrupos.map((g, gi) => {
       const keep = keeperDoGrupo(g);
       return '<div class="import-row" data-grupo="' + gi + '">' +
@@ -4755,7 +4764,7 @@ function limparDuplicados(){
   if(invalido){ toast('Pelo menos um produto de cada grupo precisa ficar. Desmarque um deles antes de limpar.', true); return; }
   const totalSai = sel.reduce((n, x) => n + x.sai.length, 0);
   const totalFica = selecaoDuplicados().reduce((n, x) => n + x.fica.length, 0);
-  if(!confirm('Excluir ' + totalSai + ' produto(s) marcado(s) e manter ' + totalFica + ' nos grupos repetidos? Último preço, categoria, foto e unidades passam para quem fica, listas são remapeadas, e cotações e pedidos antigos não mudam. Dá para restaurar depois em Produtos removidos.')) return;
+  if(!confirm('Excluir ' + totalSai + ' produto(s) marcado(s) e manter ' + totalFica + ' nos grupos repetidos? Último preço, categoria, foto e unidades passam para quem fica, listas são remapeadas, e cotações e pedidos antigos não mudam. Dá para restaurar depois na aba Excluídos.')) return;
   let removidos = 0;
   const mapa = {}; /* id que sai -> id que fica */
   sel.forEach(({g, sai, fica}) => {
@@ -7333,9 +7342,10 @@ function deleteProduct(id){
   db.products = db.products.filter(x => String(x.id) !== String(id));
   draft.itens = draft.itens.filter(i => String(i.id) !== String(id));
   saveDb(); saveDraft(); renderCatalog(); renderDraft(); renderMissing();
-  toast('Produto excluído do catálogo.');
+  toast('Produto excluído do catálogo. Ele fica guardado na aba Excluídos, se precisar restaurar.');
 }
 function restoreProduct(id){
+  db.excluidosDefinitivos = (db.excluidosDefinitivos || []).filter(x => String(x) !== String(id));
   const custom = (db.removedCustomProducts || []).find(x => String(x.id) === String(id));
   if(custom){
     db.removedCustomProducts = db.removedCustomProducts.filter(x => String(x.id) !== String(id));
@@ -7350,15 +7360,36 @@ function restoreProduct(id){
   saveDb(); renderCatalog(); renderMissing();
   toast('Produto restaurado no catálogo.');
 }
+function produtosExcluidos(){
+  const definitivos = new Set((db.excluidosDefinitivos || []).map(String));
+  return (db.removedCatalogIds || []).filter(id => !definitivos.has(String(id))).map(id => CATALOGO.find(c => String(c.id) === String(id))).filter(Boolean)
+    .concat((db.removedCustomProducts || []).filter(x => !definitivos.has(String(x.id))).map(x => ({id: x.id, nome: x.nome, embalagem: x.embalagem || '', foto: x.foto || ''})));
+}
+function atualizarAbaExcluidos(){
+  const tab = document.getElementById('tab-excluidos'); if(!tab) return;
+  const n = produtosExcluidos().length;
+  tab.classList.toggle('hidden', !n);
+  tab.textContent = n ? 'Excluídos (' + n + ')' : 'Excluídos';
+}
+function excluirDefinitivo(id){
+  const item = produtosExcluidos().find(x => String(x.id) === String(id)); if(!item) return;
+  if(!confirm('Excluir de vez "' + item.nome + '"? Ele sai da aba Excluídos e não dá mais para restaurar. Se precisar dele depois, cadastre de novo no catálogo. Links já enviados e pedidos antigos não mudam.')) return;
+  if(!Array.isArray(db.excluidosDefinitivos)) db.excluidosDefinitivos = [];
+  if(!db.excluidosDefinitivos.map(String).includes(String(id))) db.excluidosDefinitivos.push(String(id));
+  saveDb(); renderRemoved(); renderCatalog();
+  toast('Produto excluído de vez. Se precisar, cadastre ele de novo no catálogo.');
+  if(!produtosExcluidos().length && currentPage === 'excluidos') navigate('catalogo');
+}
 function renderRemoved(){
+  atualizarAbaExcluidos();
   const box = document.getElementById('removed-list'); if(!box) return;
-  const removed = (db.removedCatalogIds || []).map(id => CATALOGO.find(c => String(c.id) === String(id))).filter(Boolean)
-    .concat((db.removedCustomProducts || []).map(x => ({id: x.id, nome: x.nome, embalagem: x.embalagem || '', foto: x.foto || ''})));
-  if(!removed.length){ box.innerHTML = ''; return; }
-  box.innerHTML = '<div class="panel" style="margin-top:18px"><h2>Produtos removidos do catálogo</h2>' +
-    '<p class="muted small" style="margin:6px 0 10px">Produtos descontinuados, fora das próximas cotações. Links já enviados continuam funcionando.</p>' +
+  const removed = produtosExcluidos();
+  if(!removed.length){ box.innerHTML = '<div class="panel"><p class="muted" style="margin:0">Nenhum produto excluído. Quando você excluir um produto do catálogo, ele fica guardado aqui — sem lotar a tela de produtos — e dá para restaurar se foi engano.</p></div>'; return; }
+  box.innerHTML = '<div class="panel"><h2>Produtos excluídos do catálogo (' + removed.length + ')</h2>' +
+    '<p class="muted small" style="margin:6px 0 10px">Fora das próximas cotações. Links já enviados continuam funcionando. Restaure se foi engano, ou exclua de vez para limpar esta lista.</p>' +
     removed.map(cp => '<div class="list-row" style="padding:10px 14px"><div><strong>' + esc(cp.nome) + '</strong><div class="meta">' + esc(cp.embalagem || '') + '</div></div>' +
-    '<button class="btn secondary small" data-action="restore-product" data-id="' + esc(cp.id) + '">Restaurar</button></div>').join('') + '</div>';
+    '<div class="btn-row" style="margin:0"><button class="btn secondary small" data-action="restore-product" data-id="' + esc(cp.id) + '">Restaurar</button>' +
+    '<button class="btn ghost small" data-action="excluir-definitivo" data-id="' + esc(cp.id) + '">Excluir de vez</button></div></div>').join('') + '</div>';
 }
 let modalReturnFocus = null;
 function enhanceModal(){
@@ -7468,7 +7499,7 @@ function validateBackup(incoming){
   });
   const st = isPlainObj(incoming.settings) ? incoming.settings : {};
   return {
-    products, clients, cotacoes, catalogos, promocoes, lastPrices, itemModes, removedCatalogIds, removedCustomProducts: removedCustom,
+    products, clients, cotacoes, catalogos, promocoes, lastPrices, itemModes, removedCatalogIds, removedCustomProducts: removedCustom, excluidosDefinitivos: (Array.isArray(incoming.excluidosDefinitivos) ? incoming.excluidosDefinitivos : []).map(String).filter(x => validId(x) || /^\d+$/.test(x)),
     settings: {
       businessName: typeof st.businessName === 'string' && st.businessName.trim() ? st.businessName.slice(0, 100) : '',
       whatsapp: typeof st.whatsapp === 'string' && digits(st.whatsapp) ? digits(st.whatsapp).slice(0, 20) : '',
@@ -8894,6 +8925,7 @@ document.addEventListener('click', e => {
     case 'remove-unidades-caixa': removeUnidadesCaixa(id); break;
     case 'delete-product': deleteProduct(id); break;
     case 'restore-product': restoreProduct(id); break;
+    case 'excluir-definitivo': excluirDefinitivo(id); break;
     case 'use-missing-photo': useMissingPhoto(id, el); break;
     case 'remove-from-draft': removeFromDraft(id); break;
     case 'draft-photo-remove': { const it = draft.itens.find(x => String(x.id) === String(id)); if(it){ aplicarFotos(it, []); const p = findProduct(id); if(p){ aplicarFotos(p, []); p.fotoRemoved = true; p.editado = true; saveDb(); } saveDraft(); renderDraft(); renderCatalog(); toast('Foto removida do painel e do catálogo.'); } break; }
