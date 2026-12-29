@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a3d5c">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/png" href="../favicon.png">
+<meta property="og:title" content="Faça sua cotação">
+<meta property="og:description" content="Clique aqui para montar sua cotação: escolha os produtos e as quantidades e envie pelo WhatsApp.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://smartinsert.com.br/cotacao/">
+<meta property="og:image" content="https://smartinsert.com.br/thumbnail-cotacao.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Faça sua cotação">
+<meta name="twitter:description" content="Clique aqui para montar sua cotação: escolha os produtos e as quantidades e envie pelo WhatsApp.">
+<meta name="twitter:image" content="https://smartinsert.com.br/thumbnail-cotacao.jpg">
+<title>Faça sua cotação — Smart Insert</title>
+<meta name="description" content="Monte sua cotação: escolha os produtos e as quantidades e envie pelo WhatsApp, sem login e sem instalar nada.">
+<style>body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#0a3d5c;color:#fff;display:grid;place-items:center;min-height:100vh;text-align:center;padding:24px;box-sizing:border-box}h1{margin:0 0 8px;font-size:32px}p{margin:0 0 20px;opacity:.9}a{color:#0a3d5c;background:#fff;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:12px;display:inline-block}</style>
+</head>
+<body>
+<main>
+<h1>Faça sua cotação</h1>
+<p>Escolha os produtos e as quantidades e envie pelo WhatsApp.</p>
+<a id="abrir" href="../">Abrir minha cotação</a>
+</main>
+<script>
+(function(){
+  var destino = '../' + (location.search || '') + (location.hash || '');
+  document.getElementById('abrir').href = destino;
+  location.replace(destino);
+})();
+</script>
+</body>
+</html>

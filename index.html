@@ -9040,7 +9040,12 @@ function sendWhatsApp(){
    preço (pcot=1), solicitação é pedido sem preço origem=solicitacao e
    retorno é cotação precificada fotografada. Nenhum preço do cliente. */
 function pedirCotacaoLigado(){ return !!(db.settings && db.settings.pedirCotacao); }
-function pedirCotacaoUrl(){ const c=db.settings&&db.settings.pedirCotacaoCode; return c?shortUrl(c):''; }
+/* Rodada 100: o link fixo sai por /cotacao/ para a previa do WhatsApp
+   dizer 'Faca sua cotacao' (titulo, descricao e imagem proprios naquela
+   pagina, que redireciona para o mesmo link curto ?s=). Cotacao,
+   promocao e catalogo continuam com a previa 'Faca seu pedido'. Link
+   antigo ?s= continua abrindo igual, so com a previa antiga. */
+function pedirCotacaoUrl(){ const c=db.settings&&db.settings.pedirCotacaoCode; if(!c) return ''; const base=location.pathname.replace(/index\.html$/,'').replace(/\/?$/,'/'); return location.origin+base+'cotacao/?s='+c; }
 function renderPedirCotacao(){
   const on=pedirCotacaoLigado();
   const cb=$('#seller-pedir-cotacao'); if(cb) cb.checked=on;
