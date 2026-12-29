@@ -343,6 +343,24 @@ body{font-size:16px;letter-spacing:-.01em}
 #cust-search:focus{border-color:var(--brand-dark);box-shadow:0 0 0 5px var(--ring),0 8px 22px rgba(0,0,0,.16)}
 #cust-search-clear{min-height:58px;border:2px solid var(--brand);background:var(--brand);color:#fff;font-weight:800;padding:12px 18px}
 #cust-search-count{font-size:14px;font-weight:700;color:var(--ink);margin-top:8px;min-height:20px}
+/* Rodada 106: busca no seletor Tenho similar, mesmo destaque da busca
+   do cliente — campo no topo, lista filtrada conforme digita. */
+.similar-picker{background:var(--card);border:2px solid var(--brand);border-radius:16px;padding:12px;box-shadow:0 6px 18px rgba(0,0,0,.10)}
+.draft-item>.similar-picker{grid-column:1/-1;min-width:0}
+.draft-item .similar-busca{min-height:56px;padding:12px 16px 12px 46px;border:3px solid var(--brand);border-radius:99px;background:var(--card)}
+.similar-picker>label{font-size:15px;font-weight:800;color:var(--ink);display:block;margin-bottom:8px}
+.similar-escolhido{background:var(--ring);border:1px solid var(--brand);border-radius:12px;padding:10px 12px;font-weight:700;margin-bottom:10px}
+.similar-busca-row{display:flex;gap:8px;align-items:stretch}
+.similar-busca-box{position:relative;flex:1;min-width:0}
+.similar-busca-icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:20px;line-height:1;color:var(--brand);pointer-events:none;font-weight:800}
+.similar-busca{width:100%;min-height:56px;background:var(--card);color:var(--ink);border:3px solid var(--brand);border-radius:99px;padding:12px 16px 12px 46px;font-size:16px;font-weight:600;outline:none}
+.similar-busca::placeholder{color:var(--muted);opacity:1;font-weight:600}
+.similar-busca:focus{border-color:var(--brand-dark);box-shadow:0 0 0 5px var(--ring)}
+.similar-limpar{min-height:56px;border:2px solid var(--brand);background:var(--brand);color:#fff;font-weight:800;padding:10px 16px;border-radius:99px}
+.similar-count{font-size:14px;font-weight:700;color:var(--ink);margin-top:8px;min-height:20px}
+.similar-lista{max-height:300px;overflow:auto;display:grid;gap:6px;margin-top:6px;-webkit-overflow-scrolling:touch}
+.similar-opcao{text-align:left;width:100%;min-height:48px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.similar-opcao.on{border:2px solid var(--brand);background:var(--ring);font-weight:800}
 /* Rodada 102 — instrução do produto fora do catálogo logo abaixo da busca. */
 #cust-nao-achei-aviso{background:var(--card);border:2px dashed var(--brand);border-radius:20px;padding:14px 16px;margin:0 0 16px;box-shadow:0 8px 24px rgba(0,0,0,.10)}
 #cust-nao-achei-aviso p{margin:0 0 10px;font-size:15px;line-height:1.45;color:var(--ink)}
@@ -5596,6 +5614,46 @@ function renderDraftDate(){
   if(!el) return;
   el.innerHTML = 'Data da cotação: <strong>' + fmtDate(todayISO()) + '</strong> (hoje) — é a data que vai sair no link.';
 }
+/* Rodada 106: busca do similar por item do rascunho. O termo mora fora
+   do render para filtrar sem derrubar foco/teclado e sem perder o
+   similar já escolhido ao trocar o filtro. */
+const similarBusca = {};
+function similarListaHtml(it){
+  const termo = similarBusca[it.id] || '';
+  const todos = db.products || [];
+  let filtrados = todos.map((pr, i) => ({pr, i, pontos: 0, aproximado: false}));
+  if(norm(termo)){
+    filtrados = todos.map((pr, i) => {
+      const r = buscaAvaliar((pr.nome || '') + ' ' + (pr.embalagem || '') + ' ' + (pr.categoria || ''), termo, pr.nome || '');
+      return r ? {pr, i, pontos: r.pontos, aproximado: r.aproximado} : null;
+    }).filter(Boolean).sort((a, b) => a.pontos - b.pontos || a.i - b.i);
+  }
+  const soSugestao = !!norm(termo) && filtrados.length > 0 && filtrados[0].aproximado;
+  const mostrados = filtrados.slice(0, 50);
+  const count = !norm(termo)
+    ? todos.length + (todos.length === 1 ? ' produto no catálogo — digite para filtrar' : ' produtos no catálogo — digite para filtrar')
+    : soSugestao
+      ? 'Você quis dizer? ' + (filtrados.length === 1 ? '1 produto parecido encontrado' : filtrados.length + ' produtos parecidos encontrados')
+      : (filtrados.length === 1 ? '1 produto encontrado' : filtrados.length + ' produtos encontrados');
+  return '<div class="similar-count" aria-live="polite">' + esc(count) + '</div>' +
+    '<div class="similar-lista" role="listbox" aria-label="Produtos do catálogo para similar de ' + esc(it.nome) + '">' +
+    (mostrados.length ? mostrados.map(({pr}) => {
+      const on = it.sol.similar && String(it.sol.similar.id) === String(pr.id);
+      return '<button type="button" role="option" aria-selected="' + !!on + '" class="similar-opcao' + (on ? ' on' : '') + '" data-action="draft-sol-similar-pick" data-id="' + esc(it.id) + '" data-pid="' + esc(pr.id) + '">' +
+        (on ? '✓ ' : '') + esc(pr.nome) + (pr.embalagem ? ' · ' + esc(pr.embalagem) : '') + (on ? ' — escolhido' : '') + '</button>';
+    }).join('') : '<div class="empty">Nenhum produto encontrado para “' + esc(termo.trim()) + '”. Confira a escrita ou toque em Limpar para ver tudo de novo.</div>') +
+    (filtrados.length > mostrados.length ? '<div class="small muted" style="padding:4px 2px">Mostrando ' + mostrados.length + ' de ' + filtrados.length + ' — continue digitando para filtrar mais.</div>' : '') +
+    '</div>';
+}
+function similarPickerHtml(it){
+  const termo = similarBusca[it.id] || '';
+  return '<div class="similar-picker"><label for="similar-busca-' + esc(it.id) + '">🔎 Buscar produto similar</label>' +
+    (it.sol.similar && it.sol.similar.nome ? '<div class="similar-escolhido">Similar escolhido: ' + esc(it.sol.similar.nome) + (it.sol.similar.embalagem ? ' · ' + esc(it.sol.similar.embalagem) : '') + '</div>' : '') +
+    '<div class="similar-busca-row"><div class="similar-busca-box"><span class="similar-busca-icon" aria-hidden="true">⌕</span>' +
+    '<input id="similar-busca-' + esc(it.id) + '" class="similar-busca" type="search" placeholder="Digite: recheio, morango..." aria-label="Buscar produto similar de ' + esc(it.nome) + '" value="' + esc(termo) + '" data-input="draft-sol-similar-busca" data-id="' + esc(it.id) + '" autocomplete="off" enterkeyhint="search"></div>' +
+    '<button type="button" class="similar-limpar' + (termo ? '' : ' hidden') + '" data-action="draft-sol-similar-limpar" data-id="' + esc(it.id) + '">Limpar</button></div>' +
+    '<div class="similar-lista-wrap">' + similarListaHtml(it) + '</div></div>';
+}
 function renderDraft(){
   renderDraftDate();
   const box = $('#draft-items');
@@ -5629,11 +5687,11 @@ function renderDraft(){
       ' <strong>Quantidade pedida: ' + it.sol.qtd + '</strong></div>' +
       '<div class="btn-row" style="margin-top:8px">' +
       ['tenho','indisponivel','similar'].map(d => '<button type="button" class="btn small ' + ((it.sol.decisao || 'tenho') === d ? '' : 'secondary') + '" data-action="draft-sol-decisao" data-id="' + esc(it.id) + '" data-dec="' + d + '">' + ({tenho:'Tenho',indisponivel:'Indisponível',similar:'Tenho similar'})[d] + '</button>').join('') + '</div>' +
-      ((it.sol.decisao || 'tenho') === 'similar' ? '<div class="field" style="margin-top:8px"><label>Produto similar do seu catálogo</label><select data-change="draft-sol-similar" data-id="' + esc(it.id) + '"><option value="">Escolha o substituto</option>' +
-        (db.products || []).map(pr => '<option value="' + esc(pr.id) + '"' + (it.sol.similar && String(it.sol.similar.id) === String(pr.id) ? ' selected' : '') + '>' + esc(pr.nome) + (pr.embalagem ? ' · ' + esc(pr.embalagem) : '') + '</option>').join('') + '</select></div>' : '') : '') +
+      '' : '') +
     '<label class="small muted" style="display:block;margin-top:6px">Observação / condição comercial (opcional)<input type="text" maxlength="200" placeholder="Ex.: na caixa fechada sai a R$ 14,00" aria-label="Observação de ' + esc(it.nome) + '" value="' + esc(it.obs || '') + '" data-change="draft-obs" data-id="' + esc(it.id) + '" style="margin-top:3px"></label>' +
     (!serv && it.preco != null && metricPrice(it) ? '<span class="small muted" style="display:block">' + metricPrice(it) + '</span>' : '') +
     (it.preco == null ? '<span class="small" style="color:#8a6d00">Sem preço — será exibido “Vou verificar e já te passo o valor.”</span>' : '') + '</div>' +
+    (it.sol && (it.sol.decisao || 'tenho') === 'similar' ? similarPickerHtml(it) : '') +
     '<input type="text" inputmode="decimal" placeholder="' + (!serv && draftUnidades(it) ? 'Preço da unidade R$' : 'Preço R$') + '" aria-label="Preço da unidade de ' + esc(it.nome) + '" value="' + (it.preco != null ? String(it.preco).replace('.', ',') : '') + '" data-change="draft-price" data-id="' + esc(it.id) + '" data-price="' + esc(it.id) + '">' +
     '<button class="rm" aria-label="Remover ' + esc(it.nome) + '" data-action="remove-from-draft" data-id="' + esc(it.id) + '">×</button></div>';
   };
@@ -9495,7 +9553,9 @@ document.addEventListener('click', e => {
     case 'pedir-cotacao-atualizar': atualizarLinkPedirCotacao(false).then(ok=>{ if(ok){ renderPedirCotacao(); toast('Catálogo do link atualizado.'); } }); break;
     case 'sol-decisao': solDecisao(id,Number(el.dataset.idx),el.dataset.dec); break;
     case 'sol-painel': abrirSolicitacaoNoPainel(id); break;
-    case 'draft-sol-decisao': { const it=draft.itens.find(x=>String(x.id)===String(id)); if(it&&it.sol){ it.sol.decisao=el.dataset.dec; saveDraft(); renderDraft(); } break; }
+    case 'draft-sol-decisao': { const it=draft.itens.find(x=>String(x.id)===String(id)); if(it&&it.sol){ it.sol.decisao=el.dataset.dec; saveDraft(); renderDraft(); if(el.dataset.dec==='similar'){ const si=document.querySelector('[data-input="draft-sol-similar-busca"][data-id="'+CSS.escape(String(id))+'"]'); if(si) si.focus({preventScroll:true}); } } break; }
+    case 'draft-sol-similar-pick': { const it=draft.itens.find(x=>String(x.id)===String(id)); const pr=findProduct(el.dataset.pid); if(it&&it.sol&&pr){ it.sol.similar={id:String(pr.id),nome:pr.nome,embalagem:pr.embalagem||'',foto:validLinkFoto(pr.foto||'')}; saveDraft(); renderDraft(); } break; }
+    case 'draft-sol-similar-limpar': { delete similarBusca[id]; renderDraft(); const si=document.querySelector('[data-input="draft-sol-similar-busca"][data-id="'+CSS.escape(String(id))+'"]'); if(si) si.focus({preventScroll:true}); break; }
     case 'cust-intencao': { const idx=Number(el.dataset.idx); intencoes[idx]=el.dataset.intencao==='preco'?'preco':'comprar'; if(!(quantities[idx]>0)) quantities[idx]=1; renderCustomerItems(); break; }
     case 'cust-nao-achei': { const extra=$('#cust-pedir-extra'); if(extra){ extra.classList.remove('hidden'); extra.scrollIntoView({behavior:'smooth',block:'start'}); const nomeFora=$('#cust-fora-nome'); if(nomeFora) setTimeout(()=>nomeFora.focus({preventScroll:true}),350); } break; }
     case 'fora-adicionar': adicionarForaItem(true); break;
@@ -9700,6 +9760,7 @@ document.addEventListener('input', e => {
   else if(el.dataset.input === 'catalogo-search'){ editorQuery = el.value; editorShown = 60; renderCatalogoEditor(); }
   else if(el.dataset.input === 'promocao-search'){ editorQuery = el.value; editorShown = 60; renderPromocaoEditor(); }
   else if(el.dataset.input === 'cust-search'){ custSearchTerm = el.value; renderCustomerItems(); }
+  else if(el.dataset.input === 'draft-sol-similar-busca'){ similarBusca[el.dataset.id] = el.value; const it=draft.itens.find(x=>String(x.id)===String(el.dataset.id)); const picker=el.closest('.similar-picker'); if(it&&picker){ const wrap=picker.querySelector('.similar-lista-wrap'); if(wrap) wrap.innerHTML=similarListaHtml(it); const limpar=picker.querySelector('.similar-limpar'); if(limpar) limpar.classList.toggle('hidden', !el.value); } }
   else if(el.dataset.input === 'manual-qty') manualQty(Number(el.dataset.idx), true);
   else if(el.dataset.input === 'cotacoes-search'){ cotacoesQuery = el.value; renderCotacoes(); }
   else if(el.dataset.input === 'loja-excluir-confirmacao') validarDigitacaoExcluirLoja();
