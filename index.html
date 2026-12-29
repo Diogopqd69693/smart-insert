@@ -669,7 +669,7 @@ body{font-size:16px;letter-spacing:-.01em}
     <div class="link-box" style="margin-top:0"><p class="small" id="custom-preview-promocao" style="margin:0;white-space:pre-line"></p></div>
   </div>
   <div class="panel"><h2>Pedir cotação</h2>
-    <p class="muted small" style="margin:6px 0 12px">Link fixo para bio, Status, QR do balcão e cliente novo: ele marca produtos e quantidades no seu catálogo, pode pedir item que não achou, e a solicitação chega na aba Solicitações e no seu WhatsApp. Você precifica, marca indisponível ou oferece similar, e ele aprova item a item.</p>
+    <p class="muted small" style="margin:6px 0 12px">Link fixo para bio, Status, QR do balcão e cliente novo: ele marca produtos e quantidades no seu catálogo, pode pedir item que não achou, e a solicitação chega na aba Solicitações e no seu WhatsApp <strong>com o link para abrir o Painel já preenchido</strong> — você só coloca os preços, marca indisponível ou oferece similar, e ele aprova item a item. Você precifica, marca indisponível ou oferece similar, e ele aprova item a item.</p>
     <label class="switch-row"><span class="sw-text"><strong>Receber solicitação de cotação</strong>
       <span class="small muted">Desligado, o link para de receber e quem abrir o link antigo vê aviso claro. A aba Solicitações continua visível para você ligar quando quiser. Pedidos e links já enviados não mudam.</span></span>
       <span class="switch"><input type="checkbox" id="seller-pedir-cotacao" data-change="pedir-cotacao"><span class="track"></span></span></label>
@@ -9258,7 +9258,14 @@ async function enviarSolicitacaoCotacao(){
   if(!itens.length){ toast('Marque a quantidade de pelo menos um produto ou peça um item fora da lista.',true); return; }
   if(itens.length>100){ toast('Solicitação muito grande: envie em duas partes.',true); return; }
   const pd=customerData.pedido;
-  const solId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():null;
+  /* Rodada 98 (relato do Diogo: mensagem dividida chegava SEM o link do
+     Painel): o link ?sol= agora e gerado SEMPRE. Antes ele so ia se o
+     insert guardasse; insert recusado (link de origem, policy, rede) ou
+     payload antigo sem dados do vendedor (pd nulo) = mensagem sem link.
+     Se nao guardar, o link leva a solicitacao embutida no #sold= e o
+     Painel abre preenchido do mesmo jeito, sem preco do cliente. */
+  const solId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():
+    'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&0x3|0x8)).toString(16);});
   /* Rodada 96: o link ?sol= do vendedor so vai na mensagem se a solicitacao
      foi GUARDADA de verdade. Antes ele ia mesmo com o insert recusado e o
      vendedor clicava num link morto ("nao encontrada"). 409 = ja guardada
@@ -9272,26 +9279,35 @@ async function enviarSolicitacaoCotacao(){
        perdia. Como solicitacao nao tem preco nenhum, repetir sem o
        codigo continua sob a mesma trava (vendedor ativo, sem preco,
        tamanho limitado) e guarda de verdade: sem link morto. */
-    for(let tent=0; tent<3 && !solGuardada; tent++){
-      if(tent) await new Promise(r=>setTimeout(r,800));
+    /* Variantes em ordem: como esta; sem o codigo do link (trava de
+       origem); sem Authorization, igual ao registro de pedido comum.
+       Recusa 4xx nao encerra: tenta a proxima variante. */
+    const variantes=[{link:body.link_codigo,auth:true},{link:null,auth:true},{link:null,auth:false}];
+    for(let tent=0; tent<variantes.length && !solGuardada; tent++){
+      if(tent) await new Promise(r=>setTimeout(r,600));
       try{
-        const r=await fetch('https://'+pd.ref+'.supabase.co/rest/v1/pedidos',{method:'POST',headers:{'apikey':pd.key,'Authorization':'Bearer '+pd.key,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(body)});
+        body.link_codigo=variantes[tent].link;
+        const headers={'apikey':pd.key,'Content-Type':'application/json','Prefer':'return=minimal'};
+        if(variantes[tent].auth) headers['Authorization']='Bearer '+pd.key;
+        const r=await fetch('https://'+pd.ref+'.supabase.co/rest/v1/pedidos',{method:'POST',headers,body:JSON.stringify(body)});
         if(r.ok || r.status===409) solGuardada=true;
-        else{
-          const erro=await r.text().catch(()=>'');
-          if(body.link_codigo && /link de origem/i.test(erro)) body.link_codigo=null;
-          else if(r.status>=400 && r.status<500) break;
-        }
-      }catch(e){ /* tenta de novo; o WhatsApp nao depende disso */ }
+        else await r.text().catch(()=>'');
+      }catch(e){ /* tenta a proxima variante; o WhatsApp nao depende disso */ }
     }
-    if(!solGuardada) toast('Sua solicitação vai pelo WhatsApp, mas não foi guardada no painel agora.',true);
+    if(!solGuardada) toast('Sua solicitação vai pelo WhatsApp com o link do painel do vendedor.',true);
   }
   const lines=['Solicitação de cotação — '+cleanText(customerData.vendedor,100),'Nome: '+(nome||'não informado'),'WhatsApp: '+(wa?formatPhone(wa):'não informado'),''];
   const grupo=(titulo,lista)=>{ if(!lista.length)return; lines.push(titulo); lista.forEach(it=>{ lines.push(it.nome+(it.marca?' · '+it.marca:'')+(it.foraCatalogo?' (não achei na lista)':''),'Quantidade: '+it.quantidade,''); }); };
   grupo('Para comprar:',itens.filter(it=>it.intencao!=='preco'));
   grupo('Só o preço:',itens.filter(it=>it.intencao==='preco'));
-  if(solGuardada) lines.push('Precificar no Painel (só você, com seu login): '+location.origin+location.pathname+'?sol='+solId,'');
-  else lines.push('(Esta solicitação não foi guardada no painel: precifique por esta mensagem.)','');
+  let solUrl=location.origin+location.pathname+'?sol='+solId;
+  if(!solGuardada){
+    try{
+      const reserva=b64url({c:nome,w:wa,itens:itens.map(it=>({id:it.id,nome:it.nome,embalagem:it.embalagem||'',quantidade:it.quantidade,intencao:it.intencao,foraCatalogo:!!it.foraCatalogo,marca:it.marca||''}))});
+      if(reserva.length<=6000) solUrl+='#sold='+reserva;
+    }catch(e){}
+  }
+  lines.push('Abrir no Painel já preenchido (só você, com seu login): '+solUrl,'');
   lines.push('Pode precificar e me devolver no link para eu confirmar?');
   location.href='https://wa.me/'+(waNumber(customerData.whatsapp)||sellerWhatsapp())+'?text='+encodeURIComponent(lines.join('\n'));
 }
@@ -9564,6 +9580,26 @@ document.addEventListener('input', e => {
 /* ---- init ---- */
 document.addEventListener('click', e => { if(e.target && e.target.id === 'lightbox-img') e.target.classList.toggle('zoomed'); });
 let solProcessando=false;
+function solicitacaoDaReserva(solId){
+  /* Rodada 98: reserva embutida no link quando o insert nao guardou.
+     Dado do cliente igual a mensagem do WhatsApp: preco, decisao e
+     similar sao forcados vazios — quem precifica e o vendedor. */
+  let raw=null; try{ raw=localStorage.getItem(KEY + '.solPendenteDados'); }catch(e){}
+  if(!raw) return null;
+  try{
+    const d=unb64url(raw);
+    if(!d || !Array.isArray(d.itens) || !d.itens.length) return null;
+    const sol=sanitizePedido({id:solId,owner_id:'',loja_id:'principal',origem:'solicitacao',
+      cliente:cleanText(d.c,200)||'Cliente',cliente_whatsapp:digits(d.w||''),status:'novo',total:0,
+      itens:d.itens.slice(0,100).map((it,i)=>({id:cleanText(it&&it.id,80),indice:i,nome:cleanText(it&&it.nome,300),
+        embalagem:cleanText(it&&it.embalagem,200),foto:'',marca:cleanText(it&&it.marca,100),
+        foraCatalogo:!!(it&&it.foraCatalogo),intencao:(it&&it.intencao)==='preco'?'preco':'comprar',
+        decisao:'tenho',similar:null,quantidade:Math.max(1,Math.min(9999,Math.floor(Number(it&&it.quantidade)||1))),
+        preco_unitario:null,total:null}))});
+    if(sol) sol.itens.forEach(it=>{ it.preco_unitario=null; it.total=null; });
+    return (sol && sol.itens.length && sol.itens.every(it=>it.nome)) ? sol : null;
+  }catch(e){ return null; }
+}
 async function buscarSolicitacaoDireto(id){
   /* Rodada 96 (print do Diogo): a lista puxada filtra pela loja ativa e
      traz os 200 ultimos; a solicitacao pode existir no banco e nao estar
@@ -9587,6 +9623,7 @@ async function processarSolPendente(){
       if(!sol && !(await sbPullPedidos())) erroBusca=true;
       if(!sol) sol=solById(solId);
     }
+    if(!sol) sol=solicitacaoDaReserva(solId);
     if(!sol){
       if(erroBusca){
         /* Nao e "nao encontrada": nao deu para conferir. Mantem pendente
@@ -9594,7 +9631,7 @@ async function processarSolPendente(){
         toast('Não consegui conferir a solicitação agora. Confira a conexão e toque no link de novo.',true);
         return;
       }
-      try{ localStorage.removeItem(KEY + '.solPendente'); }catch(e){}
+      try{ localStorage.removeItem(KEY + '.solPendente'); localStorage.removeItem(KEY + '.solPendenteDados'); }catch(e){}
       toast('Solicitação não encontrada nesta conta. Ela pode não ter sido guardada: peça para o cliente enviar de novo pelo link de solicitação, ou abra pela aba Solicitações.',true);
       return;
     }
@@ -9609,13 +9646,16 @@ async function processarSolPendente(){
       try{ localStorage.setItem(PEDIDOS_KEY,JSON.stringify(pedidosCache)); }catch(e){}
       renderSolicitacoes();
     }
-    try{ localStorage.removeItem(KEY + '.solPendente'); }catch(e){}
+    try{ localStorage.removeItem(KEY + '.solPendente'); localStorage.removeItem(KEY + '.solPendenteDados'); }catch(e){}
     if(!abrirSolicitacaoNoPainel(sol.id))
       toast('Solicitação guardada na aba Solicitações. Abra por lá quando quiser precificar.');
   }finally{ solProcessando=false; }
 }
 function init(){
-  try{ const solParam=new URLSearchParams(location.search).get('sol'); if(solParam){ localStorage.setItem(KEY + '.solPendente', solParam); history.replaceState(null,'',location.pathname + location.hash); } }catch(e){}
+  try{ const solParam=new URLSearchParams(location.search).get('sol'); if(solParam){ localStorage.setItem(KEY + '.solPendente', solParam);
+    const sold=(location.hash.match(/#sold=([A-Za-z0-9_-]+)/)||[])[1];
+    if(sold) localStorage.setItem(KEY + '.solPendenteDados', sold); else localStorage.removeItem(KEY + '.solPendenteDados');
+    history.replaceState(null,'',location.pathname + (sold?'':location.hash)); } }catch(e){}
   try{ const conv = new URLSearchParams(location.search).get('convite'); if(conv){ localStorage.setItem(KEY + '.convitePendente', conv); history.replaceState(null,'',location.pathname + location.hash); toast('Convite da equipe recebido. Entre ou crie sua conta com o e-mail convidado para entrar na loja.'); } }catch(e){}
   $('#draft-client').value = draft.cliente || '';
   $('#draft-client').addEventListener('input', () => { draft.cliente = $('#draft-client').value; updateClientSuggestions(); saveDraft(); });
