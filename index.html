@@ -347,6 +347,11 @@ body{font-size:16px;letter-spacing:-.01em}
 #cust-nao-achei-aviso{background:var(--card);border:2px dashed var(--brand);border-radius:20px;padding:14px 16px;margin:0 0 16px;box-shadow:0 8px 24px rgba(0,0,0,.10)}
 #cust-nao-achei-aviso p{margin:0 0 10px;font-size:15px;line-height:1.45;color:var(--ink)}
 #cust-nao-achei-aviso .btn{min-height:48px}
+/* Rodada 105 — vários produtos fora do catálogo, um cartão por produto. */
+.cust-fora-item{border:1px solid var(--line);border-radius:16px;padding:14px;margin:0 0 12px;background:var(--card)}
+.cust-fora-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.cust-fora-head strong{font-size:15px}
+#cust-fora-add{width:100%;min-height:52px;font-size:16px;font-weight:800}
 /* Rodada 70 — QR Code para o balcão: cartaz limpo no celular e no A4. */
 .qr-cartaz{text-align:center;background:#fff;color:#1d1d1f;border:1px solid var(--line);border-radius:18px;padding:22px 18px}
 .qr-titulo{font-size:24px;font-weight:800;line-height:1.2;letter-spacing:-.01em}
@@ -909,15 +914,9 @@ body{font-size:16px;letter-spacing:-.01em}
     <div id="cust-pedir-extra" class="panel hidden" style="margin-bottom:14px">
         <h2 style="margin:0 0 6px">Não achei, pedir mesmo assim</h2>
         <p class="small muted" style="margin:0 0 10px"><strong>Não achou?</strong> Escreva do seu jeito o nome do produto e a marca que você procura. Eu confiro se tenho, se está indisponível ou se tenho similar.</p>
-        <div class="form-grid">
-          <div class="field"><label for="cust-fora-nome">Nome do produto</label><input id="cust-fora-nome" data-input="fora" maxlength="200" placeholder="Ex.: Recheio de morango"></div>
-          <div class="field"><label for="cust-fora-marca">Marca (se tiver)</label><input id="cust-fora-marca" maxlength="100" placeholder="Ex.: marca que você usa"></div>
-          <div class="field"><label for="cust-fora-qtd">Quantidade</label><input id="cust-fora-qtd" data-input="fora" type="number" min="0" max="9999" step="1" value="0"></div>
-        </div>
-        <span class="mode-toggle" role="group" aria-label="Intenção do item fora da lista">
-          <button type="button" data-action="fora-intencao" data-intencao="comprar" class="on" aria-pressed="true">Quero comprar</button>
-          <button type="button" data-action="fora-intencao" data-intencao="preco" aria-pressed="false">Só o preço</button>
-        </span>
+        <div id="cust-fora-itens"></div>
+        <button type="button" class="btn secondary" id="cust-fora-add" data-action="fora-adicionar">+ Adicionar outro produto</button>
+        <p class="small muted" style="margin:8px 0 0">Não achou mais de um? Toque em + Adicionar outro produto quantas vezes precisar.</p>
     </div>
     <div id="cust-retorno" class="hidden" style="margin-bottom:14px"></div>
     <div id="cust-agendamento" class="hidden" style="margin-bottom:14px">
@@ -8058,14 +8057,75 @@ function restoreDefaultMessagePromocao(){
   toast('Mensagem padrão da promoção restaurada.');
 }
 /* ---- visão do cliente ---- */
-let customerData = null, quantities = {}, priceRequests = {}, unitChoices = {}, intencoes = {}, foraIntencao = 'comprar', customerShown = 60;
+let customerData = null, quantities = {}, priceRequests = {}, unitChoices = {}, intencoes = {}, foraSeq = 0, customerShown = 60;
 let previewMode = false, lastShortCode = '';
+
+/* Rodada 105: o cliente pode não achar 3, 10, 20 produtos. Cada produto
+   fora do catálogo é uma instância própria, com nome/marca, quantidade,
+   intenção e remover; o botão + abre outra, quantas precisar. */
+function foraItemHtml(uid){
+  return '<div class="cust-fora-item" data-fora-item="' + uid + '">' +
+    '<div class="cust-fora-head"><strong data-fora-titulo>Produto fora da lista</strong>' +
+    '<button type="button" class="btn ghost small" data-action="fora-remover" data-fora-uid="' + uid + '">Remover</button></div>' +
+    '<div class="form-grid">' +
+    '<div class="field"><label>Nome do produto<input data-fora-field="nome" data-input="fora" maxlength="200" placeholder="Ex.: Recheio de morango"></label></div>' +
+    '<div class="field"><label>Marca (se tiver)<input data-fora-field="marca" maxlength="100" placeholder="Ex.: marca que você usa"></label></div>' +
+    '<div class="field"><label>Quantidade<input data-fora-field="qtd" data-input="fora" type="number" min="0" max="9999" step="1" value="0"></label></div>' +
+    '</div>' +
+    '<span class="mode-toggle" role="group" aria-label="Intenção do item fora da lista">' +
+    '<button type="button" data-action="fora-intencao" data-fora-uid="' + uid + '" data-intencao="comprar" class="on" aria-pressed="true">Quero comprar</button>' +
+    '<button type="button" data-action="fora-intencao" data-fora-uid="' + uid + '" data-intencao="preco" aria-pressed="false">Só o preço</button>' +
+    '</span></div>';
+}
+function renumerarForaItens(){
+  document.querySelectorAll('[data-fora-item]').forEach((box, i) => {
+    const t = box.querySelector('[data-fora-titulo]');
+    if(t) t.textContent = 'Produto fora da lista ' + (i + 1);
+    const nome = box.querySelector('[data-fora-field="nome"]');
+    if(nome && i === 0) nome.id = 'cust-fora-nome'; else if(nome) nome.removeAttribute('id');
+    const marca = box.querySelector('[data-fora-field="marca"]');
+    if(marca && i === 0) marca.id = 'cust-fora-marca'; else if(marca) marca.removeAttribute('id');
+    const qtd = box.querySelector('[data-fora-field="qtd"]');
+    if(qtd && i === 0) qtd.id = 'cust-fora-qtd'; else if(qtd) qtd.removeAttribute('id');
+  });
+}
+function adicionarForaItem(focar){
+  const box = $('#cust-fora-itens'); if(!box) return null;
+  if(box.querySelectorAll('[data-fora-item]').length >= 100){ toast('Limite de 100 produtos fora da lista por solicitação. Envie o restante em outra solicitação.', true); return null; }
+  const uid = ++foraSeq;
+  box.insertAdjacentHTML('beforeend', foraItemHtml(uid));
+  renumerarForaItens();
+  const item = box.querySelector('[data-fora-item="' + uid + '"]');
+  if(focar && item){
+    item.scrollIntoView({behavior:'smooth', block:'center'});
+    const nome = item.querySelector('[data-fora-field="nome"]');
+    if(nome) setTimeout(() => nome.focus({preventScroll:true}), 250);
+  }
+  if(customerData) updateCustomerTotal();
+  return item;
+}
+function resetForaItens(){
+  const box = $('#cust-fora-itens'); if(!box) return;
+  box.innerHTML = '';
+  adicionarForaItem(false);
+}
+function coletarForaItens(){
+  return Array.from(document.querySelectorAll('[data-fora-item]')).map((box, i) => {
+    const nome = ((box.querySelector('[data-fora-field="nome"]') || {}).value || '').trim().slice(0, 200);
+    const marca = ((box.querySelector('[data-fora-field="marca"]') || {}).value || '').trim().slice(0, 100);
+    const qtd = Math.max(0, Math.min(9999, Math.floor(Number((box.querySelector('[data-fora-field="qtd"]') || {}).value || 0))));
+    const btn = box.querySelector('[data-action="fora-intencao"].on');
+    return {box, numero:i + 1, nome, marca, qtd,
+      intencao: btn && btn.dataset.intencao === 'preco' ? 'preco' : 'comprar',
+      tocado: !!(nome || marca || qtd > 0), completo: !!(nome && qtd > 0)};
+  });
+}
 function resetCustomerState(){
   /* Limpa busca, nome, agenda, pagamento e quantidades ao abrir outra
      cotação/catálogo/promoção, no erro e ao fechar a prévia. */
-  quantities = {}; priceRequests = {}; unitChoices = {}; intencoes = {}; foraIntencao = 'comprar'; customerShown = 60;
+  quantities = {}; priceRequests = {}; unitChoices = {}; intencoes = {}; customerShown = 60; resetForaItens();
   customerPayment = null; custSearchTerm = '';
-  ['cust-search', 'cust-nome', 'cust-whatsapp', 'cust-fora-nome', 'cust-fora-marca', 'cust-fora-qtd', 'cust-ag-data', 'cust-ag-hora'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
+  ['cust-search', 'cust-nome', 'cust-whatsapp', 'cust-ag-data', 'cust-ag-hora'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
   const slots = $('#cust-slots'); if(slots) slots.innerHTML = '';
   const pe=$('#cust-pedir-extra'); if(pe)pe.classList.add('hidden'); const na=$('#cust-nao-achei-aviso'); if(na)na.classList.add('hidden');
   const wf=$('#cust-whats-field'); if(wf)wf.classList.add('hidden');
@@ -8824,7 +8884,7 @@ function updateCustomerTotal(){
   const sendBtn = $('#btn-send-order');
   if(sendBtn && customerData){
     const reqs = Object.keys(priceRequests).filter(k => priceRequests[k]).length;
-    const foraPronto = !!(customerData.pedirCotacao && (($('#cust-fora-nome')||{}).value||'').trim() && Number((($('#cust-fora-qtd')||{}).value)||0) > 0);
+    const foraPronto = !!(customerData.pedirCotacao && coletarForaItens().some(it => it.tocado));
     const pronto = count > 0 || reqs > 0 || foraPronto;
     sendBtn.disabled = !pronto;
     sendBtn.textContent = !pronto ? 'Escolha pelo menos um produto'
@@ -9294,11 +9354,18 @@ async function enviarSolicitacaoCotacao(){
     return;
   }
   const itens=customerData.itens.map((p,i)=>({p,q:quantities[i]||0,i})).filter(x=>x.q>0).map(x=>({id:String(x.p.id||''),indice:x.i,nome:cleanText(x.p.nome,300),embalagem:cleanText(x.p.embalagem,200),foto:'',quantidade:x.q,intencao:intencoes[x.i]==='preco'?'preco':'comprar',preco_base:null,preco_unitario:null,total:null,decisao:'tenho'}));
-  const foraNome=(($('#cust-fora-nome')||{}).value||'').trim().slice(0,200);
-  const foraMarca=(($('#cust-fora-marca')||{}).value||'').trim().slice(0,100);
-  const foraQtd=Math.max(0,Math.min(9999,Math.floor(Number((($('#cust-fora-qtd')||{}).value)||0))));
-  if(foraNome&&foraQtd>0) itens.push({id:'fora-'+Date.now(),indice:itens.length,nome:foraNome,embalagem:'',foto:'',marca:foraMarca,foraCatalogo:true,quantidade:foraQtd,intencao:foraIntencao==='preco'?'preco':'comprar',preco_base:null,preco_unitario:null,total:null,decisao:'tenho'});
-  else if(foraNome||foraQtd>0){ toast('Para pedir item fora da lista, coloque nome e quantidade.',true); return; }
+  const foraItens=coletarForaItens();
+  const foraIncompleto=foraItens.find(it=>it.tocado&&!it.completo);
+  if(foraIncompleto){
+    toast('Produto fora da lista '+foraIncompleto.numero+': coloque nome e quantidade, ou toque em Remover.',true);
+    foraIncompleto.box.scrollIntoView({behavior:'smooth',block:'center'});
+    const alvo=foraIncompleto.box.querySelector('[data-fora-field="'+(foraIncompleto.nome?'qtd':'nome')+'"]');
+    if(alvo) setTimeout(()=>alvo.focus({preventScroll:true}),250);
+    return;
+  }
+  foraItens.filter(it=>it.completo).forEach((it,i)=>{
+    itens.push({id:'fora-'+Date.now()+'-'+i+'-'+it.numero,indice:itens.length,nome:it.nome,embalagem:'',foto:'',marca:it.marca,foraCatalogo:true,quantidade:it.qtd,intencao:it.intencao,preco_base:null,preco_unitario:null,total:null,decisao:'tenho'});
+  });
   if(!itens.length){ toast('Marque a quantidade de pelo menos um produto ou peça um item fora da lista.',true); return; }
   if(itens.length>100){ toast('Solicitação muito grande: envie em duas partes.',true); return; }
   const pd=customerData.pedido;
@@ -9431,7 +9498,21 @@ document.addEventListener('click', e => {
     case 'draft-sol-decisao': { const it=draft.itens.find(x=>String(x.id)===String(id)); if(it&&it.sol){ it.sol.decisao=el.dataset.dec; saveDraft(); renderDraft(); } break; }
     case 'cust-intencao': { const idx=Number(el.dataset.idx); intencoes[idx]=el.dataset.intencao==='preco'?'preco':'comprar'; if(!(quantities[idx]>0)) quantities[idx]=1; renderCustomerItems(); break; }
     case 'cust-nao-achei': { const extra=$('#cust-pedir-extra'); if(extra){ extra.classList.remove('hidden'); extra.scrollIntoView({behavior:'smooth',block:'start'}); const nomeFora=$('#cust-fora-nome'); if(nomeFora) setTimeout(()=>nomeFora.focus({preventScroll:true}),350); } break; }
-    case 'fora-intencao': { foraIntencao=el.dataset.intencao==='preco'?'preco':'comprar'; document.querySelectorAll('[data-action="fora-intencao"]').forEach(b=>{ const on=b.dataset.intencao===foraIntencao; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); }); break; }
+    case 'fora-adicionar': adicionarForaItem(true); break;
+    case 'fora-remover': {
+      const box=el.closest('[data-fora-item]');
+      if(box) box.remove();
+      if(!document.querySelector('[data-fora-item]')) adicionarForaItem(false);
+      renumerarForaItens();
+      if(customerData) updateCustomerTotal();
+      break;
+    }
+    case 'fora-intencao': {
+      const box=el.closest('[data-fora-item]'); if(!box) break;
+      const intencao=el.dataset.intencao==='preco'?'preco':'comprar';
+      box.querySelectorAll('[data-action="fora-intencao"]').forEach(b=>{ const on=b.dataset.intencao===intencao; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
+      break;
+    }
     case 'sol-copiar-retorno': if(navigator.clipboard) navigator.clipboard.writeText(el.dataset.link||'').then(()=>toast('Link de retorno copiado.')); break;
     case 'sol-whatsapp': { const sol=solById(id); if(sol&&sol.cliente_whatsapp) window.open('https://wa.me/'+digits(sol.cliente_whatsapp),'_blank'); break; }
     case 'ret-similar': { const idx=Number(el.dataset.idx); quantities[idx]=el.dataset.aceitar==='1'?Number(el.dataset.qtd||0):0; renderCustomerItems(); renderRetornoCliente(); if(typeof updateCustomerTotal==='function')updateCustomerTotal(); break; }
@@ -9608,7 +9689,7 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   const el = e.target.closest('[data-input]');
   if(!el) return;
-  if(el.id === 'cust-fora-nome' || el.id === 'cust-fora-qtd'){ if(customerData) updateCustomerTotal(); }
+  if(el.dataset.input === 'fora'){ if(customerData) updateCustomerTotal(); }
   else if(el.dataset.input === 'missing-url') previewMissingUrl(el);
   else if(el.dataset.input === 'logo-url') previewLogoUrl(el);
   else if(el.dataset.input === 'modal-image') previewModalImage();
@@ -9623,6 +9704,7 @@ document.addEventListener('input', e => {
   else if(el.dataset.input === 'cotacoes-search'){ cotacoesQuery = el.value; renderCotacoes(); }
   else if(el.dataset.input === 'loja-excluir-confirmacao') validarDigitacaoExcluirLoja();
 });
+resetForaItens();
 /* ---- init ---- */
 document.addEventListener('click', e => { if(e.target && e.target.id === 'lightbox-img') e.target.classList.toggle('zoomed'); });
 let solProcessando=false;
