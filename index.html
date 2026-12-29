@@ -4063,7 +4063,7 @@ function pedidoWhatsApp(id){
 async function sbPullPedidos(){
   if(!sbReady() || !sbSession) return false;
   try{
-    const rows = await sbRest('pedidos', {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + filtroLoja() + '&order=criado_em.desc&limit=200'});
+    const rows = await sbRest('pedidos', {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + filtroLoja() + '&order=criado_em.desc&limit=500'});
     let excluidosLocais = []; try{ excluidosLocais = JSON.parse(localStorage.getItem(PEDIDOS_KEY + '.excluidos') || '[]'); }catch(_){}
     pedidosCache = (Array.isArray(rows) ? rows : []).map(sanitizePedido).filter(Boolean).filter(p => !excluidosLocais.includes(p.id));
     pedidosMissing = false;
@@ -8984,9 +8984,8 @@ function selectCustomerPayment(id){
 }
 /* Registro do pedido no banco (Rodada 14): a página do cliente salva o
    pedido na tabela pedidos com a chave pública que veio no link. O pedido
-   no WhatsApp não depende disso: a tentativa tem 5 s de limite, sobrevive
-   à navegação (keepalive) e qualquer falha é silenciosa para o cliente
-   (só fica no console). O WhatsApp do cliente não é conhecido aqui — a
+   no WhatsApp não depende disso: a tentativa aguarda guardar antes do WhatsApp
+   (Rodada 101) e falha final avisa na mensagem. O WhatsApp do cliente não é conhecido aqui — a
    página do cliente não pede nenhum dado dele — por isso vai vazio. */
 function orderRecordItems(data, qtys, choices){
   const unit = it => { const base = precoBaseEscolha(it, it.escolha); return (data.pagamento && data.pagamentos) ? precoComDesconto(base, pagamentoDesconto(data.pagamentos, data.pagamento)) : base; };
@@ -9000,12 +8999,12 @@ function orderRecordItems(data, qtys, choices){
     return rec;
   });
 }
-function saveOrderRecord(){
-  if(previewMode) return; /* prévia nunca registra pedido */
+async function saveOrderRecord(){
+  if(previewMode) return true; /* prévia nunca registra pedido */
   const pd = customerData && customerData.pedido;
-  if(!pd) return;
+  if(!pd) return false;
   const itens = orderRecordItems(customerData, quantities, unitChoices);
-  if(!itens.length) return;
+  if(!itens.length) return true;
   const total = Math.round(itens.reduce((s, it) => s + (it.total == null ? 0 : it.total), 0) * 100) / 100;
   const pagamento = customerData.pagamento || null;
   if(!customerData._pedidoId) customerData._pedidoId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : null;
@@ -9013,14 +9012,39 @@ function saveOrderRecord(){
     const px = (pagamento === 'pix' && customerData.pagamentos && customerData.pagamentos.pixDireto) ? 'Pix aguardando confirmação'
       : (pagamento === 'cartao' && customerData.pagamentos && customerData.pagamentos.cartaoLink) ? 'Cartão aguardando confirmação' : null;
     return [ag, px].filter(Boolean).join(' · ') || (pagamento === 'boleto' ? fmtDate(boletoVencimento()) : null); })(), origem: 'link', link_codigo: customerData.linkCodigo || null, ...(pd.loja && pd.loja !== 'principal' ? {loja_id: pd.loja} : {})};
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 5000);
-  fetch('https://' + pd.ref + '.supabase.co/rest/v1/pedidos', {method: 'POST', headers: {'apikey': pd.key, 'Content-Type': 'application/json', 'Prefer': 'return=minimal'}, body: JSON.stringify(body), keepalive: true, signal: ctrl.signal})
-    .then(r => { if(!r.ok){ customerData._pedidoErro = 'HTTP ' + r.status; console.warn('Pedido não registrado no banco: HTTP ' + r.status); } })
-    .catch(e => { customerData._pedidoErro = String(e && e.message ? e.message : e); console.warn('Pedido não registrado no banco:', customerData._pedidoErro); })
-    .finally(() => clearTimeout(timer));
+  /* Rodada 101 (relato do Diogo: aba Pedidos nao alimentava, so um pedido
+     la): era fire-and-forget e o WhatsApp navegava na hora; no celular a
+     pagina morre antes do insert chegar, keepalive nao salvava. Agora
+     aguarda guardar (com repeticao) ANTES de abrir o WhatsApp, igual a
+     solicitacao que ja aguardava. 409 = ja guardado. Com preco, o codigo
+     do link NUNCA cai (trava confere preco contra a fotografia); sem
+     preco, repete sem codigo como a solicitacao. Falha final volta
+     false e quem chama avisa na mensagem, sem fingir que registrou. */
+  const comPreco = itens.some(it => it.preco_base != null || it.preco_unitario != null || it.total != null) || total > 0;
+  const variantes = comPreco
+    ? [{link: body.link_codigo, auth: true}, {link: body.link_codigo, auth: false}]
+    : [{link: body.link_codigo, auth: true}, {link: null, auth: true}, {link: null, auth: false}];
+  for(let tent = 0; tent < variantes.length; tent++){
+    if(tent) await new Promise(r => setTimeout(r, 500));
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    try{
+      body.link_codigo = variantes[tent].link;
+      const headers = {'apikey': pd.key, 'Content-Type': 'application/json', 'Prefer': 'return=minimal'};
+      if(variantes[tent].auth) headers['Authorization'] = 'Bearer ' + pd.key;
+      const r = await fetch('https://' + pd.ref + '.supabase.co/rest/v1/pedidos', {method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal});
+      if(r.ok || r.status === 409){ customerData._pedidoErro = ''; return true; }
+      const txt = await r.text().catch(() => '');
+      customerData._pedidoErro = 'HTTP ' + r.status + ' ' + txt.slice(0, 200);
+      console.warn('Pedido não registrado no banco:', customerData._pedidoErro);
+    }catch(e){
+      customerData._pedidoErro = String(e && e.message ? e.message : e);
+      console.warn('Pedido não registrado no banco:', customerData._pedidoErro);
+    }finally{ clearTimeout(timer); }
+  }
+  return false;
 }
-function sendWhatsApp(){
+async function sendWhatsApp(){
   if(previewMode){ toast('Isto é só a prévia: o pedido não é enviado daqui. Feche a prévia e envie o link ao cliente.', true); return; }
   if(!customerData) return;
   const nomeEl = $('#cust-nome');
@@ -9030,8 +9054,12 @@ function sendWhatsApp(){
   const reqIdx = isCat ? Object.keys(priceRequests).filter(k => priceRequests[k] && !(quantities[k] > 0)).map(Number) : [];
   if(!chosen.length && !reqIdx.length){ toast(isCat ? 'Informe a quantidade de pelo menos um produto, marque um serviço ou marque "quero saber o preço".' : 'Informe a quantidade de pelo menos um produto ou marque um serviço.'); return; }
   if(customerData.agendamento && !agendamentoValido()){ customerData.agendamentoEscolhido = null; renderSlots(); toast('Escolha um dia e horário válidos para o agendamento (hoje ou futuro, em horário livre).', true); const di = $('#cust-ag-data'); if(di) di.focus(); return; }
-  saveOrderRecord(); /* não aguarda: o WhatsApp abre mesmo se o banco falhar */
-  const msg = isCat ? buildOrderMessage(customerData, quantities, {priceRequests: reqIdx, choices: unitChoices, hideTotal: customerData.modo === 'catalogo' || !!customerData.vencida}) : buildOrderMessage(customerData, quantities, {choices: unitChoices, hideTotal: !!customerData.vencida});
+  const btn = $('#btn-send-order');
+  if(btn){ btn.disabled = true; btn.textContent = 'Registrando pedido…'; }
+  const registrado = await saveOrderRecord().catch(() => false);
+  let msg = isCat ? buildOrderMessage(customerData, quantities, {priceRequests: reqIdx, choices: unitChoices, hideTotal: customerData.modo === 'catalogo' || !!customerData.vencida}) : buildOrderMessage(customerData, quantities, {choices: unitChoices, hideTotal: !!customerData.vencida});
+  if(!registrado && chosen.length) msg += '\n\nRegistro no painel: não confirmou. Confira o pedido por esta mensagem.';
+  if(btn){ btn.disabled = false; }
   location.href = 'https://wa.me/' + (waNumber(customerData.whatsapp) || sellerWhatsapp()) + '?text=' + encodeURIComponent(msg);
 }
 
