@@ -9123,7 +9123,7 @@ async function onPedirCotacaoChange(el){
 function pedirCotacaoWhatsApp(){
   const u=pedirCotacaoUrl();
   if(!u){ toast('Ligue o Pedir cotação e aguarde o link fixo ficar pronto.',true); return; }
-  const msg='Para agilizar sua cotação, entra nesse link, marca o que você quer comprar ou só saber o preço e me envia. Eu te devolvo precificado no mesmo link para você confirmar.\n\n'+u;
+  const msg='Olá! Para facilitar seu pedido, agora tem um jeito novo e mais rápido.\n\nÉ só abrir esse link, escolher os produtos e as quantidades e enviar. Se for só para saber o preço, marca *Só o preço* naquele item. Não achou algum produto? Escreve do seu jeito o nome e a marca que eu confiro se tenho, se está indisponível ou se tenho um similar.\n\nEu devolvo tudo precificado para você confirmar, sem ficar digitando item por item no WhatsApp. Salva o link nos favoritos do celular: toda vez que precisar, é só abrir, montar e enviar.\n\n'+u;
   location.href='https://api.whatsapp.com/send?text='+encodeURIComponent(msg);
 }
 function renderSolicitacoes(){
