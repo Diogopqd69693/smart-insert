@@ -675,7 +675,7 @@ body{font-size:16px;letter-spacing:-.01em}
       <span class="switch"><input type="checkbox" id="seller-pedir-cotacao" data-change="pedir-cotacao"><span class="track"></span></span></label>
     <div id="pedir-cotacao-box" class="hidden">
       <div class="field" style="margin-top:10px"><label for="pedir-cotacao-link">Seu link fixo de pedir cotação</label><input id="pedir-cotacao-link" readonly></div>
-      <div class="btn-row"><button class="btn secondary small" data-action="pedir-cotacao-copiar">Copiar link</button><button class="btn secondary small" data-action="pedir-cotacao-qr">QR Code para o balcão</button><button class="btn ghost small" data-action="pedir-cotacao-atualizar">Atualizar catálogo do link</button></div>
+      <div class="btn-row"><button class="btn success small" data-action="pedir-cotacao-whatsapp">Enviar pelo WhatsApp</button><button class="btn secondary small" data-action="pedir-cotacao-copiar">Copiar link</button><button class="btn secondary small" data-action="pedir-cotacao-qr">QR Code para o balcão</button><button class="btn ghost small" data-action="pedir-cotacao-atualizar">Atualizar catálogo do link</button></div>
       <p class="small muted" style="margin:10px 0 0">Mensagem pronta: “Para agilizar sua cotação, entra nesse link, marca o que você precisa e me envia. Eu te devolvo precificado no mesmo link para você confirmar.”</p>
     </div>
   </div>
@@ -4356,7 +4356,7 @@ async function doLogin(){
     await ensureProfile();
     showAdmin();
     toast('Conectado ao banco. Sincronizando…');
-    sbSync().then(()=>processarSolPendente());
+    Promise.race([sbSync(),new Promise(r=>setTimeout(r,8000))]).then(()=>processarSolPendente());
   }catch(e){
     let msg;
     if(e && e.network) msg = 'Sem conexão com o servidor. Confira a internet e tente de novo — sua senha não foi recusada.';
@@ -9073,8 +9073,14 @@ async function onPedirCotacaoChange(el){
   const ok=await atualizarLinkPedirCotacao(!ligar);
   if(!ok){ el.checked=pedirCotacaoLigado(); renderPedirCotacao(); return; }
   db.settings.pedirCotacao=ligar; saveDb(); renderPedirCotacao(); renderSolicitacoes();
-  toast(ligar?'Pedir cotação ligado. Copie o link fixo ou baixe o QR do balcão.':'Pedir cotação desligado. Quem abrir o link verá aviso claro.');
+  toast(ligar?'Pedir cotação ligado. Envie pelo WhatsApp, copie o link fixo ou baixe o QR do balcão.':'Pedir cotação desligado. Quem abrir o link verá aviso claro.');
   if(typeof sbSync==='function') sbSync();
+}
+function pedirCotacaoWhatsApp(){
+  const u=pedirCotacaoUrl();
+  if(!u){ toast('Ligue o Pedir cotação e aguarde o link fixo ficar pronto.',true); return; }
+  const msg='Para agilizar sua cotação, entra nesse link, marca o que você quer comprar ou só saber o preço e me envia. Eu te devolvo precificado no mesmo link para você confirmar.\n\n'+u;
+  location.href='https://api.whatsapp.com/send?text='+encodeURIComponent(msg);
 }
 function renderSolicitacoes(){
   renderPedirCotacao();
@@ -9243,7 +9249,7 @@ async function enviarSolicitacaoCotacao(){
     window.scrollTo(0,0); if(alvo) alvo.focus();
     return;
   }
-  const itens=customerData.itens.map((p,i)=>({p,q:quantities[i]||0,i})).filter(x=>x.q>0).map(x=>({id:String(x.p.id||''),indice:x.i,nome:cleanText(x.p.nome,300),embalagem:cleanText(x.p.embalagem,200),foto:validLinkFoto(x.p.foto||''),quantidade:x.q,intencao:intencoes[x.i]==='preco'?'preco':'comprar',preco_base:null,preco_unitario:null,total:null,decisao:'tenho'}));
+  const itens=customerData.itens.map((p,i)=>({p,q:quantities[i]||0,i})).filter(x=>x.q>0).map(x=>({id:String(x.p.id||''),indice:x.i,nome:cleanText(x.p.nome,300),embalagem:cleanText(x.p.embalagem,200),foto:'',quantidade:x.q,intencao:intencoes[x.i]==='preco'?'preco':'comprar',preco_base:null,preco_unitario:null,total:null,decisao:'tenho'}));
   const foraNome=(($('#cust-fora-nome')||{}).value||'').trim().slice(0,200);
   const foraMarca=(($('#cust-fora-marca')||{}).value||'').trim().slice(0,100);
   const foraQtd=Math.max(0,Math.min(9999,Math.floor(Number((($('#cust-fora-qtd')||{}).value)||0))));
@@ -9259,12 +9265,23 @@ async function enviarSolicitacaoCotacao(){
      (resposta perdida na 1a tentativa), conta como sucesso. */
   let solGuardada=false;
   if(pd && solId){
-    const body={id:solId,owner_id:pd.owner,cotacao_id:null,cliente:nome||'Cliente',cliente_whatsapp:wa,itens,total:0,pagamento:null,pagamento_detalhe:'Solicitação de cotação',origem:'solicitacao',link_codigo:customerData.linkCodigo||null,...(pd.loja&&pd.loja!=='principal'?{loja_id:pd.loja}:{})};
-    for(let tent=0; tent<2 && !solGuardada; tent++){
+    const body={id:solId,owner_id:pd.owner,cotacao_id:null,cliente:nome||'Cliente',cliente_whatsapp:wa,itens,total:0,pagamento:null,pagamento_detalhe:'Solicitação de cotação',origem:'solicitacao',status:'novo',link_codigo:customerData.linkCodigo||null,...(pd.loja&&pd.loja!=='principal'?{loja_id:pd.loja}:{})};
+    /* Rodada 97: le o erro de verdade. Se o codigo do link fixo nao
+       confere mais no banco (link recriado, loja trocada), a trava
+       recusa com 'link de origem nao encontrado' e a solicitacao se
+       perdia. Como solicitacao nao tem preco nenhum, repetir sem o
+       codigo continua sob a mesma trava (vendedor ativo, sem preco,
+       tamanho limitado) e guarda de verdade: sem link morto. */
+    for(let tent=0; tent<3 && !solGuardada; tent++){
       if(tent) await new Promise(r=>setTimeout(r,800));
       try{
-        const r=await fetch('https://'+pd.ref+'.supabase.co/rest/v1/pedidos',{method:'POST',headers:{'apikey':pd.key,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(body)});
+        const r=await fetch('https://'+pd.ref+'.supabase.co/rest/v1/pedidos',{method:'POST',headers:{'apikey':pd.key,'Authorization':'Bearer '+pd.key,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(body)});
         if(r.ok || r.status===409) solGuardada=true;
+        else{
+          const erro=await r.text().catch(()=>'');
+          if(body.link_codigo && /link de origem/i.test(erro)) body.link_codigo=null;
+          else if(r.status>=400 && r.status<500) break;
+        }
       }catch(e){ /* tenta de novo; o WhatsApp nao depende disso */ }
     }
     if(!solGuardada) toast('Sua solicitação vai pelo WhatsApp, mas não foi guardada no painel agora.',true);
@@ -9344,6 +9361,7 @@ document.addEventListener('click', e => {
     case 'pick-logo-file': pickLogoFile(); break;
     case 'remove-logo': removeLogo(); break;
     case 'send-order': if(customerData&&customerData.pedirCotacao) enviarSolicitacaoCotacao(); else sendWhatsApp(); break;
+    case 'pedir-cotacao-whatsapp': pedirCotacaoWhatsApp(); break;
     case 'pedir-cotacao-copiar': { const u=pedirCotacaoUrl(); if(u&&navigator.clipboard) navigator.clipboard.writeText(u).then(()=>toast('Link copiado.')); break; }
     case 'pedir-cotacao-qr': { const u=pedirCotacaoUrl(); if(u) abrirQrBalcao(u,'Pedir cotação'); break; }
     case 'pedir-cotacao-atualizar': atualizarLinkPedirCotacao(false).then(ok=>{ if(ok){ renderPedirCotacao(); toast('Catálogo do link atualizado.'); } }); break;
@@ -9551,7 +9569,7 @@ async function buscarSolicitacaoDireto(id){
      traz os 200 ultimos; a solicitacao pode existir no banco e nao estar
      nela (outra loja, cache, timing do sync). Busca o registro pelo id,
      sem filtro de loja: o RLS continua mandando em quem pode ver. */
-  const rows=await sbRest('pedidos',{query:'select=*&id=eq.'+encodeURIComponent(id)+'&owner_id=eq.'+encodeURIComponent(sbDataOwnerId()||'')+'&origem=eq.solicitacao&limit=1'});
+  const rows=await sbRest('pedidos',{query:'select=*&id=eq.'+encodeURIComponent(id)+'&origem=eq.solicitacao&limit=1'});
   return (Array.isArray(rows)&&rows[0])?sanitizePedido(rows[0]):null;
 }
 async function processarSolPendente(){
@@ -9624,7 +9642,7 @@ function init(){
        login SEMPRE — não depende de sbReady(). Antes, com o banco não
        configurado (versão antiga servida pelo GitHub Pages, sem a chave),
        o visitante caía direto no painel com os dados do Diogo. */
-    else if(sbSession){ navigate('painel', {push: false}); sbSync().then(()=>processarSolPendente()); }
+    else if(sbSession){ navigate('painel', {push: false}); Promise.race([sbSync(),new Promise(r=>setTimeout(r,8000))]).then(()=>processarSolPendente()); }
     else if(sbLocalOnly()){ navigate('painel', {push: false}); processarSolPendente(); }
     else { showLogin(); }
   }
