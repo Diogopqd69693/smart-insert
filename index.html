@@ -324,6 +324,15 @@ body{font-size:16px;letter-spacing:-.01em}
 .mode-toggle{border-radius:99px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* Rodada 83 — busca do cliente com destaque em qualquer tema. */
+#cust-nome-field{padding:14px;margin-bottom:14px}
+#cust-ident-grid{display:grid;grid-template-columns:1fr;gap:10px}
+#cust-ident-grid .field{margin:0}
+#cust-ident-grid input{min-height:48px}
+#cust-ident-aviso{margin:8px 0 0}
+#customer-view.pcot-mode .customer-wrap{padding-bottom:210px}
+#customer-view.pcot-mode .summary{position:fixed;left:12px;right:12px;bottom:12px;max-width:856px;margin:0 auto;z-index:25;padding:12px 16px}
+#customer-view.pcot-mode .customer-send{margin-top:8px}
+@media(min-width:560px){#cust-ident-grid.duplo{grid-template-columns:1fr 1fr}}
 #cust-search-field{background:var(--card);border:2px solid var(--brand);border-radius:20px;padding:14px;margin-bottom:16px;box-shadow:0 8px 24px rgba(0,0,0,.14)}
 #cust-search-field>label{font-size:15px;font-weight:800;color:var(--ink)}
 .cust-search-row{display:flex;gap:8px;align-items:stretch}
@@ -877,14 +886,18 @@ body{font-size:16px;letter-spacing:-.01em}
       <p class="small" style="margin:6px 0 0">Toque na foto de um produto para ampliar e ver melhor.</p>
     </div>
     <div id="cust-error" class="empty hidden">Este link está incompleto. Peça um novo link ao vendedor.</div>
+    <div id="cust-nome-field" class="panel hidden">
+      <div id="cust-ident-grid">
+        <div class="field"><label for="cust-nome" id="cust-nome-label">Seu nome (opcional)</label><input id="cust-nome" placeholder="Como o vendedor deve te chamar" autocomplete="name"></div>
+        <div class="field hidden" id="cust-whats-field"><label for="cust-whatsapp">Seu WhatsApp com DDD</label><input id="cust-whatsapp" inputmode="tel" placeholder="(21) 99999-9999" autocomplete="tel"></div>
+      </div>
+      <p class="small muted hidden" id="cust-ident-aviso">Preencha aqui em cima para o vendedor saber quem pediu e devolver precificado. Sem preencher também envia: ele recebe pelo seu WhatsApp.</p>
+    </div>
     <div class="field hidden" id="cust-search-field"><label for="cust-search">🔎 Buscar produto</label><div class="cust-search-row"><div class="cust-search-box"><span class="cust-search-icon" aria-hidden="true">⌕</span><input id="cust-search" class="search" type="search" placeholder="Buscar produto..." data-input="cust-search" autocomplete="off"></div><button type="button" class="btn hidden" id="cust-search-clear" data-action="cust-search-clear">Limpar</button></div><div id="cust-search-count" aria-live="polite"></div></div>
     <div id="cust-products" class="customer-products"></div>
     <div style="text-align:center;margin:0 0 14px"><button class="btn secondary hidden" id="cust-load-more" data-action="cust-load-more">Carregar mais</button></div>
-    <div id="cust-nome-field" class="panel hidden" style="margin-bottom:14px">
-      <div class="field"><label for="cust-nome">Seu nome (opcional)</label><input id="cust-nome" placeholder="Como o vendedor deve te chamar" autocomplete="name"></div>
-      <div id="cust-pedir-extra" class="hidden">
-        <div class="field"><label for="cust-whatsapp">Seu WhatsApp com DDD</label><input id="cust-whatsapp" inputmode="tel" placeholder="(21) 99999-9999" autocomplete="tel"></div>
-        <h2 style="margin:14px 0 6px">Não achei, pedir mesmo assim</h2>
+    <div id="cust-pedir-extra" class="panel hidden" style="margin-bottom:14px">
+        <h2 style="margin:0 0 6px">Não achei, pedir mesmo assim</h2>
         <p class="small muted" style="margin:0 0 10px">Produto ou marca que não está na lista: escreva do seu jeito. O vendedor confirma se trabalha, oferece similar ou avisa se está indisponível.</p>
         <div class="form-grid">
           <div class="field"><label for="cust-fora-nome">Nome do produto</label><input id="cust-fora-nome" maxlength="200" placeholder="Ex.: Recheio de morango"></div>
@@ -895,7 +908,6 @@ body{font-size:16px;letter-spacing:-.01em}
           <button type="button" data-action="fora-intencao" data-intencao="comprar" class="on" aria-pressed="true">Quero comprar</button>
           <button type="button" data-action="fora-intencao" data-intencao="preco" aria-pressed="false">Só o preço</button>
         </span>
-      </div>
     </div>
     <div id="cust-retorno" class="hidden" style="margin-bottom:14px"></div>
     <div id="cust-agendamento" class="hidden" style="margin-bottom:14px">
@@ -4043,19 +4055,22 @@ function pedidoWhatsApp(id){
   location.href = 'https://wa.me/' + wa;
 }
 async function sbPullPedidos(){
-  if(!sbReady() || !sbSession) return;
+  if(!sbReady() || !sbSession) return false;
   try{
     const rows = await sbRest('pedidos', {query: 'select=*&owner_id=eq.' + encodeURIComponent(sbDataOwnerId() || '') + filtroLoja() + '&order=criado_em.desc&limit=200'});
     let excluidosLocais = []; try{ excluidosLocais = JSON.parse(localStorage.getItem(PEDIDOS_KEY + '.excluidos') || '[]'); }catch(_){}
     pedidosCache = (Array.isArray(rows) ? rows : []).map(sanitizePedido).filter(Boolean).filter(p => !excluidosLocais.includes(p.id));
     pedidosMissing = false;
     try{ localStorage.setItem(PEDIDOS_KEY, JSON.stringify(pedidosCache)); }catch(e){}
+    renderPedidos(); renderSolicitacoes();
+    return true;
   }catch(e){
     const msg = String((e && e.message) || '');
     if(msg.indexOf('PGRST205') >= 0) pedidosMissing = true;
     /* outro erro (sem rede, tabela sem acesso): mantém o cache, não quebra o sync */
+    renderPedidos(); renderSolicitacoes();
+    return false;
   }
-  renderPedidos(); renderSolicitacoes();
 }
 /* ---- Relatório simples (Rodada 16) ----
    Calculado só com os dados deste navegador (cotações e pedidos em cache).
@@ -8041,7 +8056,11 @@ function resetCustomerState(){
   customerPayment = null; custSearchTerm = '';
   ['cust-search', 'cust-nome', 'cust-whatsapp', 'cust-fora-nome', 'cust-fora-marca', 'cust-fora-qtd', 'cust-ag-data', 'cust-ag-hora'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
   const slots = $('#cust-slots'); if(slots) slots.innerHTML = '';
-  const pe=$('#cust-pedir-extra'); if(pe)pe.classList.add('hidden'); const rt=$('#cust-retorno'); if(rt){rt.classList.add('hidden');rt.innerHTML='';} const sb=$('#btn-send-order'); if(sb)sb.textContent='Enviar pedido no WhatsApp'; pixBoxAberta = false; pixCodigoAtual = ''; cartaoBoxAberta = false;
+  const pe=$('#cust-pedir-extra'); if(pe)pe.classList.add('hidden');
+  const wf=$('#cust-whats-field'); if(wf)wf.classList.add('hidden');
+  const ia=$('#cust-ident-aviso'); if(ia)ia.classList.add('hidden');
+  const ig=$('#cust-ident-grid'); if(ig)ig.classList.remove('duplo');
+  const cv=$('#customer-view'); if(cv)cv.classList.remove('pcot-mode'); const rt=$('#cust-retorno'); if(rt){rt.classList.add('hidden');rt.innerHTML='';} const sb=$('#btn-send-order'); if(sb)sb.textContent='Enviar pedido no WhatsApp'; pixBoxAberta = false; pixCodigoAtual = ''; cartaoBoxAberta = false;
   ['cust-pix-box', 'cust-pix-pagar', 'cust-pix-guia', 'cust-cartao-box', 'cust-cartao-pagar', 'cust-cartao-guia'].forEach(id => { const el = document.getElementById(id); if(el) el.classList.add('hidden'); });
   if(customerData) customerData.agendamentoEscolhido = null;
 }
@@ -8122,7 +8141,8 @@ function buildOrderMessage(data, qtys, opts){
 function showQuoteCustomer(data){
   resetCustomerState(); customerData = data;
   if(data.retorno) data.retorno.forEach(r=>{ if(r.tipo==='tenho'&&r.intencao!=='preco'&&r.indice>=0) quantities[r.indice]=r.qtd; });
-  const nfQ = $('#cust-nome-field'); if(nfQ) nfQ.classList.add('hidden'); setTimeout(()=>renderRetornoCliente(),0);
+  const nfQ = $('#cust-nome-field'); if(nfQ) nfQ.classList.add('hidden');
+  const cvQ = $('#customer-view'); if(cvQ) cvQ.classList.remove('pcot-mode'); setTimeout(()=>renderRetornoCliente(),0);
   const vencida = !!(data.validade && data.validade < todayISO());
   if(vencida){ data.vencida = true; data.itens.forEach(it => { it.preco = null; it.precoCaixa = null; }); }
   $('#login-view').classList.add('hidden');
@@ -8424,16 +8444,23 @@ function loadCatalogo(tipo, raw){
       $('#cust-instruction').textContent='Esta loja não está recebendo solicitação de cotação no momento. Chame no WhatsApp para pedir seu orçamento.';
       $('#cust-products').innerHTML=''; $('#cust-summary').classList.add('hidden');
       const nfOff=$('#cust-nome-field'); if(nfOff)nfOff.classList.add('hidden');
+      const peOff=$('#cust-pedir-extra'); if(peOff)peOff.classList.add('hidden');
+      const cvOff=$('#customer-view'); if(cvOff)cvOff.classList.remove('pcot-mode');
       const sfOff=$('#cust-search-field'); if(sfOff)sfOff.classList.add('hidden');
       return true;
     }
     $('#cust-eyebrow').textContent = data.pedirCotacao ? 'Pedir cotação' : (isPromo ? 'Promoção' : 'Catálogo');
     const nf = $('#cust-nome-field'); if(nf) nf.classList.remove('hidden');
+    const wf2 = $('#cust-whats-field'); if(wf2) wf2.classList.toggle('hidden', !data.pedirCotacao);
+    const ia2 = $('#cust-ident-aviso'); if(ia2) ia2.classList.toggle('hidden', !data.pedirCotacao);
+    const ig2 = $('#cust-ident-grid'); if(ig2) ig2.classList.toggle('duplo', !!data.pedirCotacao);
+    const nl2 = $('#cust-nome-label'); if(nl2) nl2.textContent = data.pedirCotacao ? 'Seu nome' : 'Seu nome (opcional)';
+    const cv2 = $('#customer-view'); if(cv2) cv2.classList.toggle('pcot-mode', !!data.pedirCotacao);
     $('#cust-title').textContent = data.pedirCotacao ? 'Monte sua solicitação' : ((isPromo ? 'Promoção — ' : 'Catálogo — ') + data.nome);
     $('#cust-subtitle').textContent = (data.vendedor || sellerName()) + ' · WhatsApp ' + formatPhone(data.whatsapp || sellerWhatsapp());
     $('#cust-instruction').textContent = isPromo
       ? (data.vencida ? 'Esta promoção encerrou em ' + fmtDate(data.validade) + '. Os preços abaixo não valem mais — marque "quero saber o preço" para pedir o valor atual.' : 'Preços promocionais válidos até ' + fmtDate(data.validade) + '. Digite a quantidade e envie o pedido no WhatsApp.')
-      : data.pedirCotacao ? 'Marque Quero comprar ou Só o preço em cada item, coloque as quantidades e envie. O vendedor precifica e devolve no link para você confirmar. Não achou? Peça mesmo assim no fim da página.' : 'Digite a quantidade do que você quer pedir ou marque "quero saber o preço". Os produtos não têm preço na lista — o vendedor confirma o valor.';
+      : data.pedirCotacao ? 'Preencha seu nome e WhatsApp aqui em cima, marque Quero comprar ou Só o preço em cada item e toque em Enviar solicitação pelo WhatsApp: abre o seu WhatsApp pronto, é só enviar. O vendedor precifica e devolve no link para você confirmar. Não achou? Peça mesmo assim no fim da página.' : 'Digite a quantidade do que você quer pedir ou marque "quero saber o preço". Os produtos não têm preço na lista — o vendedor confirma o valor.';
     const cf = $('#cust-footer'); if(cf) cf.innerHTML = esc((isPromo ? 'Promoção · ' : 'Catálogo · ') + (data.vendedor || sellerName())) + '<br>Seus dados neste pedido vão só para o vendedor, para atender você. <button type="button" class="btn ghost small" data-action="termos">Privacidade</button>';
     const cl = $('#cust-logo');
     if(cl){
@@ -8445,7 +8472,7 @@ function loadCatalogo(tipo, raw){
     if(isPromo && !data.vencida && data.pagamentos) renderCustomerPayments();
     else $('#cust-payments').classList.add('hidden');
     const pe2=$('#cust-pedir-extra'); if(pe2)pe2.classList.toggle('hidden',!data.pedirCotacao);
-    const sendBtn=$('#btn-send-order'); if(sendBtn)sendBtn.textContent=data.pedirCotacao?'Enviar solicitação no WhatsApp':'Enviar pedido no WhatsApp';
+    const sendBtn=$('#btn-send-order'); if(sendBtn)sendBtn.textContent=data.pedirCotacao?'Enviar solicitação pelo WhatsApp':'Enviar pedido no WhatsApp';
     renderCustomerItems();
     renderCustomerServico();
     if(!data.itens.length){
@@ -8786,9 +8813,11 @@ function updateCustomerTotal(){
   const sendBtn = $('#btn-send-order');
   if(sendBtn && customerData){
     const reqs = Object.keys(priceRequests).filter(k => priceRequests[k]).length;
-    const pronto = count > 0 || reqs > 0;
+    const foraPronto = !!(customerData.pedirCotacao && (($('#cust-fora-nome')||{}).value||'').trim() && Number((($('#cust-fora-qtd')||{}).value)||0) > 0);
+    const pronto = count > 0 || reqs > 0 || foraPronto;
     sendBtn.disabled = !pronto;
     sendBtn.textContent = !pronto ? 'Escolha pelo menos um produto'
+      : customerData.pedirCotacao ? 'Enviar solicitação pelo WhatsApp'
       : (customerData.agendamento ? 'Enviar agendamento no WhatsApp' : 'Enviar pedido no WhatsApp');
   }
   updateMinWarning();
@@ -9206,8 +9235,14 @@ async function enviarSolicitacaoCotacao(){
   if(previewMode){ toast('Isto é só a prévia: a solicitação não é enviada daqui.',true); return; }
   const nome=(($('#cust-nome')||{}).value||'').trim().slice(0,100);
   const wa=digits((($('#cust-whatsapp')||{}).value)||'');
-  if(!nome){ toast('Coloque seu nome para o vendedor saber quem pediu.',true); return; }
-  if(wa.length<10){ toast('Coloque seu WhatsApp com DDD para receber a cotação precificada.',true); return; }
+  /* Rodada 96: nome/WhatsApp moram no topo e nao travam o envio. Faltando,
+     avisa aqui mesmo (sem rolar a pagina) e deixa enviar: o vendedor recebe
+     pelo WhatsApp do cliente; preenchido, ele sabe quem pediu e devolve. */
+  if((!nome || wa.length<10) && !confirm('Enviar sem ' + (!nome && wa.length<10 ? 'nome e WhatsApp' : !nome ? 'nome' : 'WhatsApp com DDD') + '?\n\nO vendedor recebe pelo seu WhatsApp, mas preenchendo aqui em cima ele sabe quem pediu e devolve precificado para você. Toque Cancelar para preencher.')){
+    const alvo = !nome ? $('#cust-nome') : $('#cust-whatsapp');
+    window.scrollTo(0,0); if(alvo) alvo.focus();
+    return;
+  }
   const itens=customerData.itens.map((p,i)=>({p,q:quantities[i]||0,i})).filter(x=>x.q>0).map(x=>({id:String(x.p.id||''),indice:x.i,nome:cleanText(x.p.nome,300),embalagem:cleanText(x.p.embalagem,200),foto:validLinkFoto(x.p.foto||''),quantidade:x.q,intencao:intencoes[x.i]==='preco'?'preco':'comprar',preco_base:null,preco_unitario:null,total:null,decisao:'tenho'}));
   const foraNome=(($('#cust-fora-nome')||{}).value||'').trim().slice(0,200);
   const foraMarca=(($('#cust-fora-marca')||{}).value||'').trim().slice(0,100);
@@ -9218,18 +9253,28 @@ async function enviarSolicitacaoCotacao(){
   if(itens.length>100){ toast('Solicitação muito grande: envie em duas partes.',true); return; }
   const pd=customerData.pedido;
   const solId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():null;
-  if(pd){
-    const body={id:solId||undefined,owner_id:pd.owner,cotacao_id:null,cliente:nome,cliente_whatsapp:wa,itens,total:0,pagamento:null,pagamento_detalhe:'Solicitação de cotação',origem:'solicitacao',link_codigo:customerData.linkCodigo||null,...(pd.loja&&pd.loja!=='principal'?{loja_id:pd.loja}:{})};
-    try{
-      const r=await fetch('https://'+pd.ref+'.supabase.co/rest/v1/pedidos',{method:'POST',headers:{'apikey':pd.key,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(body)});
-      if(!r.ok) toast('Sua solicitação vai pelo WhatsApp, mas não foi guardada no painel agora.',true);
-    }catch(e){ toast('Sua solicitação vai pelo WhatsApp, mas não foi guardada no painel agora.',true); }
+  /* Rodada 96: o link ?sol= do vendedor so vai na mensagem se a solicitacao
+     foi GUARDADA de verdade. Antes ele ia mesmo com o insert recusado e o
+     vendedor clicava num link morto ("nao encontrada"). 409 = ja guardada
+     (resposta perdida na 1a tentativa), conta como sucesso. */
+  let solGuardada=false;
+  if(pd && solId){
+    const body={id:solId,owner_id:pd.owner,cotacao_id:null,cliente:nome||'Cliente',cliente_whatsapp:wa,itens,total:0,pagamento:null,pagamento_detalhe:'Solicitação de cotação',origem:'solicitacao',link_codigo:customerData.linkCodigo||null,...(pd.loja&&pd.loja!=='principal'?{loja_id:pd.loja}:{})};
+    for(let tent=0; tent<2 && !solGuardada; tent++){
+      if(tent) await new Promise(r=>setTimeout(r,800));
+      try{
+        const r=await fetch('https://'+pd.ref+'.supabase.co/rest/v1/pedidos',{method:'POST',headers:{'apikey':pd.key,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(body)});
+        if(r.ok || r.status===409) solGuardada=true;
+      }catch(e){ /* tenta de novo; o WhatsApp nao depende disso */ }
+    }
+    if(!solGuardada) toast('Sua solicitação vai pelo WhatsApp, mas não foi guardada no painel agora.',true);
   }
-  const lines=['Solicitação de cotação — '+cleanText(customerData.vendedor,100),'Nome: '+nome,'WhatsApp: '+formatPhone(wa),''];
+  const lines=['Solicitação de cotação — '+cleanText(customerData.vendedor,100),'Nome: '+(nome||'não informado'),'WhatsApp: '+(wa?formatPhone(wa):'não informado'),''];
   const grupo=(titulo,lista)=>{ if(!lista.length)return; lines.push(titulo); lista.forEach(it=>{ lines.push(it.nome+(it.marca?' · '+it.marca:'')+(it.foraCatalogo?' (não achei na lista)':''),'Quantidade: '+it.quantidade,''); }); };
   grupo('Para comprar:',itens.filter(it=>it.intencao!=='preco'));
   grupo('Só o preço:',itens.filter(it=>it.intencao==='preco'));
-  if(solId) lines.push('Precificar no Painel (só você, com seu login): '+location.origin+location.pathname+'?sol='+solId,'');
+  if(solGuardada) lines.push('Precificar no Painel (só você, com seu login): '+location.origin+location.pathname+'?sol='+solId,'');
+  else lines.push('(Esta solicitação não foi guardada no painel: precifique por esta mensagem.)','');
   lines.push('Pode precificar e me devolver no link para eu confirmar?');
   location.href='https://wa.me/'+(waNumber(customerData.whatsapp)||sellerWhatsapp())+'?text='+encodeURIComponent(lines.join('\n'));
 }
@@ -9483,7 +9528,8 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   const el = e.target.closest('[data-input]');
   if(!el) return;
-  if(el.dataset.input === 'missing-url') previewMissingUrl(el);
+  if(el.id === 'cust-fora-nome' || el.id === 'cust-fora-qtd'){ if(customerData) updateCustomerTotal(); }
+  else if(el.dataset.input === 'missing-url') previewMissingUrl(el);
   else if(el.dataset.input === 'logo-url') previewLogoUrl(el);
   else if(el.dataset.input === 'modal-image') previewModalImage();
     else if(el.dataset.input === 'qr-frase' && qrAtual){ qrAtual.frase = el.value.slice(0, 90); const f = document.querySelector('.qr-frase'); if(f) f.textContent = qrAtual.frase; }
@@ -9499,13 +9545,56 @@ document.addEventListener('input', e => {
 });
 /* ---- init ---- */
 document.addEventListener('click', e => { if(e.target && e.target.id === 'lightbox-img') e.target.classList.toggle('zoomed'); });
+let solProcessando=false;
+async function buscarSolicitacaoDireto(id){
+  /* Rodada 96 (print do Diogo): a lista puxada filtra pela loja ativa e
+     traz os 200 ultimos; a solicitacao pode existir no banco e nao estar
+     nela (outra loja, cache, timing do sync). Busca o registro pelo id,
+     sem filtro de loja: o RLS continua mandando em quem pode ver. */
+  const rows=await sbRest('pedidos',{query:'select=*&id=eq.'+encodeURIComponent(id)+'&owner_id=eq.'+encodeURIComponent(sbDataOwnerId()||'')+'&origem=eq.solicitacao&limit=1'});
+  return (Array.isArray(rows)&&rows[0])?sanitizePedido(rows[0]):null;
+}
 async function processarSolPendente(){
+  if(solProcessando) return;
   let solId=null; try{ solId=localStorage.getItem(KEY + '.solPendente'); }catch(e){}
   if(!solId) return;
   if(!sbSession && !sbLocalOnly()){ toast('Entre na sua conta para precificar a solicitação no Painel.'); return; }
-  await sbPullPedidos();
-  if(abrirSolicitacaoNoPainel(solId)){ try{ localStorage.removeItem(KEY + '.solPendente'); }catch(e){} }
-  else toast('Solicitação não encontrada nesta conta. Confira se entrou com a conta e a loja certas, ou abra pela aba Solicitações.',true);
+  solProcessando=true;
+  try{
+    let sol=solById(solId), erroBusca=false;
+    for(let tent=0; !sol && sbSession && tent<3; tent++){
+      if(tent) await new Promise(r=>setTimeout(r,1200));
+      try{ sol=await buscarSolicitacaoDireto(solId); erroBusca=false; }
+      catch(e){ erroBusca=true; }
+      if(!sol && !(await sbPullPedidos())) erroBusca=true;
+      if(!sol) sol=solById(solId);
+    }
+    if(!sol){
+      if(erroBusca){
+        /* Nao e "nao encontrada": nao deu para conferir. Mantem pendente
+           para a proxima abertura/login tentar de novo. */
+        toast('Não consegui conferir a solicitação agora. Confira a conexão e toque no link de novo.',true);
+        return;
+      }
+      try{ localStorage.removeItem(KEY + '.solPendente'); }catch(e){}
+      toast('Solicitação não encontrada nesta conta. Ela pode não ter sido guardada: peça para o cliente enviar de novo pelo link de solicitação, ou abra pela aba Solicitações.',true);
+      return;
+    }
+    const lojaSol=sol.loja_id||'principal';
+    if(sbSession && lojaSol!==lojaAtivaId()){
+      const destino=lojasLista().find(l=>l.id===lojaSol && !l.arquivadaEm);
+      if(!destino){ toast('Esta solicitação é de outra loja sua que não está ativa aqui. Restaure a loja ou abra pela aba Solicitações dela.',true); return; }
+      await trocarLoja(lojaSol);
+    }
+    if(!solById(sol.id)){
+      pedidosCache=[sol,...pedidosCache.filter(x=>String(x.id)!==String(sol.id))];
+      try{ localStorage.setItem(PEDIDOS_KEY,JSON.stringify(pedidosCache)); }catch(e){}
+      renderSolicitacoes();
+    }
+    try{ localStorage.removeItem(KEY + '.solPendente'); }catch(e){}
+    if(!abrirSolicitacaoNoPainel(sol.id))
+      toast('Solicitação guardada na aba Solicitações. Abra por lá quando quiser precificar.');
+  }finally{ solProcessando=false; }
 }
 function init(){
   try{ const solParam=new URLSearchParams(location.search).get('sol'); if(solParam){ localStorage.setItem(KEY + '.solPendente', solParam); history.replaceState(null,'',location.pathname + location.hash); } }catch(e){}
