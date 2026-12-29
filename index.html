@@ -343,6 +343,10 @@ body{font-size:16px;letter-spacing:-.01em}
 #cust-search:focus{border-color:var(--brand-dark);box-shadow:0 0 0 5px var(--ring),0 8px 22px rgba(0,0,0,.16)}
 #cust-search-clear{min-height:58px;border:2px solid var(--brand);background:var(--brand);color:#fff;font-weight:800;padding:12px 18px}
 #cust-search-count{font-size:14px;font-weight:700;color:var(--ink);margin-top:8px;min-height:20px}
+/* Rodada 102 — instrução do produto fora do catálogo logo abaixo da busca. */
+#cust-nao-achei-aviso{background:var(--card);border:2px dashed var(--brand);border-radius:20px;padding:14px 16px;margin:0 0 16px;box-shadow:0 8px 24px rgba(0,0,0,.10)}
+#cust-nao-achei-aviso p{margin:0 0 10px;font-size:15px;line-height:1.45;color:var(--ink)}
+#cust-nao-achei-aviso .btn{min-height:48px}
 /* Rodada 70 — QR Code para o balcão: cartaz limpo no celular e no A4. */
 .qr-cartaz{text-align:center;background:#fff;color:#1d1d1f;border:1px solid var(--line);border-radius:18px;padding:22px 18px}
 .qr-titulo{font-size:24px;font-weight:800;line-height:1.2;letter-spacing:-.01em}
@@ -900,15 +904,19 @@ body{font-size:16px;letter-spacing:-.01em}
       <p class="small muted hidden" id="cust-ident-aviso">Preencha aqui em cima para o vendedor saber quem pediu e devolver precificado. Sem preencher também envia: ele recebe pelo seu WhatsApp.</p>
     </div>
     <div class="field hidden" id="cust-search-field"><label for="cust-search">🔎 Buscar produto</label><div class="cust-search-row"><div class="cust-search-box"><span class="cust-search-icon" aria-hidden="true">⌕</span><input id="cust-search" class="search" type="search" placeholder="Buscar produto..." data-input="cust-search" autocomplete="off"></div><button type="button" class="btn hidden" id="cust-search-clear" data-action="cust-search-clear">Limpar</button></div><div id="cust-search-count" aria-live="polite"></div></div>
+    <div id="cust-nao-achei-aviso" class="hidden">
+      <p><strong>Não achou?</strong> Escreva do seu jeito o nome do produto e a marca que você procura. Eu confiro se tenho, se está indisponível ou se tenho similar.</p>
+      <button type="button" class="btn secondary" data-action="cust-nao-achei">Não achei, pedir mesmo assim</button>
+    </div>
     <div id="cust-products" class="customer-products"></div>
     <div style="text-align:center;margin:0 0 14px"><button class="btn secondary hidden" id="cust-load-more" data-action="cust-load-more">Carregar mais</button></div>
     <div id="cust-pedir-extra" class="panel hidden" style="margin-bottom:14px">
         <h2 style="margin:0 0 6px">Não achei, pedir mesmo assim</h2>
-        <p class="small muted" style="margin:0 0 10px">Produto ou marca que não está na lista: escreva do seu jeito. O vendedor confirma se trabalha, oferece similar ou avisa se está indisponível.</p>
+        <p class="small muted" style="margin:0 0 10px"><strong>Não achou?</strong> Escreva do seu jeito o nome do produto e a marca que você procura. Eu confiro se tenho, se está indisponível ou se tenho similar.</p>
         <div class="form-grid">
-          <div class="field"><label for="cust-fora-nome">Nome do produto</label><input id="cust-fora-nome" maxlength="200" placeholder="Ex.: Recheio de morango"></div>
+          <div class="field"><label for="cust-fora-nome">Nome do produto</label><input id="cust-fora-nome" data-input="fora" maxlength="200" placeholder="Ex.: Recheio de morango"></div>
           <div class="field"><label for="cust-fora-marca">Marca (se tiver)</label><input id="cust-fora-marca" maxlength="100" placeholder="Ex.: marca que você usa"></div>
-          <div class="field"><label for="cust-fora-qtd">Quantidade</label><input id="cust-fora-qtd" type="number" min="0" max="9999" step="1" value="0"></div>
+          <div class="field"><label for="cust-fora-qtd">Quantidade</label><input id="cust-fora-qtd" data-input="fora" type="number" min="0" max="9999" step="1" value="0"></div>
         </div>
         <span class="mode-toggle" role="group" aria-label="Intenção do item fora da lista">
           <button type="button" data-action="fora-intencao" data-intencao="comprar" class="on" aria-pressed="true">Quero comprar</button>
@@ -8063,7 +8071,7 @@ function resetCustomerState(){
   customerPayment = null; custSearchTerm = '';
   ['cust-search', 'cust-nome', 'cust-whatsapp', 'cust-fora-nome', 'cust-fora-marca', 'cust-fora-qtd', 'cust-ag-data', 'cust-ag-hora'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
   const slots = $('#cust-slots'); if(slots) slots.innerHTML = '';
-  const pe=$('#cust-pedir-extra'); if(pe)pe.classList.add('hidden');
+  const pe=$('#cust-pedir-extra'); if(pe)pe.classList.add('hidden'); const na=$('#cust-nao-achei-aviso'); if(na)na.classList.add('hidden');
   const wf=$('#cust-whats-field'); if(wf)wf.classList.add('hidden');
   const ia=$('#cust-ident-aviso'); if(ia)ia.classList.add('hidden');
   const ig=$('#cust-ident-grid'); if(ig)ig.classList.remove('duplo');
@@ -8451,7 +8459,7 @@ function loadCatalogo(tipo, raw){
       $('#cust-instruction').textContent='Esta loja não está recebendo solicitação de cotação no momento. Chame no WhatsApp para pedir seu orçamento.';
       $('#cust-products').innerHTML=''; $('#cust-summary').classList.add('hidden');
       const nfOff=$('#cust-nome-field'); if(nfOff)nfOff.classList.add('hidden');
-      const peOff=$('#cust-pedir-extra'); if(peOff)peOff.classList.add('hidden');
+      const peOff=$('#cust-pedir-extra'); if(peOff)peOff.classList.add('hidden'); const naOff=$('#cust-nao-achei-aviso'); if(naOff)naOff.classList.add('hidden');
       const cvOff=$('#customer-view'); if(cvOff)cvOff.classList.remove('pcot-mode');
       const sfOff=$('#cust-search-field'); if(sfOff)sfOff.classList.add('hidden');
       return true;
@@ -8467,7 +8475,7 @@ function loadCatalogo(tipo, raw){
     $('#cust-subtitle').textContent = (data.vendedor || sellerName()) + ' · WhatsApp ' + formatPhone(data.whatsapp || sellerWhatsapp());
     $('#cust-instruction').textContent = isPromo
       ? (data.vencida ? 'Esta promoção encerrou em ' + fmtDate(data.validade) + '. Os preços abaixo não valem mais — marque "quero saber o preço" para pedir o valor atual.' : 'Preços promocionais válidos até ' + fmtDate(data.validade) + '. Digite a quantidade e envie o pedido no WhatsApp.')
-      : data.pedirCotacao ? 'Preencha seu nome e WhatsApp aqui em cima, marque Quero comprar ou Só o preço em cada item e toque em Enviar solicitação pelo WhatsApp: abre o seu WhatsApp pronto, é só enviar. O vendedor precifica e devolve no link para você confirmar. Não achou? Peça mesmo assim no fim da página.' : 'Digite a quantidade do que você quer pedir ou marque "quero saber o preço". Os produtos não têm preço na lista — o vendedor confirma o valor.';
+      : data.pedirCotacao ? 'Preencha seu nome e WhatsApp aqui em cima, marque Quero comprar ou Só o preço em cada item e toque em Enviar solicitação pelo WhatsApp: abre o seu WhatsApp pronto, é só enviar. O vendedor precifica e devolve no link para você confirmar. Não achou um produto? Logo abaixo da busca tem o botão Não achei, pedir mesmo assim: escreva do seu jeito o nome e a marca.' : 'Digite a quantidade do que você quer pedir ou marque "quero saber o preço". Os produtos não têm preço na lista — o vendedor confirma o valor.';
     const cf = $('#cust-footer'); if(cf) cf.innerHTML = esc((isPromo ? 'Promoção · ' : 'Catálogo · ') + (data.vendedor || sellerName())) + '<br>Seus dados neste pedido vão só para o vendedor, para atender você. <button type="button" class="btn ghost small" data-action="termos">Privacidade</button>';
     const cl = $('#cust-logo');
     if(cl){
@@ -8478,7 +8486,7 @@ function loadCatalogo(tipo, raw){
     const tr = $('#cust-total-row'); if(tr) tr.classList.toggle('hidden', !isPromo || !!data.vencida);
     if(isPromo && !data.vencida && data.pagamentos) renderCustomerPayments();
     else $('#cust-payments').classList.add('hidden');
-    const pe2=$('#cust-pedir-extra'); if(pe2)pe2.classList.toggle('hidden',!data.pedirCotacao);
+    const pe2=$('#cust-pedir-extra'); if(pe2)pe2.classList.toggle('hidden',!data.pedirCotacao); const na2=$('#cust-nao-achei-aviso'); if(na2)na2.classList.toggle('hidden',!data.pedirCotacao);
     const sendBtn=$('#btn-send-order'); if(sendBtn)sendBtn.textContent=data.pedirCotacao?'Enviar solicitação pelo WhatsApp':'Enviar pedido no WhatsApp';
     renderCustomerItems();
     renderCustomerServico();
@@ -8569,7 +8577,7 @@ function renderCustomerItems(){
     control +
     '</div></article>';
   }).join('');
-  if(term && !shownIdx.length) el.innerHTML = '<div class="empty">Nenhum produto encontrado para “' + esc(custSearchTerm.trim()) + '”. Confira a escrita ou toque em Limpar para ver tudo de novo.</div>';
+  if(term && !shownIdx.length) el.innerHTML = '<div class="empty">Nenhum produto encontrado para “' + esc(custSearchTerm.trim()) + '”. Confira a escrita ou toque em Limpar para ver tudo de novo.' + (customerData.pedirCotacao ? '<br><br><strong>Não achou?</strong> Escreva do seu jeito o nome do produto e a marca que você procura. Eu confiro se tenho, se está indisponível ou se tenho similar.<div class="btn-row" style="justify-content:center;margin-top:12px"><button type="button" class="btn secondary" data-action="cust-nao-achei">Não achei, pedir mesmo assim</button></div>' : '') + '</div>';
   const lm = $('#cust-load-more');
   if(lm){ const more = isCat && !term && all.length > customerShown; lm.classList.toggle('hidden', !more); if(more) lm.textContent = 'Carregar mais (' + (all.length - customerShown) + ' restantes)'; }
   updateCustomerTotal();
@@ -9426,6 +9434,7 @@ document.addEventListener('click', e => {
     case 'sol-painel': abrirSolicitacaoNoPainel(id); break;
     case 'draft-sol-decisao': { const it=draft.itens.find(x=>String(x.id)===String(id)); if(it&&it.sol){ it.sol.decisao=el.dataset.dec; saveDraft(); renderDraft(); } break; }
     case 'cust-intencao': { const idx=Number(el.dataset.idx); intencoes[idx]=el.dataset.intencao==='preco'?'preco':'comprar'; if(!(quantities[idx]>0)) quantities[idx]=1; renderCustomerItems(); break; }
+    case 'cust-nao-achei': { const extra=$('#cust-pedir-extra'); if(extra){ extra.classList.remove('hidden'); extra.scrollIntoView({behavior:'smooth',block:'start'}); const nomeFora=$('#cust-fora-nome'); if(nomeFora) setTimeout(()=>nomeFora.focus({preventScroll:true}),350); } break; }
     case 'fora-intencao': { foraIntencao=el.dataset.intencao==='preco'?'preco':'comprar'; document.querySelectorAll('[data-action="fora-intencao"]').forEach(b=>{ const on=b.dataset.intencao===foraIntencao; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); }); break; }
     case 'sol-copiar-retorno': if(navigator.clipboard) navigator.clipboard.writeText(el.dataset.link||'').then(()=>toast('Link de retorno copiado.')); break;
     case 'sol-whatsapp': { const sol=solById(id); if(sol&&sol.cliente_whatsapp) window.open('https://wa.me/'+digits(sol.cliente_whatsapp),'_blank'); break; }
