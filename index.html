@@ -1689,6 +1689,72 @@ function pagamentosPayload(pg, semDesconto){
 }
 function precoComDesconto(preco, desconto){ if(preco == null) return null; return Math.round(Number(preco) * (1 - desconto / 100) * 100) / 100; }
 const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+/* Rodada 94: busca tolerante. Cliente troca letra, põe "de" que não
+   existe no nome ou escreve errado e ainda acha, com sugestão clara
+   quando só há parecido. Exato e prefixo continuam na frente. */
+const BUSCA_LIGACAO = new Set(['de','da','do','das','dos','com','para','pra','por','e','a','o','as','os','um','uma','uns','umas','em','no','na','nos','nas','ao','aos','pelo','pela','pelos','pelas']);
+const BUSCA_ALIAS = {res:'rec', rech:'rec', ferm:'fermento'};
+function buscaTokens(consulta){
+  const todos = norm(consulta).split(/\s+/).filter(Boolean);
+  const uteis = todos.filter(t => !BUSCA_LIGACAO.has(t) && !(t.length === 1 && /[a-z]/.test(t) && todos.length > 1));
+  return uteis.length ? uteis : todos;
+}
+function distanciaBusca(a, b){
+  const la = a.length, lb = b.length;
+  if(Math.abs(la - lb) > 3) return 99;
+  let ant2 = null, ant = Array.from({length: lb + 1}, (_, j) => j);
+  for(let i = 1; i <= la; i++){
+    const atual = [i];
+    for(let j = 1; j <= lb; j++){
+      let v = Math.min(ant[j] + 1, atual[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if(i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, ant2[j - 2] + 1); /* letras trocadas */
+      atual.push(v);
+    }
+    ant2 = ant; ant = atual;
+  }
+  return ant[lb];
+}
+function buscaAvaliar(textoBruto, consulta, nomeBruto){
+  const tokens = buscaTokens(consulta);
+  if(!tokens.length) return {pontos: 0, aproximado: false};
+  const texto = norm(textoBruto);
+  const nome = norm(nomeBruto || textoBruto);
+  const palavras = texto.split(/\s+/).filter(Boolean);
+  if(!palavras.length) return null;
+  const frase = tokens.join(' ');
+  let pontos = 0, aproximado = false;
+  if(nome.startsWith(frase)) pontos -= 100;
+  else if(nome.includes(' ' + frase)) pontos -= 60;
+  else if(texto.includes(' ' + frase)) pontos -= 40;
+  for(const bruto of tokens){
+    const t = BUSCA_ALIAS[bruto] || bruto;
+    if(palavras.includes(t)){ pontos += nome.startsWith(t) ? -10 : 0; continue; }
+    if(t.length >= 2 && palavras.some(w => w.startsWith(t))){ pontos += nome.startsWith(t) ? -8 : 2; continue; }
+    if(texto.includes(t)){ pontos += 18; continue; } /* dentro de outra palavra vale menos que parecido no começo: colat sugere Kolat antes de choCOLATe */
+    /* número solto casa com embalagem: 500 acha 500g (prefixo acima);
+       aqui, erro de digitação por distância de edição. */
+    const limite = t.length <= 3 ? 0 : t.length <= 5 ? 1 : 2;
+    let melhor = 99;
+    if(limite > 0){
+      for(const w of palavras){
+        if(Math.abs(w.length - t.length) > limite) continue;
+        const d = distanciaBusca(t, w);
+        if(d < melhor) melhor = d;
+        if(melhor === 1) break;
+      }
+    }
+    if(melhor <= limite){ pontos += 10 + melhor * 4; aproximado = true; continue; }
+    return null;
+  }
+  return {pontos, aproximado};
+}
+function buscaOrdenar(lista, consulta, textoDe, nomeDe){
+  if(!buscaTokens(consulta).length) return lista;
+  return lista.map((item, i) => {
+    const r = buscaAvaliar(textoDe(item), consulta, nomeDe ? nomeDe(item) : null);
+    return r ? {item, i, pontos: r.pontos} : null;
+  }).filter(Boolean).sort((a, b) => a.pontos - b.pontos || a.i - b.i).map(x => x.item);
+}
 const digits = s => String(s || '').replace(/\D/g, '');
 let toastTimer = null, toastErrorUntil = 0;
 function toast(msg, isErr){
@@ -4664,9 +4730,7 @@ window.addEventListener('popstate', (e) => {
 let catalogQuery = '', catalogShown = 60;
 const BATCH = 60;
 function filteredCatalog(){
-  const q = norm(catalogQuery);
-  if(!q) return db.products;
-  return db.products.filter(p => norm(p.nome).includes(q) || norm(p.embalagem).includes(q));
+  return buscaOrdenar(db.products, catalogQuery, p => (p.nome || '') + ' ' + (p.embalagem || '') + ' ' + (p.categoria || ''), p => p.nome);
 }
 
 /* ---- duplicados (Rodada 84): um de cada no catálogo ----
@@ -7074,9 +7138,7 @@ function openPromocaoEditor(id){
 function closeCatalogoEditor(){ $('#catalogo-editor').classList.add('hidden'); editorTipo = null; editorId = null; }
 function closePromocaoEditor(){ $('#promocao-editor').classList.add('hidden'); editorTipo = null; editorId = null; }
 function editorFiltered(){
-  const q = norm(editorQuery);
-  if(!q) return db.products;
-  return db.products.filter(p => norm(p.nome).includes(q) || norm(p.embalagem).includes(q));
+  return buscaOrdenar(db.products, editorQuery, p => (p.nome || '') + ' ' + (p.embalagem || '') + ' ' + (p.categoria || ''), p => p.nome);
 }
 function renderCatalogoEditor(){
   const items = editorFiltered();
@@ -8381,25 +8443,23 @@ function renderCustomerItems(){
   const sf = $('#cust-search-field');
   if(sf) sf.classList.toggle('hidden', !all.length);
   const term = norm(custSearchTerm).trim();
-  const terms = term ? term.split(/\s+/) : [];
   const indexed = all.map((p, i) => {
-    const nome = norm(p.nome || '');
-    const texto = norm((p.nome || '') + ' ' + (p.embalagem || '') + ' ' + (p.categoria || ''));
-    const palavras = texto.split(/[^a-z0-9]+/).filter(Boolean);
-    const aliases = {res: 'rec', rech: 'rec', ferm: 'fermento'};
-    const ok = terms.every(t => texto.includes(t) || (aliases[t] && texto.includes(aliases[t])));
-    const comeca = terms.length && terms.every(t => nome.startsWith(t) || palavras.some(w => w.startsWith(t) || (aliases[t] && w.startsWith(aliases[t]))));
-    return {p, i, ok, rank: comeca ? 0 : 1};
-  }).filter(x => x.ok);
-  if(term) indexed.sort((a, b) => a.rank - b.rank || a.i - b.i);
+    if(!term) return {p, i, pontos: 0, aproximado: false};
+    const r = buscaAvaliar((p.nome || '') + ' ' + (p.embalagem || '') + ' ' + (p.categoria || ''), custSearchTerm, p.nome || '');
+    return r ? {p, i, pontos: r.pontos, aproximado: r.aproximado} : null;
+  }).filter(Boolean);
+  if(term) indexed.sort((a, b) => a.pontos - b.pontos || a.i - b.i);
+  const soSugestao = !!term && indexed.length > 0 && indexed[0].aproximado;
   const countEl = $('#cust-search-count');
-  if(countEl) countEl.textContent = term ? (indexed.length === 1 ? '1 produto encontrado' : indexed.length + ' produtos encontrados') : '';
+  if(countEl) countEl.textContent = !term ? '' : soSugestao
+    ? 'Você quis dizer? ' + (indexed.length === 1 ? '1 produto parecido encontrado' : indexed.length + ' produtos parecidos encontrados')
+    : (indexed.length === 1 ? '1 produto encontrado' : indexed.length + ' produtos encontrados');
   const clearBtn = $('#cust-search-clear');
   if(clearBtn) clearBtn.classList.toggle('hidden', !term);
   const shownIdx = isCat && !term ? indexed.slice(0, customerShown) : indexed;
   const showPriceReq = isCat && (customerData.modo === 'catalogo' || customerData.vencida);
   let lastCat = null;
-  el.innerHTML = shownIdx.map(({p, i}) => {
+  el.innerHTML = (soSugestao ? '<div class="empty" style="margin-bottom:12px">Você quis dizer um destes? Mostrando produtos parecidos com “' + esc(custSearchTerm.trim()) + '”.</div>' : '') + shownIdx.map(({p, i}) => {
     const catHead = (!term && p.categoria && p.categoria !== lastCat) ? '<h2 class="cust-cat-head">' + esc(p.categoria) + '</h2>' : '';
     lastCat = p.categoria || lastCat;
     const up = customerUnitPrice(p, i);
