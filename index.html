@@ -408,6 +408,7 @@ body{font-size:16px;letter-spacing:-.01em}
   <button class="tab hidden" id="tab-fotos" data-page="fotos" data-action="navigate" data-page="fotos">Fotos faltando</button>
   <button class="tab" data-page="clientes" data-action="navigate" data-page="clientes">Clientes</button>
   <button class="tab" data-page="cotacoes" data-action="navigate" data-page="cotacoes">Minhas cotações</button>
+  <button class="tab hidden" id="tab-solicitacoes" data-page="solicitacoes" data-action="navigate" data-page="solicitacoes">Solicitações <span id="solicitacoes-badge" class="badge hidden">0</span></button>
   <button class="tab" data-page="pedidos" data-action="navigate" data-page="pedidos">Pedidos <span id="pedidos-badge" class="badge hidden">0</span></button>
   <button class="tab" data-page="relatorio" data-action="navigate" data-page="relatorio">Relatório</button>
   <button class="tab" data-action="ver-equipe">Equipe</button>
@@ -612,6 +613,11 @@ body{font-size:16px;letter-spacing:-.01em}
   </div>
 </section>
 
+<section id="page-solicitacoes" class="page hidden">
+  <div class="page-head"><div class="eyebrow">Pedir cotação</div><h1>Solicitações</h1><p class="muted" style="margin:0">Pedidos de preço que o cliente montou pelo seu link fixo. Marque item a item, coloque os preços e gere o link de retorno para ele aprovar.</p></div>
+  <div class="panel"><div id="solicitacoes-list"></div></div>
+</section>
+
 <section id="page-relatorio" class="page hidden">
   <div class="page-head"><div class="eyebrow">Relatório</div><h1>Relatório</h1><p class="muted" style="margin:0">O resumo do seu mês: cotações enviadas, pedidos recebidos e quem mais pede.</p></div>
   <div id="relatorio-body"></div>
@@ -651,6 +657,17 @@ body{font-size:16px;letter-spacing:-.01em}
     </div>
     <p class="small" style="margin:14px 0 4px"><strong>Prévia de como será enviada:</strong></p>
     <div class="link-box" style="margin-top:0"><p class="small" id="custom-preview-promocao" style="margin:0;white-space:pre-line"></p></div>
+  </div>
+  <div class="panel"><h2>Pedir cotação</h2>
+    <p class="muted small" style="margin:6px 0 12px">Link fixo para bio, Status, QR do balcão e cliente novo: ele marca produtos e quantidades no seu catálogo, pode pedir item que não achou, e a solicitação chega na aba Solicitações e no seu WhatsApp. Você precifica, marca indisponível ou oferece similar, e ele aprova item a item.</p>
+    <label class="switch-row"><span class="sw-text"><strong>Receber solicitação de cotação</strong>
+      <span class="small muted">Desligado, a aba Solicitações e o link somem e quem abrir o link antigo vê aviso claro. Pedidos e links já enviados não mudam.</span></span>
+      <span class="switch"><input type="checkbox" id="seller-pedir-cotacao" data-change="pedir-cotacao"><span class="track"></span></span></label>
+    <div id="pedir-cotacao-box" class="hidden">
+      <div class="field" style="margin-top:10px"><label for="pedir-cotacao-link">Seu link fixo de pedir cotação</label><input id="pedir-cotacao-link" readonly></div>
+      <div class="btn-row"><button class="btn secondary small" data-action="pedir-cotacao-copiar">Copiar link</button><button class="btn secondary small" data-action="pedir-cotacao-qr">QR Code para o balcão</button><button class="btn ghost small" data-action="pedir-cotacao-atualizar">Atualizar catálogo do link</button></div>
+      <p class="small muted" style="margin:10px 0 0">Mensagem pronta: “Para agilizar sua cotação, entra nesse link, marca o que você precisa e me envia. Eu te devolvo precificado no mesmo link para você confirmar.”</p>
+    </div>
   </div>
   <div class="panel"><h2>Minhas lojas</h2>
     <p class="muted small" style="margin:6px 0 12px">Trabalha com mais de um segmento? Cada loja tem nome, logo, tema, WhatsApp, catálogo, clientes, cotações, promoções e pedidos próprios — nada se mistura. A primeira loja está no seu plano; cada loja extra custa <strong>+R$ 29/mês</strong> na mesma assinatura. Na degustação de 7 dias você já pode testar a segunda loja.</p>
@@ -864,7 +881,18 @@ body{font-size:16px;letter-spacing:-.01em}
     <div style="text-align:center;margin:0 0 14px"><button class="btn secondary hidden" id="cust-load-more" data-action="cust-load-more">Carregar mais</button></div>
     <div id="cust-nome-field" class="panel hidden" style="margin-bottom:14px">
       <div class="field"><label for="cust-nome">Seu nome (opcional)</label><input id="cust-nome" placeholder="Como o vendedor deve te chamar" autocomplete="name"></div>
+      <div id="cust-pedir-extra" class="hidden">
+        <div class="field"><label for="cust-whatsapp">Seu WhatsApp com DDD</label><input id="cust-whatsapp" inputmode="tel" placeholder="(21) 99999-9999" autocomplete="tel"></div>
+        <h2 style="margin:14px 0 6px">Não achei, pedir mesmo assim</h2>
+        <p class="small muted" style="margin:0 0 10px">Produto ou marca que não está na lista: escreva do seu jeito. O vendedor confirma se trabalha, oferece similar ou avisa se está indisponível.</p>
+        <div class="form-grid">
+          <div class="field"><label for="cust-fora-nome">Nome do produto</label><input id="cust-fora-nome" maxlength="200" placeholder="Ex.: Recheio de morango"></div>
+          <div class="field"><label for="cust-fora-marca">Marca (se tiver)</label><input id="cust-fora-marca" maxlength="100" placeholder="Ex.: marca que você usa"></div>
+          <div class="field"><label for="cust-fora-qtd">Quantidade</label><input id="cust-fora-qtd" type="number" min="0" max="9999" step="1" value="0"></div>
+        </div>
+      </div>
     </div>
+    <div id="cust-retorno" class="hidden" style="margin-bottom:14px"></div>
     <div id="cust-agendamento" class="hidden" style="margin-bottom:14px">
       <div class="panel"><h2>Agendamento</h2>
         <p class="small muted" id="cust-funcionamento" style="margin:6px 0 10px">Escolha o dia e o horário que você prefere. O vendedor confirma no WhatsApp.</p>
@@ -3326,7 +3354,7 @@ function produtoMetaAtual(){
 }
 function sbSettingsRow(){
   const st = db.settings || {};
-  const row = comLoja({owner_id: sbDataOwnerId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', mensagem_catalogo: st.mensagemCatalogo || '', mensagem_promocao: st.mensagemPromocao || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}, servico: {...servicoSettings(), itemModes: validItemModes(db.itemModes), produtoMeta: produtoMetaAtual(), excluidosDefinitivos: (db.excluidosDefinitivos || []).map(String)}});
+  const row = comLoja({owner_id: sbDataOwnerId(), business_name: st.businessName || '', whatsapp: digits(st.whatsapp || ''), mensagem: st.mensagem || '', mensagem_catalogo: st.mensagemCatalogo || '', mensagem_promocao: st.mensagemPromocao || '', tema: THEMES[st.tema] ? st.tema : 'azul', pagamentos: normPagamentos(st.pagamentos), previa_marca: !!st.previaMarca, worker_previa_url: (st.workerPreviaUrl || '').trim(), listas: {catalogos: db.catalogos || [], promocoes: db.promocoes || []}, servico: {...servicoSettings(), itemModes: validItemModes(db.itemModes), produtoMeta: produtoMetaAtual(), excluidosDefinitivos: (db.excluidosDefinitivos || []).map(String), pedirCotacao: !!(db.settings && db.settings.pedirCotacao), pedirCotacaoCode: (db.settings && db.settings.pedirCotacaoCode) || ''}});
   /* O logo sincroniza quando cabe: URL sempre; upload comprimido só até
      50 KB — maior que isso, fica só neste aparelho e o resto do sync não
      trava (o fallback abaixo tenta sem o logo se a coluna não existir). */
@@ -3568,6 +3596,7 @@ function sbRebuildFromServer(rows){
       next.settings.bloqueios = validBloqueios(cfg.servico.bloqueios);
       next.itemModes = validItemModes(cfg.servico.itemModes);
       if(isPlainObj(cfg.servico.produtoMeta)) produtoMetaServidor = validProdutoMeta(cfg.servico.produtoMeta);
+      next.settings.pedirCotacao = !!cfg.servico.pedirCotacao; next.settings.pedirCotacaoCode = typeof cfg.servico.pedirCotacaoCode === 'string' ? cfg.servico.pedirCotacaoCode.slice(0,40) : '';
       if(Array.isArray(cfg.servico.excluidosDefinitivos)) next.excluidosDefinitivos = Array.from(new Set([...(db.excluidosDefinitivos || []).map(String), ...cfg.servico.excluidosDefinitivos.map(String)]));
     }
     /* Sem a coluna servico (migração não rodada), valem os valores deste
@@ -3799,8 +3828,9 @@ let pedidosCache = [];
 let pedidosMissing = false;
 let pedidosFilter = 'todos';
 try{ const pc = JSON.parse(localStorage.getItem(PEDIDOS_KEY) || 'null'); if(Array.isArray(pc)) pedidosCache = pc; }catch(e){}
-function pedidosNovosCount(){ return pedidosCache.filter(p => p.status === 'novo').length; }
-function renderPedidosBadge(){
+function pedidosNovosCount(){ return pedidosCache.filter(p => p.status === 'novo' && p.origem !== 'solicitacao').length; }
+function solicitacoesCache(){ return pedidosCache.filter(p => p.origem === 'solicitacao'); }
+function renderPedidosBadge(){ if(typeof renderPedirCotacao==='function')renderPedirCotacao();
   const b = $('#pedidos-badge'); if(!b) return;
   const n = pedidosNovosCount();
   b.textContent = n;
@@ -3811,13 +3841,18 @@ function sanitizePedido(p){
   const num = v => { const n = Number(v); return Number.isFinite(n) ? n : null; };
   const itens = (Array.isArray(p.itens) ? p.itens : []).slice(0, 200)
     .filter(it => it && typeof it === 'object')
-    .map(it => ({nome: cleanText(it.nome, 300),
+    .map(it => ({id: cleanText(it.id, 80), indice: Math.max(0, Math.min(999, Math.floor(num(it.indice) || 0))),
+      nome: cleanText(it.nome, 300), embalagem: cleanText(it.embalagem, 200), foto: validLinkFoto(it.foto),
+      marca: cleanText(it.marca, 100), foraCatalogo: !!it.foraCatalogo,
+      decisao: ['tenho','indisponivel','similar'].includes(it.decisao) ? it.decisao : '',
+      obsDecisao: cleanText(it.obsDecisao, 200),
+      similar: it.similar && typeof it.similar === 'object' ? {id: cleanText(it.similar.id,80), nome: cleanText(it.similar.nome,300), embalagem: cleanText(it.similar.embalagem,200), foto: validLinkFoto(it.similar.foto), preco: num(it.similar.preco)} : null,
       quantidade: Math.max(0, Math.min(9999, Math.floor(num(it.quantidade) || 0))),
       opcao: it.opcao === 'caixa' || it.opcao === 'unidade' ? it.opcao : null,
       unidades_por_caixa: validUnidadesCaixa(it.unidades_por_caixa),
       quantidade_unidades: Math.max(0, Math.min(999999, Math.floor(num(it.quantidade_unidades) || 0))) || null,
       preco_unitario: num(it.preco_unitario), total: num(it.total)}));
-  return {...p, cliente: cleanText(p.cliente, 200), itens,
+  return {...p, origem: cleanText(p.origem, 40), cliente_whatsapp: cleanText(p.cliente_whatsapp, 30), link_codigo: cleanText(p.link_codigo, 40), cliente: cleanText(p.cliente, 200), itens,
     total: num(p.total) || 0,
     status: ['novo','confirmado','cancelado'].includes(p.status) ? p.status : 'novo'};
 }
@@ -3826,9 +3861,9 @@ function renderPedidos(){
   const miss = $('#pedidos-missing'); if(miss) miss.classList.toggle('hidden', !pedidosMissing);
   document.querySelectorAll('#pedidos-filtros [data-action="pedido-filtro"]').forEach(btn => btn.classList.toggle('accent', btn.dataset.id === pedidosFilter));
   pedidosCache = pedidosCache.map(sanitizePedido).filter(Boolean);
-  const rows = pedidosFilter === 'todos' ? pedidosCache : pedidosCache.filter(p => p.status === pedidosFilter);
+  const basePedidos = pedidosCache.filter(p => p.origem !== 'solicitacao'); const rows = pedidosFilter === 'todos' ? basePedidos : basePedidos.filter(p => p.status === pedidosFilter);
   if(!rows.length){
-    list.innerHTML = '<div class="empty">' + (pedidosCache.length ? 'Nenhum pedido com este status.' : 'Você ainda não tem pedidos. Quando um cliente enviar um pedido pelo link, ele aparece aqui.') + '</div>';
+    list.innerHTML = '<div class="empty">' + (basePedidos.length ? 'Nenhum pedido com este status.' : 'Você ainda não tem pedidos. Quando um cliente enviar um pedido pelo link, ele aparece aqui.') + '</div>';
   } else {
     list.innerHTML = rows.map(p => {
       const itens = Array.isArray(p.itens) ? p.itens : [];
@@ -3949,7 +3984,7 @@ async function sbPullPedidos(){
     if(msg.indexOf('PGRST205') >= 0) pedidosMissing = true;
     /* outro erro (sem rede, tabela sem acesso): mantém o cache, não quebra o sync */
   }
-  renderPedidos();
+  renderPedidos(); renderSolicitacoes();
 }
 /* ---- Relatório simples (Rodada 16) ----
    Calculado só com os dados deste navegador (cotações e pedidos em cache).
@@ -4528,6 +4563,7 @@ function showPage(page){
   if(page === 'catalogos') renderCatalogos();
   if(page === 'promocoes') renderPromocoes();
   if(page === 'pedidos') renderPedidos();
+  if(page === 'solicitacoes') renderSolicitacoes();
   if(page === 'relatorio') renderRelatorio();
   if(page === 'painel'){ renderDraft(); renderProfileBanner(); renderPrimeirosPassos(); renderAssinaturaAviso(); }
   if(page === 'admin') renderAdmin();
@@ -4539,9 +4575,9 @@ function navigate(page, opts){
   /* Administração é só do Diogo: outro vendedor que tentar abrir cai no Painel. */
   if(page === 'admin' && !isDiogo()) page = 'painel';
   if(page === 'backup') page = 'personalizar';
-  if(page === currentPage){ showPage(page); if(page === 'pedidos') sbPullPedidos(); return; }
+  if(page === currentPage){ showPage(page); if(page === 'pedidos' || page === 'solicitacoes') sbPullPedidos(); return; }
   showPage(page);
-  if(page === 'pedidos') sbPullPedidos();
+  if(page === 'pedidos' || page === 'solicitacoes') sbPullPedidos();
   if(opts.push === false) return;
   try{ history.pushState({siPage: page}, ''); }catch(e){}
   navStack.push(page);
@@ -5911,14 +5947,14 @@ function decodeQuote(raw){
     /* Item desconhecido removido não desloca observação nem preço da
        caixa dos demais: ob/pc usam o índice original do link. */
     if(isPlainObj(data.ob)) itens.forEach(it => { const o = cleanText(data.ob[it._idx], 200); if(o) it.obs = o; });
-    itens.forEach(it => {
-      it.precoUnidade = data.pu === 1;
+    const retorno = Array.isArray(data.ret) ? data.ret.slice(0,200).map(r => ({tipo: cleanText(r && r.tipo,20), indice: Number(r && r.indice), original: cleanText(r && r.original,300), obs: cleanText(r && r.obs,200), qtd: Math.max(0,Math.min(9999,Math.floor(Number(r && r.qtd)||0)))})) : [];
+    itens.forEach(it => { it.precoUnidade = data.pu === 1;
       const cx = isPlainObj(data.pc) ? data.pc[it._idx] : null;
       it.precoCaixa = (it.precoUnidade && cx != null) ? validLinkPrice(cx) : (it.precoUnidade ? precoCaixaEfetivo(it.preco, null, it.unidadesPorCaixa) : null);
       delete it._idx;
     });
     /* Links antigos não trazem vendedor: todos são do Diogo. Links novos sempre trazem (generateLink exige os dados). */
-  return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg), frete: validLinkPrice(data.fr) || 0, logo: validLogo(data.l) || sellerLogo(), pedido: decodePedido(data), ...decodeServico(data)};
+  return {v: 2, cliente: cleanText(data.c), validade: typeof data.val === 'string' ? data.val.slice(0, 10) : '', criadaEm: typeof data.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.d) ? data.d : '', vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, itens, tema: THEMES[data.t] ? data.t : 'azul', pagamentos: decodePagamentos(data.pg), frete: validLinkPrice(data.fr) || 0, logo: validLogo(data.l) || sellerLogo(), pedido: decodePedido(data), retorno, ...decodeServico(data)};
   }
   /* Link v1: valida os itens do mesmo jeito; id fora do formato vira 'novo-'. */
   const itens = data.itens.map((it, idx) => {
@@ -7612,7 +7648,7 @@ function renderPersonalizar(){
   const sb = sbConfig();
   const su = $('#sb-url'); if(su) su.value = sb.url;
   const sk = $('#sb-key'); if(sk) sk.value = sb.anonKey;
-  renderSellerPayments();
+  renderSellerPayments(); renderPedirCotacao();
   const sv = servicoSettings();
   const sa = $('#seller-agendamento'); if(sa) sa.checked = sv.agendamento;
   const us = $('#seller-usa-servicos'); if(us) us.checked = usaServicos();
@@ -7910,9 +7946,9 @@ function resetCustomerState(){
      cotação/catálogo/promoção, no erro e ao fechar a prévia. */
   quantities = {}; priceRequests = {}; unitChoices = {}; customerShown = 60;
   customerPayment = null; custSearchTerm = '';
-  ['cust-search', 'cust-nome', 'cust-ag-data', 'cust-ag-hora'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
+  ['cust-search', 'cust-nome', 'cust-whatsapp', 'cust-fora-nome', 'cust-fora-marca', 'cust-fora-qtd', 'cust-ag-data', 'cust-ag-hora'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
   const slots = $('#cust-slots'); if(slots) slots.innerHTML = '';
-  pixBoxAberta = false; pixCodigoAtual = ''; cartaoBoxAberta = false;
+  const pe=$('#cust-pedir-extra'); if(pe)pe.classList.add('hidden'); const rt=$('#cust-retorno'); if(rt){rt.classList.add('hidden');rt.innerHTML='';} const sb=$('#btn-send-order'); if(sb)sb.textContent='Enviar pedido no WhatsApp'; pixBoxAberta = false; pixCodigoAtual = ''; cartaoBoxAberta = false;
   ['cust-pix-box', 'cust-pix-pagar', 'cust-pix-guia', 'cust-cartao-box', 'cust-cartao-pagar', 'cust-cartao-guia'].forEach(id => { const el = document.getElementById(id); if(el) el.classList.add('hidden'); });
   if(customerData) customerData.agendamentoEscolhido = null;
 }
@@ -7992,7 +8028,8 @@ function buildOrderMessage(data, qtys, opts){
 }
 function showQuoteCustomer(data){
   resetCustomerState(); customerData = data;
-  const nfQ = $('#cust-nome-field'); if(nfQ) nfQ.classList.add('hidden');
+  if(data.retorno) data.retorno.forEach(r=>{ if(r.tipo==='tenho'&&r.indice>=0) quantities[r.indice]=r.qtd; });
+  const nfQ = $('#cust-nome-field'); if(nfQ) nfQ.classList.add('hidden'); setTimeout(()=>renderRetornoCliente(),0);
   const vencida = !!(data.validade && data.validade < todayISO());
   if(vencida){ data.vencida = true; data.itens.forEach(it => { it.preco = null; it.precoCaixa = null; }); }
   $('#login-view').classList.add('hidden');
@@ -8272,7 +8309,7 @@ function decodeCatalogo(raw, tipo){
     });
   } else itens.forEach(it => { delete it._promoCents; delete it._caixaCents; it.precoCaixa = null; });
   /* Links antigos não trazem vendedor: todos são do Diogo. Links novos sempre trazem. */
-  return {modo: tipo, nome, geral: !!data.g, itens, vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, tema: THEMES[data.t] ? data.t : 'azul', logo: validLogo(data.l) || sellerLogo(), validade, vencida, pedido: decodePedido(data), cliente: '', pagamentos: tipo === 'promocao' ? decodePagamentos(data.pg) : null, ...decodeServico(data)};
+  return {modo: tipo, nome, geral: !!data.g, pedirCotacao: data.pcot === 1, pedirCotacaoOff: data.pcotOff === 1, itens, vendedor: cleanText(data.s, 100) || 'Festpan — Diogo', whatsapp: digits(data.w || '') || DIOGO_WHATSAPP, tema: THEMES[data.t] ? data.t : 'azul', logo: validLogo(data.l) || sellerLogo(), validade, vencida, pedido: decodePedido(data), cliente: '', pagamentos: tipo === 'promocao' ? decodePagamentos(data.pg) : null, ...decodeServico(data)};
 }
 function loadCatalogo(tipo, raw){
   try{
@@ -8287,13 +8324,23 @@ function loadCatalogo(tipo, raw){
     $('#cust-error').classList.add('hidden');
     $('#cust-summary').classList.remove('hidden');
     const isPromo = data.modo === 'promocao';
-    $('#cust-eyebrow').textContent = isPromo ? 'Promoção' : 'Catálogo';
+    if(data.pedirCotacaoOff){
+      $('#cust-eyebrow').textContent='Pedir cotação';
+      $('#cust-title').textContent='Solicitação pausada';
+      $('#cust-subtitle').textContent=(data.vendedor||sellerName())+' · WhatsApp '+formatPhone(data.whatsapp||sellerWhatsapp());
+      $('#cust-instruction').textContent='Esta loja não está recebendo solicitação de cotação no momento. Chame no WhatsApp para pedir seu orçamento.';
+      $('#cust-products').innerHTML=''; $('#cust-summary').classList.add('hidden');
+      const nfOff=$('#cust-nome-field'); if(nfOff)nfOff.classList.add('hidden');
+      const sfOff=$('#cust-search-field'); if(sfOff)sfOff.classList.add('hidden');
+      return true;
+    }
+    $('#cust-eyebrow').textContent = data.pedirCotacao ? 'Pedir cotação' : (isPromo ? 'Promoção' : 'Catálogo');
     const nf = $('#cust-nome-field'); if(nf) nf.classList.remove('hidden');
-    $('#cust-title').textContent = (isPromo ? 'Promoção — ' : 'Catálogo — ') + data.nome;
+    $('#cust-title').textContent = data.pedirCotacao ? 'Monte sua solicitação' : ((isPromo ? 'Promoção — ' : 'Catálogo — ') + data.nome);
     $('#cust-subtitle').textContent = (data.vendedor || sellerName()) + ' · WhatsApp ' + formatPhone(data.whatsapp || sellerWhatsapp());
     $('#cust-instruction').textContent = isPromo
       ? (data.vencida ? 'Esta promoção encerrou em ' + fmtDate(data.validade) + '. Os preços abaixo não valem mais — marque "quero saber o preço" para pedir o valor atual.' : 'Preços promocionais válidos até ' + fmtDate(data.validade) + '. Digite a quantidade e envie o pedido no WhatsApp.')
-      : 'Digite a quantidade do que você quer pedir ou marque "quero saber o preço". Os produtos não têm preço na lista — o vendedor confirma o valor.';
+      : data.pedirCotacao ? 'Busque no catálogo, coloque as quantidades e envie. O vendedor precifica e devolve no link para você confirmar. Não achou? Peça mesmo assim no fim da página.' : 'Digite a quantidade do que você quer pedir ou marque "quero saber o preço". Os produtos não têm preço na lista — o vendedor confirma o valor.';
     const cf = $('#cust-footer'); if(cf) cf.innerHTML = esc((isPromo ? 'Promoção · ' : 'Catálogo · ') + (data.vendedor || sellerName())) + '<br>Seus dados neste pedido vão só para o vendedor, para atender você. <button type="button" class="btn ghost small" data-action="termos">Privacidade</button>';
     const cl = $('#cust-logo');
     if(cl){
@@ -8304,6 +8351,8 @@ function loadCatalogo(tipo, raw){
     const tr = $('#cust-total-row'); if(tr) tr.classList.toggle('hidden', !isPromo || !!data.vencida);
     if(isPromo && !data.vencida && data.pagamentos) renderCustomerPayments();
     else $('#cust-payments').classList.add('hidden');
+    const pe2=$('#cust-pedir-extra'); if(pe2)pe2.classList.toggle('hidden',!data.pedirCotacao);
+    const sendBtn=$('#btn-send-order'); if(sendBtn)sendBtn.textContent=data.pedirCotacao?'Enviar solicitação no WhatsApp':'Enviar pedido no WhatsApp';
     renderCustomerItems();
     renderCustomerServico();
     if(!data.itens.length){
@@ -8855,6 +8904,172 @@ function sendWhatsApp(){
   const msg = isCat ? buildOrderMessage(customerData, quantities, {priceRequests: reqIdx, choices: unitChoices, hideTotal: customerData.modo === 'catalogo' || !!customerData.vencida}) : buildOrderMessage(customerData, quantities, {choices: unitChoices, hideTotal: !!customerData.vencida});
   location.href = 'https://wa.me/' + (waNumber(customerData.whatsapp) || sellerWhatsapp()) + '?text=' + encodeURIComponent(msg);
 }
+
+/* ===== Rodada 92: Pedir cotação (interruptor no Personalizar) =====
+   Reaproveita tipos já validados no servidor: link fixo é catálogo sem
+   preço (pcot=1), solicitação é pedido sem preço origem=solicitacao e
+   retorno é cotação precificada fotografada. Nenhum preço do cliente. */
+function pedirCotacaoLigado(){ return !!(db.settings && db.settings.pedirCotacao); }
+function pedirCotacaoUrl(){ const c=db.settings&&db.settings.pedirCotacaoCode; return c?shortUrl(c):''; }
+function renderPedirCotacao(){
+  const on=pedirCotacaoLigado();
+  const cb=$('#seller-pedir-cotacao'); if(cb) cb.checked=on;
+  const box=$('#pedir-cotacao-box'); if(box) box.classList.toggle('hidden',!on);
+  const inp=$('#pedir-cotacao-link'); if(inp) inp.value=pedirCotacaoUrl();
+  const tab=$('#tab-solicitacoes'); if(tab) tab.classList.toggle('hidden',!on);
+  const badge=$('#solicitacoes-badge'); const n=solicitacoesCache().filter(x=>x.status==='novo').length;
+  if(badge){ badge.textContent=n; badge.classList.toggle('hidden',!on||!n); }
+}
+async function pedirCotacaoPayload(off){
+  const lista={geral:true,nome:'Pedir cotação',itens:[]};
+  const data=buildCatalogoData(lista,'catalogo');
+  data.pcot=1; if(off) data.pcotOff=1; else delete data.pcotOff;
+  return data;
+}
+async function atualizarLinkPedirCotacao(off){
+  if(!sbSession||!sbReady()||!sbUserId()){ toast('Entre na sua conta para ligar o Pedir cotação: o link fixo precisa ficar guardado no servidor.',true); return false; }
+  if(!sellerDataOk()) return false;
+  const restantes=await subirFotosPendentes(db.products||[]);
+  if(restantes) toast(restantes+' foto(s) do aparelho não subiram e não vão aparecer no link.',true);
+  const data=await pedirCotacaoPayload(off);
+  const code=db.settings.pedirCotacaoCode||'';
+  try{
+    if(code){
+      const rows=await sbRest('links_curtos',{method:'PATCH',query:'code=eq.'+encodeURIComponent(code)+'&owner_id=eq.'+encodeURIComponent(sbDataOwnerId())+filtroLoja(),prefer:'return=representation',body:{payload:data,tipo:'catalogo'}});
+      if(Array.isArray(rows)&&rows.length) return true;
+    }
+    const novo=await saveShortLink(data,'catalogo');
+    if(!novo) throw new Error('sem link');
+    db.settings.pedirCotacaoCode=novo; saveDb(); return true;
+  }catch(e){ toast('Não foi possível atualizar o link de pedir cotação agora. Confira a conexão e tente de novo.',true); return false; }
+}
+async function onPedirCotacaoChange(el){
+  db.settings=db.settings||{};
+  const ligar=!!el.checked;
+  if(ligar && !podeGerarLinkNovo()){ el.checked=false; return; }
+  const ok=await atualizarLinkPedirCotacao(!ligar);
+  if(!ok){ el.checked=pedirCotacaoLigado(); renderPedirCotacao(); return; }
+  db.settings.pedirCotacao=ligar; saveDb(); renderPedirCotacao(); renderSolicitacoes();
+  toast(ligar?'Pedir cotação ligado. Copie o link fixo ou baixe o QR do balcão.':'Pedir cotação desligado. Quem abrir o link verá aviso claro.');
+  if(typeof sbSync==='function') sbSync();
+}
+function renderSolicitacoes(){
+  renderPedirCotacao();
+  const list=$('#solicitacoes-list'); if(!list) return;
+  const rows=solicitacoesCache();
+  if(!rows.length){ list.innerHTML='<div class="empty">Nenhuma solicitação ainda. Compartilhe seu link fixo na bio, no Status ou no QR do balcão.</div>'; return; }
+  list.innerHTML=rows.map(sol=>{
+    const itens=sol.itens||[];
+    return '<div class="panel" style="margin:0 0 14px"><h2>'+esc(sol.cliente||'Cliente')+'</h2>'+
+    '<p class="small muted" style="margin:4px 0 10px">'+esc(sol.cliente_whatsapp?formatPhone(sol.cliente_whatsapp):'')+' · '+itens.length+' item(ns) · '+esc(sol.status==='confirmado'?'retorno enviado':'aguardando preço')+'</p>'+
+    itens.map((it,i)=>{
+      const dec=it.decisao||'tenho';
+      const preco=dec==='similar'?(it.similar&&it.similar.preco):it.preco_unitario;
+      return '<div class="link-box" style="margin:0 0 10px"><strong>'+esc(it.nome)+'</strong>'+(it.marca?' <span class="muted">· '+esc(it.marca)+'</span>':'')+(it.foraCatalogo?' <span class="badge">fora do catálogo</span>':'')+
+      '<div class="small muted">Quantidade: '+it.quantidade+(it.embalagem?' · '+esc(it.embalagem):'')+'</div>'+
+      '<div class="btn-row" style="margin-top:8px">'+
+      ['tenho','indisponivel','similar'].map(d=>'<button class="btn small '+(dec===d?'':'secondary')+'" data-action="sol-decisao" data-id="'+esc(sol.id)+'" data-idx="'+i+'" data-dec="'+d+'">'+({tenho:'Tenho',indisponivel:'Indisponível',similar:'Tenho similar'})[d]+'</button>').join('')+'</div>'+
+      (dec!=='indisponivel'?'<div class="field" style="margin-top:8px"><label>Preço unitário (R$)</label><input inputmode="decimal" value="'+(preco!=null?String(preco).replace('.',','):'')+'" data-change="sol-preco" data-id="'+esc(sol.id)+'" data-idx="'+i+'" placeholder="0,00"></div>':'')+
+      (dec==='similar'?'<div class="field"><label>Produto similar do seu catálogo</label><select data-change="sol-similar" data-id="'+esc(sol.id)+'" data-idx="'+i+'"><option value="">Escolha o substituto</option>'+(db.products||[]).map(pr=>'<option value="'+esc(pr.id)+'"'+(it.similar&&String(it.similar.id)===String(pr.id)?' selected':'')+'>'+esc(pr.nome)+(pr.embalagem?' · '+esc(pr.embalagem):'')+'</option>').join('')+'</select></div>':'')+
+      '<div class="field"><label>'+(dec==='indisponivel'?'Observação para o cliente (opcional)':dec==='similar'?'Por que esse similar serve (opcional)':'Observação (opcional)')+'</label><input maxlength="200" value="'+esc(it.obsDecisao||'')+'" data-change="sol-obs" data-id="'+esc(sol.id)+'" data-idx="'+i+'"></div>'+
+      '</div>';
+    }).join('')+
+    '<div class="btn-row"><button class="btn" data-action="sol-gerar-retorno" data-id="'+esc(sol.id)+'">Gerar link de retorno</button>'+
+    (sol.cliente_whatsapp?'<button class="btn secondary" data-action="sol-whatsapp" data-id="'+esc(sol.id)+'">Chamar no WhatsApp</button>':'')+'</div>'+
+    '<div id="sol-retorno-'+esc(sol.id)+'"></div></div>';
+  }).join('');
+}
+function solById(id){ return solicitacoesCache().find(x=>String(x.id)===String(id)); }
+async function salvarSolicitacao(sol){
+  try{ await sbRest('pedidos',{method:'PATCH',query:'id=eq.'+encodeURIComponent(sol.id)+'&owner_id=eq.'+encodeURIComponent(sbDataOwnerId()||'')+filtroLoja(),prefer:'return=minimal',body:{itens:sol.itens,status:sol.status}}); }
+  catch(e){ toast('Não foi possível guardar essa decisão no servidor agora.',true); }
+  try{ localStorage.setItem(PEDIDOS_KEY,JSON.stringify(pedidosCache)); }catch(e){}
+}
+async function solDecisao(id,idx,dec){ const sol=solById(id); if(!sol||!sol.itens[idx])return; sol.itens[idx].decisao=dec; renderSolicitacoes(); await salvarSolicitacao(sol); }
+async function solCampo(el){
+  const sol=solById(el.dataset.id); const idx=Number(el.dataset.idx); if(!sol||!sol.itens[idx])return;
+  const it=sol.itens[idx]; const dec=it.decisao||'tenho';
+  if(el.dataset.change==='sol-preco'){
+    const v=Number(String(el.value).replace(/[^0-9,.-]/g,'').replace('.','').replace(',','.')); const preco=(v!=null&&v>0)?Math.round(v*100)/100:null;
+    if(dec==='similar'){ it.similar=it.similar||{}; it.similar.preco=preco; } else it.preco_unitario=preco;
+  }else if(el.dataset.change==='sol-similar'){
+    const pr=findProduct(el.value); if(pr) it.similar={id:String(pr.id),nome:pr.nome,embalagem:pr.embalagem||'',foto:validLinkFoto(pr.foto||''),preco:it.similar?it.similar.preco:null};
+  }else if(el.dataset.change==='sol-obs'){ it.obsDecisao=el.value.slice(0,200); }
+  await salvarSolicitacao(sol);
+}
+async function gerarRetornoSolicitacao(id){
+  const sol=solById(id); if(!sol)return;
+  if(!podeGerarLinkNovo())return;
+  const itens=[],ret=[];
+  for(const it of sol.itens){
+    const dec=it.decisao||'tenho';
+    if(dec==='indisponivel'){ ret.push({tipo:'indisponivel',indice:-1,original:it.nome,obs:it.obsDecisao||'',qtd:it.quantidade}); continue; }
+    if(dec==='similar'){
+      if(!it.similar||!it.similar.nome){ toast('Escolha o produto similar de “'+it.nome+'”.',true); return; }
+      if(!(it.similar.preco>0)){ toast('Coloque o preço do similar de “'+it.nome+'”.',true); return; }
+      const idx=itens.length;
+      itens.push({id:String(it.similar.id||('sim-'+idx)),n:it.similar.nome,e:it.similar.embalagem||'',f:validLinkFoto(it.similar.foto||''),p:Math.round(it.similar.preco*100)});
+      ret.push({tipo:'similar',indice:idx,original:it.nome,obs:it.obsDecisao||'',qtd:it.quantidade});
+    }else{
+      if(!(it.preco_unitario>0)){ toast('Coloque o preço de “'+it.nome+'” ou marque indisponível/similar.',true); return; }
+      const idx=itens.length;
+      itens.push({id:String(it.id||('item-'+idx)),n:it.nome,e:it.embalagem||'',f:validLinkFoto(it.foto||''),p:Math.round(it.preco_unitario*100)});
+      ret.push({tipo:'tenho',indice:idx,original:it.nome,obs:it.obsDecisao||'',qtd:it.quantidade});
+    }
+  }
+  if(!itens.length){ toast('Todos os itens estão indisponíveis: chame o cliente no WhatsApp para avisar.',true); return; }
+  const data={v:2,c:sol.cliente||'',d:todayISO(),s:sellerName(),w:sellerWhatsapp(),pu:1,itens,ret,pg:pagamentosPayload(sellerPagamentos(),false)};
+  const tema=temaAtual(); if(tema!=='azul')data.t=tema;
+  const lg=sellerLogo(); if(lg&&/^https:\/\//i.test(lg))data.l=lg;
+  if(sbSession&&sbReady()){ const ref=sbProjectRef(); if(sbUserId()&&ref){ data.o=sbDataOwnerId(); data.k=sbConfig().anonKey; data.u=ref; if(lojaAtivaId()!=='principal')data.loja=lojaAtivaId(); } }
+  const url=await shortLinkFor(data,'cotacao','');
+  if(!url)return;
+  sol.status='confirmado'; await salvarSolicitacao(sol); renderSolicitacoes();
+  const box=document.getElementById('sol-retorno-'+sol.id);
+  const msg='Oi'+(sol.cliente?', '+sol.cliente:'')+'! Precifiquei sua solicitação. Confere aqui, aceita ou recusa a troca se tiver, e confirma o pedido: '+url;
+  if(box) box.innerHTML='<div class="link-box" style="margin-top:10px"><strong>Link de retorno pronto</strong><p class="small" style="word-break:break-all">'+esc(url)+'</p><div class="btn-row"><button class="btn small" data-action="sol-copiar-retorno" data-link="'+esc(url)+'">Copiar link</button>'+(sol.cliente_whatsapp?'<a class="btn success small" target="_blank" rel="noopener" href="https://wa.me/'+digits(sol.cliente_whatsapp)+'?text='+encodeURIComponent(msg)+'">Enviar no WhatsApp do cliente</a>':'')+'</div></div>';
+  toast('Link de retorno gerado.');
+}
+function renderRetornoCliente(){
+  const box=$('#cust-retorno'); if(!box)return;
+  const ret=customerData&&customerData.retorno;
+  if(!ret||!ret.length){ box.classList.add('hidden'); box.innerHTML=''; return; }
+  box.classList.remove('hidden');
+  box.innerHTML='<div class="panel"><h2>Resposta da sua solicitação</h2>'+ret.map(r=>{
+    if(r.tipo==='indisponivel') return '<div class="link-box" style="margin:0 0 10px"><strong>'+esc(r.original)+'</strong><div>Indisponível no momento.</div>'+(r.obs?'<div class="small muted">'+esc(r.obs)+'</div>':'')+'</div>';
+    if(r.tipo==='similar'){ const it=customerData.itens[r.indice]; const aceito=(quantities[r.indice]||0)>0;
+      return '<div class="link-box" style="margin:0 0 10px"><div class="small muted">Você pediu: '+esc(r.original)+' · indisponível</div><strong>Sugestão: '+esc(it?it.nome:'')+'</strong>'+(it&&it.preco!=null?'<div>'+money(it.preco)+' · quantidade '+r.qtd+'</div>':'')+(r.obs?'<div class="small muted">'+esc(r.obs)+'</div>':'')+'<div class="btn-row" style="margin-top:8px"><button class="btn small '+(aceito?'':'secondary')+'" data-action="ret-similar" data-idx="'+r.indice+'" data-qtd="'+r.qtd+'" data-aceitar="1">Aceitar troca</button><button class="btn small '+(!aceito?'':'secondary')+'" data-action="ret-similar" data-idx="'+r.indice+'" data-qtd="'+r.qtd+'" data-aceitar="0">Recusar</button></div></div>'; }
+    return '';
+  }).join('')+'</div>';
+}
+async function enviarSolicitacaoCotacao(){
+  if(previewMode){ toast('Isto é só a prévia: a solicitação não é enviada daqui.',true); return; }
+  const nome=(($('#cust-nome')||{}).value||'').trim().slice(0,100);
+  const wa=digits((($('#cust-whatsapp')||{}).value)||'');
+  if(!nome){ toast('Coloque seu nome para o vendedor saber quem pediu.',true); return; }
+  if(wa.length<10){ toast('Coloque seu WhatsApp com DDD para receber a cotação precificada.',true); return; }
+  const itens=customerData.itens.map((p,i)=>({p,q:quantities[i]||0,i})).filter(x=>x.q>0).map(x=>({id:String(x.p.id||''),indice:x.i,nome:cleanText(x.p.nome,300),embalagem:cleanText(x.p.embalagem,200),foto:validLinkFoto(x.p.foto||''),quantidade:x.q,preco_base:null,preco_unitario:null,total:null,decisao:'tenho'}));
+  const foraNome=(($('#cust-fora-nome')||{}).value||'').trim().slice(0,200);
+  const foraMarca=(($('#cust-fora-marca')||{}).value||'').trim().slice(0,100);
+  const foraQtd=Math.max(0,Math.min(9999,Math.floor(Number((($('#cust-fora-qtd')||{}).value)||0))));
+  if(foraNome&&foraQtd>0) itens.push({id:'fora-'+Date.now(),indice:itens.length,nome:foraNome,embalagem:'',foto:'',marca:foraMarca,foraCatalogo:true,quantidade:foraQtd,preco_base:null,preco_unitario:null,total:null,decisao:'tenho'});
+  else if(foraNome||foraQtd>0){ toast('Para pedir item fora da lista, coloque nome e quantidade.',true); return; }
+  if(!itens.length){ toast('Marque a quantidade de pelo menos um produto ou peça um item fora da lista.',true); return; }
+  if(itens.length>100){ toast('Solicitação muito grande: envie em duas partes.',true); return; }
+  const pd=customerData.pedido;
+  if(pd){
+    const body={id:(window.crypto&&crypto.randomUUID)?crypto.randomUUID():undefined,owner_id:pd.owner,cotacao_id:null,cliente:nome,cliente_whatsapp:wa,itens,total:0,pagamento:null,pagamento_detalhe:'Solicitação de cotação',origem:'solicitacao',link_codigo:customerData.linkCodigo||null,...(pd.loja&&pd.loja!=='principal'?{loja_id:pd.loja}:{})};
+    try{
+      const r=await fetch('https://'+pd.ref+'.supabase.co/rest/v1/pedidos',{method:'POST',headers:{'apikey':pd.key,'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify(body)});
+      if(!r.ok) toast('Sua solicitação vai pelo WhatsApp, mas não foi guardada no painel agora.',true);
+    }catch(e){ toast('Sua solicitação vai pelo WhatsApp, mas não foi guardada no painel agora.',true); }
+  }
+  const lines=['Solicitação de cotação — '+cleanText(customerData.vendedor,100),'Nome: '+nome,'WhatsApp: '+formatPhone(wa),''];
+  itens.forEach(it=>{ lines.push(it.nome+(it.marca?' · '+it.marca:'')+(it.foraCatalogo?' (não achei na lista)':''),'Quantidade: '+it.quantidade,''); });
+  lines.push('Pode precificar e me devolver no link para eu confirmar?');
+  location.href='https://wa.me/'+(waNumber(customerData.whatsapp)||sellerWhatsapp())+'?text='+encodeURIComponent(lines.join('\n'));
+}
+
 /* ---- eventos delegados (correção C-1) ----
    Não há mais handler inline no HTML: clique, mudança e digitação passam por
    estes ouvintes e carregam a ação em data-action / data-change / data-input.
@@ -8919,7 +9134,15 @@ document.addEventListener('click', e => {
     case 'use-logo-url': useLogoUrl(); break;
     case 'pick-logo-file': pickLogoFile(); break;
     case 'remove-logo': removeLogo(); break;
-    case 'send-order': sendWhatsApp(); break;
+    case 'send-order': if(customerData&&customerData.pedirCotacao) enviarSolicitacaoCotacao(); else sendWhatsApp(); break;
+    case 'pedir-cotacao-copiar': { const u=pedirCotacaoUrl(); if(u&&navigator.clipboard) navigator.clipboard.writeText(u).then(()=>toast('Link copiado.')); break; }
+    case 'pedir-cotacao-qr': { const u=pedirCotacaoUrl(); if(u) abrirQrBalcao(u,'Pedir cotação'); break; }
+    case 'pedir-cotacao-atualizar': atualizarLinkPedirCotacao(false).then(ok=>{ if(ok){ renderPedirCotacao(); toast('Catálogo do link atualizado.'); } }); break;
+    case 'sol-decisao': solDecisao(id,Number(el.dataset.idx),el.dataset.dec); break;
+    case 'sol-gerar-retorno': gerarRetornoSolicitacao(id); break;
+    case 'sol-copiar-retorno': if(navigator.clipboard) navigator.clipboard.writeText(el.dataset.link||'').then(()=>toast('Link de retorno copiado.')); break;
+    case 'sol-whatsapp': { const sol=solById(id); if(sol&&sol.cliente_whatsapp) window.open('https://wa.me/'+digits(sol.cliente_whatsapp),'_blank'); break; }
+    case 'ret-similar': { const idx=Number(el.dataset.idx); quantities[idx]=el.dataset.aceitar==='1'?Number(el.dataset.qtd||0):0; renderCustomerItems(); renderRetornoCliente(); if(typeof updateCustomerTotal==='function')updateCustomerTotal(); break; }
     case 'copy-pix': { const chave = customerData && customerData.pagamentos && customerData.pagamentos.chavePix;
       if(chave){ if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(chave).then(() => toast('Chave Pix copiada.')).catch(() => prompt('Copie a chave Pix:', chave)); else prompt('Copie a chave Pix:', chave); } break; }
     case 'pix-pagar': abrirPixBox(); break;
@@ -9049,6 +9272,8 @@ document.addEventListener('change', e => {
     saveDb(); renderPersonalizar(); renderDraft();
     toast(el.checked ? 'Serviços ligados. A chavinha Quantidade/Marcar aparece nos itens.' : 'Serviços desligados. O aplicativo fica só para produtos.');
   }
+  else if(el.dataset.change === 'pedir-cotacao') onPedirCotacaoChange(el);
+  else if(['sol-preco','sol-similar','sol-obs'].includes(el.dataset.change)) solCampo(el);
   else if(el.dataset.change === 'usa-agendamento') updateServicoCampos();
   else if(el.dataset.change === 'draft-price') setDraftPrice(el.dataset.id, el.value);
   else if(el.dataset.change === 'draft-nome') setDraftNome(el.dataset.id, el.value);
