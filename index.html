@@ -417,7 +417,7 @@ body{font-size:16px;letter-spacing:-.01em}
   <button class="tab hidden" id="tab-fotos" data-page="fotos" data-action="navigate" data-page="fotos">Fotos faltando</button>
   <button class="tab" data-page="clientes" data-action="navigate" data-page="clientes">Clientes</button>
   <button class="tab" data-page="cotacoes" data-action="navigate" data-page="cotacoes">Minhas cotações</button>
-  <button class="tab" id="tab-solicitacoes" data-page="solicitacoes" data-action="navigate" data-page="solicitacoes">Solicitações <span id="solicitacoes-badge" class="badge hidden">0</span></button>
+  <button class="tab" id="tab-pedir-cotacao" data-page="pedir-cotacao" data-action="navigate" data-page="pedir-cotacao">Pedir cotação <span id="solicitacoes-badge" class="badge hidden">0</span></button>
   <button class="tab" data-page="pedidos" data-action="navigate" data-page="pedidos">Pedidos <span id="pedidos-badge" class="badge hidden">0</span></button>
   <button class="tab" data-page="relatorio" data-action="navigate" data-page="relatorio">Relatório</button>
   <button class="tab" data-action="ver-equipe">Equipe</button>
@@ -623,9 +623,22 @@ body{font-size:16px;letter-spacing:-.01em}
   </div>
 </section>
 
-<section id="page-solicitacoes" class="page hidden">
-  <div class="page-head"><div class="eyebrow">Pedir cotação</div><h1>Solicitações</h1><p class="muted" style="margin:0">Caixa de entrada das solicitações do seu link fixo. Toque em Precificar no Painel: abre preenchido com produtos e quantidades do cliente, você só coloca os preços.</p></div>
-  <div class="panel"><div id="solicitacoes-list"></div></div>
+<section id="page-pedir-cotacao" class="page hidden">
+  <div class="page-head"><div class="eyebrow">Pedir cotação</div><h1>Cliente pede, você precifica</h1><p class="muted" style="margin:0">Link fixo para bio, Status, QR do balcão e cliente novo: ele marca o que quer comprar e o que só quer saber o preço, e a solicitação chega aqui e no seu WhatsApp <strong>com o link para abrir o Painel já preenchido</strong> — você só coloca os preços, marca indisponível ou oferece similar, e ele aprova item a item.</p></div>
+  <div class="panel"><h2>Receber solicitação de cotação</h2>
+    <label class="switch-row"><span class="sw-text"><strong>Receber solicitação de cotação</strong>
+      <span class="small muted">Desligado, o link para de receber e quem abrir o link antigo vê aviso claro. Esta aba continua visível para você ligar quando quiser, e as solicitações já recebidas ficam guardadas abaixo. Pedidos e links já enviados não mudam.</span></span>
+      <span class="switch"><input type="checkbox" id="seller-pedir-cotacao" data-change="pedir-cotacao"><span class="track"></span></span></label>
+    <div id="pedir-cotacao-box" class="hidden">
+      <div class="field" style="margin-top:10px"><label for="pedir-cotacao-link">Seu link fixo de pedir cotação</label><input id="pedir-cotacao-link" readonly></div>
+      <div class="btn-row"><button class="btn success small" data-action="pedir-cotacao-whatsapp">Enviar pelo WhatsApp</button><button class="btn secondary small" data-action="pedir-cotacao-copiar">Copiar link</button><button class="btn secondary small" data-action="pedir-cotacao-qr">QR Code para o balcão</button><button class="btn ghost small" data-action="pedir-cotacao-atualizar">Atualizar catálogo do link</button></div>
+      <p class="small muted" style="margin:10px 0 0">Mensagem pronta: “Para agilizar sua cotação, entra nesse link, marca o que você precisa e me envia. Eu te devolvo precificado no mesmo link para você confirmar.”</p>
+    </div>
+  </div>
+  <div class="panel"><h2>Solicitações recebidas</h2>
+    <p class="muted small" style="margin:6px 0 12px">Caixa de entrada do seu link fixo: pendentes e histórico. Toque em Precificar no Painel: abre preenchido com produtos e quantidades do cliente, você só coloca os preços.</p>
+    <div id="solicitacoes-list"></div>
+  </div>
 </section>
 
 <section id="page-relatorio" class="page hidden">
@@ -669,15 +682,8 @@ body{font-size:16px;letter-spacing:-.01em}
     <div class="link-box" style="margin-top:0"><p class="small" id="custom-preview-promocao" style="margin:0;white-space:pre-line"></p></div>
   </div>
   <div class="panel"><h2>Pedir cotação</h2>
-    <p class="muted small" style="margin:6px 0 12px">Link fixo para bio, Status, QR do balcão e cliente novo: ele marca produtos e quantidades no seu catálogo, pode pedir item que não achou, e a solicitação chega na aba Solicitações e no seu WhatsApp <strong>com o link para abrir o Painel já preenchido</strong> — você só coloca os preços, marca indisponível ou oferece similar, e ele aprova item a item. Você precifica, marca indisponível ou oferece similar, e ele aprova item a item.</p>
-    <label class="switch-row"><span class="sw-text"><strong>Receber solicitação de cotação</strong>
-      <span class="small muted">Desligado, o link para de receber e quem abrir o link antigo vê aviso claro. A aba Solicitações continua visível para você ligar quando quiser. Pedidos e links já enviados não mudam.</span></span>
-      <span class="switch"><input type="checkbox" id="seller-pedir-cotacao" data-change="pedir-cotacao"><span class="track"></span></span></label>
-    <div id="pedir-cotacao-box" class="hidden">
-      <div class="field" style="margin-top:10px"><label for="pedir-cotacao-link">Seu link fixo de pedir cotação</label><input id="pedir-cotacao-link" readonly></div>
-      <div class="btn-row"><button class="btn success small" data-action="pedir-cotacao-whatsapp">Enviar pelo WhatsApp</button><button class="btn secondary small" data-action="pedir-cotacao-copiar">Copiar link</button><button class="btn secondary small" data-action="pedir-cotacao-qr">QR Code para o balcão</button><button class="btn ghost small" data-action="pedir-cotacao-atualizar">Atualizar catálogo do link</button></div>
-      <p class="small muted" style="margin:10px 0 0">Mensagem pronta: “Para agilizar sua cotação, entra nesse link, marca o que você precisa e me envia. Eu te devolvo precificado no mesmo link para você confirmar.”</p>
-    </div>
+    <p class="muted small" style="margin:6px 0 12px">O link fixo para o cliente pedir cotação, o botão de enviar pelo WhatsApp, o QR do balcão e as solicitações recebidas moram na aba própria, sem rolar esta tela.</p>
+    <div class="btn-row"><button class="btn secondary" data-action="navigate" data-page="pedir-cotacao">Abrir a aba Pedir cotação</button></div>
   </div>
   <div class="panel"><h2>Minhas lojas</h2>
     <p class="muted small" style="margin:6px 0 12px">Trabalha com mais de um segmento? Cada loja tem nome, logo, tema, WhatsApp, catálogo, clientes, cotações, promoções e pedidos próprios — nada se mistura. A primeira loja está no seu plano; cada loja extra custa <strong>+R$ 29/mês</strong> na mesma assinatura. Na degustação de 7 dias você já pode testar a segunda loja.</p>
@@ -4649,7 +4655,7 @@ function showPage(page){
   if(page === 'catalogos') renderCatalogos();
   if(page === 'promocoes') renderPromocoes();
   if(page === 'pedidos') renderPedidos();
-  if(page === 'solicitacoes') renderSolicitacoes();
+  if(page === 'pedir-cotacao') renderSolicitacoes();
   if(page === 'relatorio') renderRelatorio();
   if(page === 'painel'){ renderDraft(); renderProfileBanner(); renderPrimeirosPassos(); renderAssinaturaAviso(); }
   if(page === 'admin') renderAdmin();
@@ -4661,9 +4667,10 @@ function navigate(page, opts){
   /* Administração é só do Diogo: outro vendedor que tentar abrir cai no Painel. */
   if(page === 'admin' && !isDiogo()) page = 'painel';
   if(page === 'backup') page = 'personalizar';
-  if(page === currentPage){ showPage(page); if(page === 'pedidos' || page === 'solicitacoes') sbPullPedidos(); return; }
+  if(page === 'solicitacoes') page = 'pedir-cotacao';
+  if(page === currentPage){ showPage(page); if(page === 'pedidos' || page === 'pedir-cotacao') sbPullPedidos(); return; }
   showPage(page);
-  if(page === 'pedidos' || page === 'solicitacoes') sbPullPedidos();
+  if(page === 'pedidos' || page === 'pedir-cotacao') sbPullPedidos();
   if(opts.push === false) return;
   try{ history.pushState({siPage: page}, ''); }catch(e){}
   navStack.push(page);
@@ -9028,7 +9035,7 @@ function sendWhatsApp(){
   location.href = 'https://wa.me/' + (waNumber(customerData.whatsapp) || sellerWhatsapp()) + '?text=' + encodeURIComponent(msg);
 }
 
-/* ===== Rodada 92: Pedir cotação (interruptor no Personalizar) =====
+/* ===== Rodada 92: Pedir cotação (aba própria desde a Rodada 99) =====
    Reaproveita tipos já validados no servidor: link fixo é catálogo sem
    preço (pcot=1), solicitação é pedido sem preço origem=solicitacao e
    retorno é cotação precificada fotografada. Nenhum preço do cliente. */
@@ -9039,9 +9046,9 @@ function renderPedirCotacao(){
   const cb=$('#seller-pedir-cotacao'); if(cb) cb.checked=on;
   const box=$('#pedir-cotacao-box'); if(box) box.classList.toggle('hidden',!on);
   const inp=$('#pedir-cotacao-link'); if(inp) inp.value=pedirCotacaoUrl();
-  const tab=$('#tab-solicitacoes'); if(tab) tab.classList.remove('hidden');
+  const tab=$('#tab-pedir-cotacao'); if(tab) tab.classList.remove('hidden');
   const badge=$('#solicitacoes-badge'); const n=solicitacoesCache().filter(x=>x.status==='novo').length;
-  if(badge){ badge.textContent=n; badge.classList.toggle('hidden',!on||!n); }
+  if(badge){ badge.textContent=n; badge.classList.toggle('hidden',!n); }
 }
 async function pedirCotacaoPayload(off){
   const lista={geral:true,nome:'Pedir cotação',itens:[]};
@@ -9086,9 +9093,9 @@ function renderSolicitacoes(){
   renderPedirCotacao();
   const list=$('#solicitacoes-list'); if(!list) return;
   const rows=solicitacoesCache();
-  if(!pedirCotacaoLigado() && !rows.length){ list.innerHTML='<div class="empty"><strong>Pedir cotação desligado.</strong><br>Para o cliente montar a solicitação pelo seu link fixo, ligue o interruptor em Personalizar.<div class="btn-row" style="justify-content:center;margin-top:12px"><button class="btn" data-action="navigate" data-page="personalizar">Ligar em Personalizar</button></div></div>'; return; }
+  if(!pedirCotacaoLigado() && !rows.length){ list.innerHTML='<div class="empty"><strong>Pedir cotação desligado.</strong><br>Para o cliente montar a solicitação pelo seu link fixo, ligue o interruptor aqui em cima, nesta aba.<div class="btn-row" style="justify-content:center;margin-top:12px"><button class="btn" data-action="pedir-cotacao-ligar">Ligar agora</button></div></div>'; return; }
   if(!rows.length){ list.innerHTML='<div class="empty">Nenhuma solicitação ainda. Compartilhe seu link fixo na bio, no Status ou no QR do balcão.</div>'; return; }
-  list.innerHTML=rows.map(sol=>{
+  list.innerHTML=(!pedirCotacaoLigado()?'<div class="empty" style="margin-bottom:14px"><strong>Pedir cotação desligado.</strong> O link não recebe solicitação nova; o histórico abaixo continua guardado.<div class="btn-row" style="justify-content:center;margin-top:12px"><button class="btn" data-action="pedir-cotacao-ligar">Ligar agora</button></div></div>':'')+rows.map(sol=>{
     const itens=sol.itens||[];
     const comprar=itens.filter(it=>it.intencao!=='preco').length;
     const soPreco=itens.length-comprar;
@@ -9378,6 +9385,7 @@ document.addEventListener('click', e => {
     case 'remove-logo': removeLogo(); break;
     case 'send-order': if(customerData&&customerData.pedirCotacao) enviarSolicitacaoCotacao(); else sendWhatsApp(); break;
     case 'pedir-cotacao-whatsapp': pedirCotacaoWhatsApp(); break;
+    case 'pedir-cotacao-ligar': { const cb=$('#seller-pedir-cotacao'); if(cb){ cb.checked=true; onPedirCotacaoChange(cb); } break; }
     case 'pedir-cotacao-copiar': { const u=pedirCotacaoUrl(); if(u&&navigator.clipboard) navigator.clipboard.writeText(u).then(()=>toast('Link copiado.')); break; }
     case 'pedir-cotacao-qr': { const u=pedirCotacaoUrl(); if(u) abrirQrBalcao(u,'Pedir cotação'); break; }
     case 'pedir-cotacao-atualizar': atualizarLinkPedirCotacao(false).then(ok=>{ if(ok){ renderPedirCotacao(); toast('Catálogo do link atualizado.'); } }); break;
@@ -9632,13 +9640,13 @@ async function processarSolPendente(){
         return;
       }
       try{ localStorage.removeItem(KEY + '.solPendente'); localStorage.removeItem(KEY + '.solPendenteDados'); }catch(e){}
-      toast('Solicitação não encontrada nesta conta. Ela pode não ter sido guardada: peça para o cliente enviar de novo pelo link de solicitação, ou abra pela aba Solicitações.',true);
+      toast('Solicitação não encontrada nesta conta. Ela pode não ter sido guardada: peça para o cliente enviar de novo pelo link de solicitação, ou abra pela aba Pedir cotação.',true);
       return;
     }
     const lojaSol=sol.loja_id||'principal';
     if(sbSession && lojaSol!==lojaAtivaId()){
       const destino=lojasLista().find(l=>l.id===lojaSol && !l.arquivadaEm);
-      if(!destino){ toast('Esta solicitação é de outra loja sua que não está ativa aqui. Restaure a loja ou abra pela aba Solicitações dela.',true); return; }
+      if(!destino){ toast('Esta solicitação é de outra loja sua que não está ativa aqui. Restaure a loja ou abra pela aba Pedir cotação dela.',true); return; }
       await trocarLoja(lojaSol);
     }
     if(!solById(sol.id)){
@@ -9648,7 +9656,7 @@ async function processarSolPendente(){
     }
     try{ localStorage.removeItem(KEY + '.solPendente'); localStorage.removeItem(KEY + '.solPendenteDados'); }catch(e){}
     if(!abrirSolicitacaoNoPainel(sol.id))
-      toast('Solicitação guardada na aba Solicitações. Abra por lá quando quiser precificar.');
+      toast('Solicitação guardada na aba Pedir cotação. Abra por lá quando quiser precificar.');
   }finally{ solProcessando=false; }
 }
 function init(){
