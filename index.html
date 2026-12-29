@@ -408,7 +408,7 @@ body{font-size:16px;letter-spacing:-.01em}
   <button class="tab hidden" id="tab-fotos" data-page="fotos" data-action="navigate" data-page="fotos">Fotos faltando</button>
   <button class="tab" data-page="clientes" data-action="navigate" data-page="clientes">Clientes</button>
   <button class="tab" data-page="cotacoes" data-action="navigate" data-page="cotacoes">Minhas cotações</button>
-  <button class="tab hidden" id="tab-solicitacoes" data-page="solicitacoes" data-action="navigate" data-page="solicitacoes">Solicitações <span id="solicitacoes-badge" class="badge hidden">0</span></button>
+  <button class="tab" id="tab-solicitacoes" data-page="solicitacoes" data-action="navigate" data-page="solicitacoes">Solicitações <span id="solicitacoes-badge" class="badge hidden">0</span></button>
   <button class="tab" data-page="pedidos" data-action="navigate" data-page="pedidos">Pedidos <span id="pedidos-badge" class="badge hidden">0</span></button>
   <button class="tab" data-page="relatorio" data-action="navigate" data-page="relatorio">Relatório</button>
   <button class="tab" data-action="ver-equipe">Equipe</button>
@@ -661,7 +661,7 @@ body{font-size:16px;letter-spacing:-.01em}
   <div class="panel"><h2>Pedir cotação</h2>
     <p class="muted small" style="margin:6px 0 12px">Link fixo para bio, Status, QR do balcão e cliente novo: ele marca produtos e quantidades no seu catálogo, pode pedir item que não achou, e a solicitação chega na aba Solicitações e no seu WhatsApp. Você precifica, marca indisponível ou oferece similar, e ele aprova item a item.</p>
     <label class="switch-row"><span class="sw-text"><strong>Receber solicitação de cotação</strong>
-      <span class="small muted">Desligado, a aba Solicitações e o link somem e quem abrir o link antigo vê aviso claro. Pedidos e links já enviados não mudam.</span></span>
+      <span class="small muted">Desligado, o link para de receber e quem abrir o link antigo vê aviso claro. A aba Solicitações continua visível para você ligar quando quiser. Pedidos e links já enviados não mudam.</span></span>
       <span class="switch"><input type="checkbox" id="seller-pedir-cotacao" data-change="pedir-cotacao"><span class="track"></span></span></label>
     <div id="pedir-cotacao-box" class="hidden">
       <div class="field" style="margin-top:10px"><label for="pedir-cotacao-link">Seu link fixo de pedir cotação</label><input id="pedir-cotacao-link" readonly></div>
@@ -8916,7 +8916,7 @@ function renderPedirCotacao(){
   const cb=$('#seller-pedir-cotacao'); if(cb) cb.checked=on;
   const box=$('#pedir-cotacao-box'); if(box) box.classList.toggle('hidden',!on);
   const inp=$('#pedir-cotacao-link'); if(inp) inp.value=pedirCotacaoUrl();
-  const tab=$('#tab-solicitacoes'); if(tab) tab.classList.toggle('hidden',!on);
+  const tab=$('#tab-solicitacoes'); if(tab) tab.classList.remove('hidden');
   const badge=$('#solicitacoes-badge'); const n=solicitacoesCache().filter(x=>x.status==='novo').length;
   if(badge){ badge.textContent=n; badge.classList.toggle('hidden',!on||!n); }
 }
@@ -8957,6 +8957,7 @@ function renderSolicitacoes(){
   renderPedirCotacao();
   const list=$('#solicitacoes-list'); if(!list) return;
   const rows=solicitacoesCache();
+  if(!pedirCotacaoLigado() && !rows.length){ list.innerHTML='<div class="empty"><strong>Pedir cotação desligado.</strong><br>Para o cliente montar a solicitação pelo seu link fixo, ligue o interruptor em Personalizar.<div class="btn-row" style="justify-content:center;margin-top:12px"><button class="btn" data-action="navigate" data-page="personalizar">Ligar em Personalizar</button></div></div>'; return; }
   if(!rows.length){ list.innerHTML='<div class="empty">Nenhuma solicitação ainda. Compartilhe seu link fixo na bio, no Status ou no QR do balcão.</div>'; return; }
   list.innerHTML=rows.map(sol=>{
     const itens=sol.itens||[];
