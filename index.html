@@ -5811,15 +5811,34 @@ async function importJsonEnviarLote(linhas, semUnidades){
     return {ok: a.ok.concat(b.ok), falhas: a.falhas.concat(b.falhas)};
   }
 }
-async function confirmImportJson(){
+function confirmImportJson(){
   if(!importJsonEstado || importJsonEstado.importando) return;
   const estado = importJsonEstado;
-  /* Reanalisa na hora de gravar: o catálogo pode ter mudado depois da prévia. */
+  /* Reanalisa antes de confirmar: o catálogo pode ter mudado depois da prévia. */
   estado.analise = analisarImportacaoJson(estado.arquivos);
-  if(estado.analise.bloqueios.length){ renderImportJsonPreview(); toast(estado.analise.bloqueios[0], true); return; }
-  if(!estado.analise.totais.novos){ renderImportJsonPreview(); toast('Nenhum produto novo para importar: tudo já existe, está excluído ou veio com erro.'); return; }
-  if(!confirm('Importar ' + estado.analise.totais.novos + ' produto(s) novo(s) para a loja "' + estado.analise.loja.nome +
-    '"?\n\nJá existentes e excluídos não duplicam nem voltam. Sem preço fixo. Um backup dos dados atuais baixa antes de gravar.')) return;
+  renderImportJsonPreview();
+  if(estado.analise.bloqueios.length){ toast(estado.analise.bloqueios[0], true); return; }
+  if(!estado.analise.totais.novos){ toast('Nenhum produto novo para importar: tudo já existe, está excluído ou veio com erro.'); return; }
+  const t = estado.analise.totais;
+  $('#modal-root').innerHTML =
+    '<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal">' +
+    '<h2>Confirmar importação JSON</h2>' +
+    '<p>Importar <strong>' + t.novos + ' produto(s) novo(s)</strong> para a loja <strong>' + esc(estado.analise.loja.nome) + '</strong>?</p>' +
+    '<p class="muted">' + t.comFoto + ' com foto e ' + t.semFoto + ' sem foto. Já existentes e excluídos não duplicam nem voltam. ' +
+    'Sem preço fixo. Um backup dos dados atuais baixa antes de gravar.</p>' +
+    '<div class="modal-actions"><button class="btn secondary" data-action="cancel-confirm-import-json">Cancelar</button>' +
+    '<button class="btn" data-action="confirm-import-json-final">Importar</button></div></div></div>';
+  enhanceModal(); if(!overlayOpen) pushOverlayState('modal');
+}
+async function executarImportJson(){
+  if(!importJsonEstado || importJsonEstado.importando) return;
+  const estado = importJsonEstado;
+  /* Reanalisa de novo na hora de gravar: o catálogo pode ter mudado com o modal aberto. */
+  estado.analise = analisarImportacaoJson(estado.arquivos);
+  closeModal();
+  renderImportJsonPreview();
+  if(estado.analise.bloqueios.length){ toast(estado.analise.bloqueios[0], true); return; }
+  if(!estado.analise.totais.novos){ toast('Nenhum produto novo para importar: tudo já existe, está excluído ou veio com erro.'); return; }
   estado.importando = true;
   const progresso = txt => { const el = $('#import-json-progresso'); if(el) el.textContent = txt; };
   const botoes = document.querySelectorAll('#import-json-preview button');
@@ -9971,6 +9990,8 @@ document.addEventListener('click', e => {
     case 'confirm-import-products': confirmImportProducts(); break;
     case 'cancel-import-products': cancelImportProducts(); break;
     case 'confirm-import-json': confirmImportJson(); break;
+    case 'confirm-import-json-final': executarImportJson(); break;
+    case 'cancel-confirm-import-json': closeModal(); break;
     case 'cancel-import-json': cancelImportJson(); break;
     case 'download-import-json-relatorio': if(importJsonEstado && importJsonEstado.relatorio) importJsonBaixar('relatorio-importacao-json-' + importJsonCarimbo() + '.json', importJsonEstado.relatorio); break;
     case 'download-import-json-backup': if(importJsonEstado && importJsonEstado.backup) importJsonBaixar('backup-smart-insert-antes-importacao-json-' + importJsonCarimbo() + '.json', importJsonEstado.backup); break;
