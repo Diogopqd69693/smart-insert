@@ -5784,14 +5784,24 @@ async function importJsonSubirFoto(preparada, localId){
   const ext = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif'}[preparada.mime] || 'jpg';
   const path = sbUserId() + '/produto-' + localId.replace(/[^A-Za-z0-9_-]/g, '_') +
     (preparada.hash ? '-' + preparada.hash.slice(0, 16) : '') + '.' + ext;
+  /* Sem x-upsert: upsert no Storage exige SELECT+UPDATE, e a policy de
+     SELECT pública foi removida no P0 (listagem). Caminho é determinístico
+     por produto+hash, então repetir cai em 409 = foto já enviada. */
   const r = await fetch(c.url + '/storage/v1/object/fotos/' + path, {
     method: 'POST',
     headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token,
-      'Content-Type': preparada.mime, 'x-upsert': 'true'},
+      'Content-Type': preparada.mime},
     body: preparada.blob
   });
-  if(!r.ok){ const t = await r.text().catch(() => ''); throw new Error('envio da foto respondeu ' + r.status + (t ? ': ' + t.slice(0, 160) : '')); }
-  return c.url + '/storage/v1/object/public/fotos/' + path;
+  const publica = c.url + '/storage/v1/object/public/fotos/' + path;
+  if(r.ok) return publica;
+  const t = await r.text().catch(() => '');
+  if(r.status === 409 || /duplicate|already exists/i.test(t)){
+    const conf = await fetch(publica, {method: 'HEAD'}).catch(() => null);
+    if(conf && conf.ok) return publica;
+    throw new Error('envio da foto respondeu ' + r.status + ' (já existia, mas a foto pública não confirmou)' + (t ? ': ' + t.slice(0, 160) : ''));
+  }
+  throw new Error('envio da foto respondeu ' + r.status + (t ? ': ' + t.slice(0, 160) : ''));
 }
 async function importJsonEnviarLote(linhas, semUnidades){
   /* Devolve {ok:[linhas], falhas:[{linha,erro}]} isolando a linha ruim. */
@@ -5983,6 +5993,8 @@ async function executarImportJson(){
         (a.verificacao && a.verificacao.faltando && a.verificacao.faltando.length
           ? ' · <strong style="color:#b00020">conferência no servidor não achou ' + a.verificacao.faltando.length + '</strong>' : '') +
         '</div>').join('') +
+      (totFal ? '<p class="small" style="color:#b00020;margin:8px 0 0"><strong>Primeiras falhas:</strong> ' +
+        esc(relatorio.arquivos.flatMap(a => a.falhas).slice(0, 3).map(f => (f.nome || f.local_id || '') + ' — ' + (f.detalhe || f.motivo || '')).join(' | ')) + '</p>' : '') +
       '<p class="small" style="margin:8px 0 0"><strong>Total importado: ' + totImp + ' · falhas: ' + totFal +
       ' · catálogo agora: ' + db.products.length + ' produto(s).</strong> Relatório e backup baixaram em JSON. ' +
       'Importar o mesmo arquivo de novo não duplica.</p>' +
