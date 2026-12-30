@@ -528,6 +528,8 @@ body{font-size:16px;letter-spacing:-.01em}
       <div class="field"><label for="import-products-text">Lista de produtos ou serviços</label><textarea id="import-products-text" rows="6" placeholder="Fermento biológico seco 500g R$ 18,90&#10;FARINHA DE TRIGO 5KG - 24,90&#10;Corte de cabelo masculino R$ 40,00&#10;Shampoo profissional; 500ml; Produtos"></textarea></div>
       <div class="btn-row"><button class="btn" data-action="import-products">Ver prévia da importação</button></div>
       <div class="field" style="margin-top:12px"><label for="import-list-file">Ou escolha um arquivo de lista (.csv ou .txt)</label><input type="file" id="import-list-file" accept=".csv,.txt,text/csv,text/plain" data-change="import-list-file"><span class="small muted">O conteúdo do arquivo entra na mesma prévia de revisão. Arquivo do Excel (.xlsx) ainda não entra — salve como CSV no Excel ou cole a lista acima.</span></div>
+      <div class="field" style="margin-top:12px"><label for="import-json-file">Importar arquivo de produtos (JSON)</label><input type="file" id="import-json-file" accept=".json,application/json" multiple data-change="import-json-file"><span class="small muted">Arquivo de outro sistema com os produtos e as fotos dentro (pode selecionar vários arquivos/partes de uma vez). Você confere a prévia antes de gravar: o que já existe não duplica, excluído não volta, preço do arquivo é ignorado — catálogo sem preço fixo — e a foto sobe para a sua conta. Precisa estar logado e sincronizado; grava só na loja atual.</span></div>
+      <div id="import-json-preview"></div>
       <div id="import-preview"></div>
     </details>
     <details style="margin-bottom:14px"><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Adicionar fotos em lote pelo nome do arquivo (novo)</summary>
@@ -5515,6 +5517,471 @@ async function confirmBatchPhotos(){
     (locais > 0 ? ' · ' + locais + ' só neste aparelho por enquanto (envie em Fotos faltando)' : '') +
     (falharam ? ' · ' + falharam + ' não deu para ler' : '') + '.', falharam > 0);
 }
+
+/* ---- Importação de produtos por arquivo JSON (Rodada 107) ----
+   Arquivo gerado por outro sistema (ex.: manifesto ION em partes):
+   array de itens ou {itens:[...]}, vários arquivos de uma vez.
+   Prévia antes de gravar, sem preço fixo (preço do arquivo é ignorado),
+   foto base64 sobe para o bucket `fotos` na pasta do usuário logado e
+   só a URL https entra no produto; sem foto entra sem foto. Dedupe
+   contra catálogo atual (embutido do dono incluído, pois ele mora em
+   db.products), excluídos e os próprios arquivos: repetir o mesmo
+   arquivo não duplica. Grava só na loja atual, exige login e
+   sincronização em dia; backup baixado antes de escrever. */
+let importJsonEstado = null;
+const IMPORT_JSON_TIPOS_ION = ['PACOTE','CAIXA','SACO','UNIDADE','FRASCO','BALDE','POTE','GARRAFA','FARDO','VIDRO','BISNAGA','LATA','GALAO','BAG','POUCH','DISPLAY'];
+function importJsonTexto(v, max){ return String(v == null ? '' : v).trim().slice(0, max || 300); }
+function importJsonLocalId(bruto){
+  const explicito = importJsonTexto(bruto.local_id || bruto.localId || '', 80);
+  if(explicito && validId(explicito) && !/^\d+$/.test(explicito)) return explicito;
+  const barcode = String(bruto.barcode || bruto.codigoBarras || '').replace(/\D/g, '');
+  if(/^\d{8,14}$/.test(barcode)) return 'ion-' + barcode;
+  const codigo = importJsonTexto(bruto.codigo || bruto.cod || '', 40).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return codigo ? 'ion-' + codigo : '';
+}
+function importJsonTamanhos(textoBruto){
+  const t = String(textoBruto || '').toUpperCase(); const out = {};
+  const add = (cat, v) => { (out[cat] = out[cat] || new Set()).add(v); };
+  let m; const dim = /\d+(?:[.,]\d+)?(?:\s*X\s*\d+(?:[.,]\d+)?)+|\d+(?:[.,]\d+)?\s*(?:CM|MM)\b/g;
+  while((m = dim.exec(t))) add('dim', m[0].replace(/\s+/g, '').replace(/,/g, '.'));
+  const re = /(\d+(?:[.,]\d+)?)\s*(KG|KGS|G|GR|ML|LT|L|UN|UND|UNID)\b|C\s*\/\s*(\d+)|(\d+)\s*X\s*(\d+(?:[.,]\d+)?)\s*(KG|G|ML|L)\b/g;
+  while((m = re.exec(t))){
+    if(m[3]){ add('un', parseInt(m[3], 10) + 'un'); continue; }
+    if(m[4]){ let v1 = parseFloat(m[5].replace(',', '.')), u1 = m[6].toLowerCase();
+      if(u1 === 'g'){ v1 /= 1000; u1 = 'kg'; } else if(u1 === 'ml'){ v1 /= 1000; u1 = 'l'; }
+      add('mult', parseInt(m[4], 10) + 'x' + v1 + u1); continue; }
+    let v = parseFloat(m[1].replace(',', '.')), u = m[2].toLowerCase();
+    if(u === 'g' || u === 'gr'){ v /= 1000; u = 'kg'; }
+    else if(u === 'ml'){ v /= 1000; u = 'l'; }
+    else if(u === 'lt') u = 'l';
+    else if(u === 'und' || u === 'unid') u = 'un';
+    else if(u === 'kgs') u = 'kg';
+    add(u === 'un' ? 'un' : 'peso', v + u);
+  }
+  return out;
+}
+function importJsonConflitoTamanho(a, b){
+  return Object.keys(a).some(k => b[k] && ![...a[k]].some(v => b[k].has(v)));
+}
+function importJsonHashTokensFoto(url){
+  const out = []; const re = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32,64}/g; let m;
+  const s = String(url || '').toLowerCase();
+  while((m = re.exec(s))) out.push(m[0]);
+  return out;
+}
+function importJsonNormalizar(bruto, arquivo, indice, alertas){
+  bruto = (bruto && typeof bruto === 'object' && !Array.isArray(bruto)) ? bruto : {};
+  const item = {
+    arquivo, indice,
+    codigo: importJsonTexto(bruto.codigo || bruto.cod, 40),
+    barcode: String(bruto.barcode || bruto.codigoBarras || '').replace(/\D/g, ''),
+    nome: importJsonTexto(bruto.nome, 300),
+    embalagem: importJsonTexto(bruto.embalagem != null ? bruto.embalagem : bruto.embalagemSmartInsert, 200),
+    categoria: importJsonTexto(bruto.categoria, 60),
+    unidadesPorCaixa: validUnidadesCaixa(bruto.unidadesPorCaixa),
+    fotoHash: importJsonTexto(bruto.fotoHash || bruto.sha256, 64).toLowerCase(),
+    fotoUrl: importJsonTexto(bruto.fotoUrl || bruto.urlFoto, 1000),
+    fotoDataUrl: typeof bruto.fotoDataUrl === 'string' ? bruto.fotoDataUrl : '',
+    fotoBase64: typeof bruto.fotoBase64 === 'string' ? bruto.fotoBase64 : '',
+    fotoMime: importJsonTexto(bruto.fotoMime, 60) || 'image/jpeg'
+  };
+  item.local_id = importJsonLocalId(bruto);
+  item.temFoto = !!(item.fotoUrl || item.fotoDataUrl || item.fotoBase64);
+  const alerta = (tipo, detalhe) => alertas.push({arquivo, local_id: item.local_id, nome: item.nome, alerta: tipo, detalhe});
+  if(!item.embalagem) alerta('sem_embalagem', 'Entra sem embalagem; confira depois no catálogo.');
+  else if(IMPORT_JSON_TIPOS_ION.indexOf(item.embalagem.toUpperCase()) >= 0)
+    alerta('embalagem_tipo_origem', '"' + item.embalagem + '" parece tipo de embalagem do sistema de origem, não peso/contagem.');
+  if(bruto.preco != null && bruto.preco !== '') alerta('preco_ignorado', 'Preço do arquivo não é gravado: catálogo sem preço fixo.');
+  if(item.fotoUrl && !/^https:\/\//i.test(item.fotoUrl)) alerta('foto_url_invalida', 'fotoUrl sem https não entra; o produto entra sem foto se não houver outra foto.');
+  return item;
+}
+function importJsonBloqueios(){
+  const bloqueios = [];
+  if(!sbSession || !sbUserId()) bloqueios.push('Entre na sua conta para importar: a importação grava na loja atual e sobe as fotos para a sua pasta.');
+  else if(!sbReady()) bloqueios.push('Banco não configurado neste aparelho.');
+  else if(!navigator.onLine) bloqueios.push('Sem internet agora. Conecte e tente de novo.');
+  if(sbSyncing) bloqueios.push('Sincronização em andamento. Espere terminar e confira a prévia de novo.');
+  try{ if(localStorage.getItem(FULLRESYNC_KEY) === '1') bloqueios.push('Há uma ressincronização completa pendente neste aparelho. Recarregue, espere sincronizar e só então importe.'); }catch(e){}
+  if(sbSession && sbIsDirty()) bloqueios.push('Há edição deste aparelho ainda não sincronizada. Espere aparecer "sincronizado" (ou recarregue) e confira a prévia de novo.');
+  const donoLocal = sbLocalOwner();
+  if(sbSession && donoLocal && donoLocal !== sbDataOwnerId()) bloqueios.push('Os dados deste aparelho são de outra conta. Entre com a conta certa antes de importar.');
+  const stamp = lojaLocalStamp();
+  if(sbSession && stamp && stamp !== sbDataOwnerId() + '|' + lojaAtivaId()) bloqueios.push('A base deste aparelho é de outra loja. Troque para a loja certa e espere sincronizar.');
+  return bloqueios;
+}
+function analisarImportacaoJson(arquivos){
+  /* arquivos: [{nome, itens:[brutos]}]. Só leitura: nada é gravado. */
+  const alertas = [];
+  const ativos = (db.products || []).map(p => ({id: String(p.id), nome: p.nome || '', embalagem: p.embalagem || '', fotos: fotosDe(p)}));
+  const excluidos = produtosExcluidos().map(p => ({id: String(p.id), nome: p.nome || '', embalagem: p.embalagem || '', fotos: p.foto ? [p.foto] : []}));
+  const idsExcluidos = new Set(excluidos.map(p => p.id));
+  (db.removedCatalogIds || []).forEach(id => idsExcluidos.add(String(id)));
+  (db.removedCustomProducts || []).forEach(x => idsExcluidos.add(String(x.id)));
+  (db.excluidosDefinitivos || []).forEach(id => idsExcluidos.add(String(id)));
+  (sbTombstones().produtos_custom || []).forEach(id => idsExcluidos.add(String(id)));
+  const indice = lista => {
+    const porId = new Map(), porChave = new Map(), porNome = new Map(), porFoto = new Map(), porHash = new Map();
+    lista.forEach(p => {
+      porId.set(p.id, p);
+      const chave = produtoChave(p.nome, p.embalagem);
+      if(!porChave.has(chave)) porChave.set(chave, p);
+      const n = norm(p.nome);
+      if(!porNome.has(n)) porNome.set(n, []);
+      porNome.get(n).push(p);
+      p.fotos.forEach(f => {
+        if(!porFoto.has(f)) porFoto.set(f, p);
+        importJsonHashTokensFoto(f).forEach(h => { if(!porHash.has(h)) porHash.set(h, p); });
+      });
+    });
+    return {porId, porChave, porNome, porFoto, porHash};
+  };
+  const idxAtivos = indice(ativos), idxExcluidos = indice(excluidos);
+  const vistosLocalId = new Set(), vistosChave = new Set(), vistosNomeTam = new Set();
+  const porArquivo = [];
+  (arquivos || []).forEach(arq => {
+    const res = {nome: arq.nome, total: (arq.itens || []).length, novos: [], pulados: [], falhas: [], semFoto: 0, comFoto: 0};
+    (arq.itens || []).forEach((bruto, i) => {
+      const item = importJsonNormalizar(bruto, arq.nome, i, alertas);
+      const resumo = extra => Object.assign({local_id: item.local_id, codigo: item.codigo, barcode: item.barcode, nome: item.nome, embalagem: item.embalagem}, extra || {});
+      const pular = (motivo, existente) => res.pulados.push(resumo({motivo, existente: existente ? {id: existente.id, nome: existente.nome, embalagem: existente.embalagem} : null}));
+      if(!item.nome || !item.local_id){
+        res.falhas.push(resumo({motivo: 'item_invalido', detalhe: !item.nome ? 'sem nome' : 'sem código de barras válido, sem código e sem local_id'}));
+        return;
+      }
+      if(vistosLocalId.has(item.local_id)){ pular('duplicado_nos_arquivos', null); return; }
+      vistosLocalId.add(item.local_id);
+      if(idsExcluidos.has(item.local_id)){ pular('excluido_nao_ressuscitar', idxExcluidos.porId.get(item.local_id) || null); return; }
+      const jaImportado = idxAtivos.porId.get(item.local_id);
+      if(jaImportado){ pular('ja_existe_mesmo_codigo', jaImportado); return; }
+      const chave = produtoChave(item.nome, item.embalagem);
+      const mesmoChave = idxAtivos.porChave.get(chave);
+      if(mesmoChave){ pular('ja_existe_nome_e_embalagem', mesmoChave); return; }
+      const excluidoChave = idxExcluidos.porChave.get(chave);
+      if(excluidoChave){ pular('excluido_nome_e_embalagem_nao_ressuscitar', excluidoChave); return; }
+      const tamItem = importJsonTamanhos(item.nome + ' ' + item.embalagem);
+      const mesmoNome = (idxAtivos.porNome.get(norm(item.nome)) || []).filter(p =>
+        !importJsonConflitoTamanho(tamItem, importJsonTamanhos(p.nome + ' ' + p.embalagem)))[0];
+      if(mesmoNome){ pular('ja_existe_nome_exato_mesmo_peso', mesmoNome); return; }
+      const excluidoNome = (idxExcluidos.porNome.get(norm(item.nome)) || []).filter(p =>
+        !importJsonConflitoTamanho(tamItem, importJsonTamanhos(p.nome + ' ' + p.embalagem)))[0];
+      if(excluidoNome){ pular('excluido_nome_exato_nao_ressuscitar', excluidoNome); return; }
+      if(item.fotoUrl && idxAtivos.porFoto.has(item.fotoUrl)){ pular('ja_existe_mesma_foto', idxAtivos.porFoto.get(item.fotoUrl)); return; }
+      if(item.fotoHash && idxAtivos.porHash.has(item.fotoHash)){ pular('ja_existe_mesma_foto_hash', idxAtivos.porHash.get(item.fotoHash)); return; }
+      if(item.fotoHash && idxExcluidos.porHash.has(item.fotoHash)){ pular('excluido_mesma_foto_nao_ressuscitar', idxExcluidos.porHash.get(item.fotoHash)); return; }
+      if(vistosChave.has(chave)){ pular('duplicado_nos_arquivos_nome_embalagem', null); return; }
+      const nomeTam = norm(item.nome) + '|' + JSON.stringify(Object.keys(tamItem).sort().map(k => k + '=' + [...tamItem[k]].sort().join(',')));
+      if(vistosNomeTam.has(nomeTam)){ pular('duplicado_nos_arquivos_nome_peso', null); return; }
+      vistosChave.add(chave); vistosNomeTam.add(nomeTam);
+      res.novos.push(item);
+      if(item.temFoto) res.comFoto++; else res.semFoto++;
+    });
+    porArquivo.push(res);
+  });
+  const soma = campo => porArquivo.reduce((n, a) => n + (Array.isArray(a[campo]) ? a[campo].length : a[campo]), 0);
+  return {
+    arquivos: porArquivo, alertas, bloqueios: importJsonBloqueios(),
+    loja: {id: lojaAtivaId(), nome: (lojaAtiva() && lojaAtiva().nome) || 'Minha loja'},
+    existentes: {catalogo: ativos.length, excluidos: excluidos.length},
+    totais: {itens: soma('total'), novos: soma('novos'), pulados: soma('pulados'), falhas: soma('falhas'), comFoto: soma('comFoto'), semFoto: soma('semFoto')}
+  };
+}
+function importJsonBaixar(nomeArquivo, objeto){
+  try{
+    const blob = new Blob([JSON.stringify(objeto, null, 2)], {type: 'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = nomeArquivo;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return true;
+  }catch(e){ return false; }
+}
+function importJsonCarimbo(){ return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19); }
+async function importJsonArquivosSelecionados(input){
+  const files = Array.from(input.files || []);
+  input.value = '';
+  if(!files.length) return;
+  if(files.length > 50){ toast('Selecione no máximo 50 arquivos JSON por vez.', true); return; }
+  const arquivos = [], erros = [];
+  for(const f of files){
+    if(!/\.json$/i.test(f.name || '')){ erros.push(f.name + ': não é .json'); continue; }
+    if(f.size > 30000000){ erros.push(f.name + ': acima de 30 MB, divida o arquivo'); continue; }
+    try{
+      const dados = JSON.parse(await f.text());
+      const itens = Array.isArray(dados) ? dados : (dados && Array.isArray(dados.itens) ? dados.itens : null);
+      if(!itens) erros.push(f.name + ': formato não reconhecido (esperado lista de produtos ou {"itens": [...]})');
+      else arquivos.push({nome: f.name, itens});
+    }catch(e){ erros.push(f.name + ': JSON inválido (' + String(e.message || e).slice(0, 120) + ')'); }
+  }
+  if(!arquivos.length){
+    importJsonEstado = null;
+    const box = $('#import-json-preview');
+    if(box) box.innerHTML = '<p class="small" style="color:#b00020"><strong>Nenhum arquivo aproveitável.</strong> ' + esc(erros.join(' · ')) + '</p>';
+    return;
+  }
+  importJsonEstado = {arquivos, errosLeitura: erros, analise: analisarImportacaoJson(arquivos), importando: false, relatorio: null, backup: null};
+  renderImportJsonPreview();
+}
+function renderImportJsonPreview(){
+  const box = $('#import-json-preview'); if(!box || !importJsonEstado) return;
+  const a = importJsonEstado.analise, t = a.totais;
+  const linhaArquivo = arq => '<div class="small" style="padding:6px 0;border-top:1px solid rgba(0,0,0,.08)"><strong>' + esc(arq.nome) + '</strong> — ' +
+    arq.total + ' item(ns): ' + arq.novos.length + ' novo(s) (' + arq.comFoto + ' com foto, ' + arq.semFoto + ' sem foto) · ' +
+    arq.pulados.length + ' já existe(m)/excluído(s) · ' + arq.falhas.length + ' com erro</div>';
+  box.innerHTML =
+    '<h3 style="margin:16px 0 4px">Prévia da importação JSON — confira antes de gravar</h3>' +
+    '<p class="small muted" style="margin:0 0 6px">Loja atual: <strong>' + esc(a.loja.nome) + '</strong> · catálogo hoje: ' + a.existentes.catalogo +
+    ' produto(s) · excluídos: ' + a.existentes.excluidos + '. Nada foi gravado ainda. Preço do arquivo é ignorado (catálogo sem preço fixo); ' +
+    'foto sobe para a sua pasta e só o endereço https entra no produto; sem foto entra sem foto.</p>' +
+    (importJsonEstado.errosLeitura.length ? '<p class="small" style="color:#b00020"><strong>Arquivos fora:</strong> ' + esc(importJsonEstado.errosLeitura.join(' · ')) + '</p>' : '') +
+    a.arquivos.map(linhaArquivo).join('') +
+    '<p class="small" style="margin:8px 0 0"><strong>Total: ' + t.itens + ' item(ns) — ' + t.novos + ' novo(s) (' + t.comFoto + ' com foto, ' +
+    t.semFoto + ' sem foto), ' + t.pulados + ' já existe(m)/excluído(s) que não duplicam nem ressuscitam, ' + t.falhas + ' com erro.</strong>' +
+    (a.alertas.length ? ' Avisos: ' + a.alertas.length + ' (detalhe no relatório baixado no fim).' : '') + '</p>' +
+    (a.bloqueios.length ? '<p class="small" style="color:#b00020"><strong>Antes de gravar:</strong> ' + esc(a.bloqueios.join(' ')) + '</p>' : '') +
+    '<div class="btn-row" style="margin-top:12px">' +
+      '<button class="btn" data-action="confirm-import-json"' + (t.novos && !a.bloqueios.length ? '' : ' disabled') + '>Importar ' + t.novos + ' produto(s) novo(s)</button>' +
+      '<button class="btn secondary" data-action="cancel-import-json">Cancelar</button></div>' +
+    '<div id="import-json-progresso" class="small muted" style="margin-top:8px"></div>';
+  box.scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+function cancelImportJson(){
+  if(importJsonEstado && importJsonEstado.importando){ toast('Importação em andamento: espere terminar para não gravar pela metade.', true); return; }
+  importJsonEstado = null;
+  const box = $('#import-json-preview'); if(box) box.innerHTML = '';
+  toast('Importação JSON cancelada. Nada foi alterado.');
+}
+async function importJsonSha256(buffer){
+  if(window.crypto && crypto.subtle && crypto.subtle.digest){
+    const h = await crypto.subtle.digest('SHA-256', buffer);
+    return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  return null;
+}
+async function importJsonPrepararFoto(item){
+  const c = sbConfig();
+  const propria = c.url + '/storage/v1/object/public/fotos/' + sbUserId() + '/';
+  if(item.fotoUrl && /^https:\/\//i.test(item.fotoUrl) && item.fotoUrl.indexOf(propria) === 0)
+    return {urlFinal: item.fotoUrl};
+  let blob = null;
+  if(item.fotoDataUrl) blob = dataUrlToBlob(item.fotoDataUrl);
+  if(!blob && item.fotoBase64) blob = dataUrlToBlob('data:' + item.fotoMime + ';base64,' + item.fotoBase64);
+  if(!blob && item.fotoUrl && /^https:\/\//i.test(item.fotoUrl)){
+    const r = await fetch(item.fotoUrl);
+    if(!r.ok) throw new Error('download da foto respondeu ' + r.status);
+    blob = await r.blob();
+  }
+  if(!blob) return {semFoto: true};
+  if(!/^image\/(jpeg|png|webp|gif)$/.test(blob.type || '')) throw new Error('foto não é imagem válida (' + (blob.type || 'sem tipo') + ')');
+  if(blob.size > 10 * 1024 * 1024) throw new Error('foto maior que 10 MB');
+  const hash = await importJsonSha256(await blob.arrayBuffer());
+  if(item.fotoHash && hash && item.fotoHash !== hash) throw new Error('a foto não confere com o código de conferência do arquivo (fotoHash)');
+  return {blob, hash: hash || item.fotoHash || null, mime: blob.type || 'image/jpeg', bytes: blob.size};
+}
+async function importJsonSubirFoto(preparada, localId){
+  const c = sbConfig();
+  const ok = await sbEnsureToken();
+  if(!ok || !sbUserId()) throw new Error('sessão expirada durante o envio da foto');
+  const ext = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif'}[preparada.mime] || 'jpg';
+  const path = sbUserId() + '/produto-' + localId.replace(/[^A-Za-z0-9_-]/g, '_') +
+    (preparada.hash ? '-' + preparada.hash.slice(0, 16) : '') + '.' + ext;
+  const r = await fetch(c.url + '/storage/v1/object/fotos/' + path, {
+    method: 'POST',
+    headers: {'apikey': c.anonKey, 'Authorization': 'Bearer ' + sbSession.access_token,
+      'Content-Type': preparada.mime, 'x-upsert': 'true'},
+    body: preparada.blob
+  });
+  if(!r.ok){ const t = await r.text().catch(() => ''); throw new Error('envio da foto respondeu ' + r.status + (t ? ': ' + t.slice(0, 160) : '')); }
+  return c.url + '/storage/v1/object/public/fotos/' + path;
+}
+async function importJsonEnviarLote(linhas, semUnidades){
+  /* Devolve {ok:[linhas], falhas:[{linha,erro}]} isolando a linha ruim. */
+  const corpo = linhas.map(x => { const r = Object.assign({}, x.linha); if(semUnidades) delete r.unidades_por_caixa; return r; });
+  try{
+    await sbRest('produtos_custom', {method: 'POST', query: 'on_conflict=' + conflitoLoja('owner_id,local_id'),
+      prefer: 'resolution=merge-duplicates,return=minimal', body: corpo});
+    return {ok: linhas, falhas: []};
+  }catch(e){
+    const msg = String((e && e.message) || e);
+    if(!semUnidades && /column|schema cache|PGRST204|42703/i.test(msg)) return importJsonEnviarLote(linhas, true);
+    if(linhas.length <= 1 || /401|403|404|PGRST205/i.test(msg))
+      return {ok: [], falhas: linhas.map(x => ({linha: x, erro: msg}))};
+    const meio = Math.ceil(linhas.length / 2);
+    const a = await importJsonEnviarLote(linhas.slice(0, meio), semUnidades);
+    const b = await importJsonEnviarLote(linhas.slice(meio), semUnidades);
+    return {ok: a.ok.concat(b.ok), falhas: a.falhas.concat(b.falhas)};
+  }
+}
+async function confirmImportJson(){
+  if(!importJsonEstado || importJsonEstado.importando) return;
+  const estado = importJsonEstado;
+  /* Reanalisa na hora de gravar: o catálogo pode ter mudado depois da prévia. */
+  estado.analise = analisarImportacaoJson(estado.arquivos);
+  if(estado.analise.bloqueios.length){ renderImportJsonPreview(); toast(estado.analise.bloqueios[0], true); return; }
+  if(!estado.analise.totais.novos){ renderImportJsonPreview(); toast('Nenhum produto novo para importar: tudo já existe, está excluído ou veio com erro.'); return; }
+  if(!confirm('Importar ' + estado.analise.totais.novos + ' produto(s) novo(s) para a loja "' + estado.analise.loja.nome +
+    '"?\n\nJá existentes e excluídos não duplicam nem voltam. Sem preço fixo. Um backup dos dados atuais baixa antes de gravar.')) return;
+  estado.importando = true;
+  const progresso = txt => { const el = $('#import-json-progresso'); if(el) el.textContent = txt; };
+  const botoes = document.querySelectorAll('#import-json-preview button');
+  botoes.forEach(b => { b.disabled = true; });
+  const relatorio = {
+    tipo: 'relatorio-importacao-json', versao: 1, inicio: new Date().toISOString(), fim: null,
+    loja: estado.analise.loja, dono: sbDataOwnerId(),
+    existentesAntes: estado.analise.existentes, totaisPrevia: estado.analise.totais,
+    errosLeitura: estado.errosLeitura, alertas: estado.analise.alertas,
+    arquivos: [], backupBaixado: false, sincronizacao: ''
+  };
+  estado.relatorio = relatorio;
+  try{
+    const backup = {tipo: 'backup-antes-importacao-json', versao: 1, geradoEm: new Date().toISOString(),
+      loja: estado.analise.loja, dono: sbDataOwnerId(), db};
+    estado.backup = backup;
+    try{ localStorage.setItem(KEY + '.bak-antes-importacao-json', JSON.stringify(backup)); }catch(e){}
+    relatorio.backupBaixado = importJsonBaixar('backup-smart-insert-antes-importacao-json-' + importJsonCarimbo() + '.json', backup);
+    let algumComCategoria = false;
+    for(const arq of estado.analise.arquivos){
+      const rel = {nome: arq.nome, total: arq.total, importados: [], pulados: arq.pulados,
+        falhas: arq.falhas.slice(), semFoto: 0, comFoto: 0, uploadsFoto: 0, verificacao: null};
+      relatorio.arquivos.push(rel);
+      const candidatos = arq.novos;
+      if(!candidatos.length){ progresso(arq.nome + ': nenhum novo, pulando.'); continue; }
+      progresso(arq.nome + ': preparando ' + candidatos.length + ' produto(s) e fotos...');
+      const preparados = new Map();
+      for(const item of candidatos){
+        try{ preparados.set(item.local_id, await importJsonPrepararFoto(item)); }
+        catch(e){
+          preparados.set(item.local_id, {erro: true});
+          rel.falhas.push({local_id: item.local_id, codigo: item.codigo, nome: item.nome,
+            motivo: 'falha_foto', detalhe: String(e.message || e) + ' — produto não importado; corrija a foto e importe o arquivo de novo (não duplica o resto).'});
+        }
+      }
+      const porHash = new Map();
+      candidatos.forEach(item => {
+        const prep = preparados.get(item.local_id);
+        if(!prep || prep.erro || prep.semFoto || prep.urlFinal) return;
+        const chaveFoto = prep.hash || ('sem-hash:' + item.local_id);
+        if(!porHash.has(chaveFoto)) porHash.set(chaveFoto, {prep, itens: []});
+        porHash.get(chaveFoto).itens.push(item);
+      });
+      const urlPorHash = new Map();
+      const fila = Array.from(porHash.entries());
+      let cursor = 0, enviadas = 0;
+      const trabalhador = async () => {
+        while(cursor < fila.length){
+          const entrada = fila[cursor++];
+          try{
+            urlPorHash.set(entrada[0], await importJsonSubirFoto(entrada[1].prep, entrada[1].itens[0].local_id));
+            rel.uploadsFoto++;
+          }catch(e){
+            entrada[1].itens.forEach(item => {
+              preparados.set(item.local_id, {erro: true});
+              rel.falhas.push({local_id: item.local_id, codigo: item.codigo, nome: item.nome,
+                motivo: 'falha_upload_foto', detalhe: String(e.message || e) + ' — produto não importado; importe o arquivo de novo depois.'});
+            });
+          }
+          enviadas++;
+          progresso(arq.nome + ': fotos ' + enviadas + ' de ' + fila.length + ' enviadas...');
+        }
+      };
+      await Promise.all([trabalhador(), trabalhador(), trabalhador(), trabalhador()]);
+      const linhas = [];
+      candidatos.forEach(item => {
+        const prep = preparados.get(item.local_id);
+        if(!prep || prep.erro) return;
+        let foto = '';
+        if(prep.urlFinal) foto = prep.urlFinal;
+        else if(!prep.semFoto) foto = urlPorHash.get(prep.hash || ('sem-hash:' + item.local_id)) || '';
+        if(item.temFoto && !foto){
+          rel.falhas.push({local_id: item.local_id, codigo: item.codigo, nome: item.nome,
+            motivo: 'foto_sem_endereco', detalhe: 'A foto não subiu; produto não importado para não entrar sem a foto certa.'});
+          return;
+        }
+        if(foto) rel.comFoto++; else rel.semFoto++;
+        if(item.categoria) algumComCategoria = true;
+        linhas.push({item, foto, linha: comLoja({
+          owner_id: sbDataOwnerId(), local_id: item.local_id, catalogo_id: null, origem: 'custom',
+          nome: item.nome, embalagem: item.embalagem, foto, foto_removed: false,
+          editado: true, removido: false, unidades_por_caixa: item.unidadesPorCaixa
+        })});
+      });
+      const gravados = [];
+      for(let i = 0; i < linhas.length; i += 200){
+        progresso(arq.nome + ': gravando produtos ' + Math.min(i + 200, linhas.length) + ' de ' + linhas.length + '...');
+        const res = await importJsonEnviarLote(linhas.slice(i, i + 200), false);
+        gravados.push.apply(gravados, res.ok);
+        res.falhas.forEach(f => rel.falhas.push({local_id: f.linha.item.local_id, codigo: f.linha.item.codigo,
+          nome: f.linha.item.nome, motivo: 'falha_gravar', detalhe: f.erro}));
+      }
+      gravados.forEach(x => {
+        if(!findProduct(x.item.local_id)){
+          const p = {id: x.item.local_id, nome: x.item.nome, embalagem: x.item.embalagem, foto: x.foto, editado: true};
+          if(x.item.unidadesPorCaixa) p.unidadesPorCaixa = x.item.unidadesPorCaixa;
+          if(x.item.categoria) p.categoria = x.item.categoria;
+          db.products.push(p);
+        }
+        rel.importados.push({local_id: x.item.local_id, codigo: x.item.codigo, barcode: x.item.barcode, nome: x.item.nome, foto: x.foto});
+      });
+      persist(KEY, JSON.stringify(db));
+      updateStats(); renderCatalog(); renderMissing();
+      /* Confere no servidor o que acabou de gravar neste arquivo. */
+      const ids = rel.importados.map(x => x.local_id);
+      const encontrados = new Set();
+      for(let i = 0; i < ids.length; i += 200){
+        const parte = ids.slice(i, i + 200);
+        try{
+          const rows = await sbRest('produtos_custom', {query: 'select=local_id,removido&owner_id=eq.' +
+            encodeURIComponent(sbDataOwnerId()) + filtroLoja() +
+            '&local_id=in.(' + parte.map(encodeURIComponent).join(',') + ')'});
+          (rows || []).forEach(r => { if(!r.removido) encontrados.add(String(r.local_id)); });
+        }catch(e){ rel.verificacao = {erro: String(e.message || e)}; break; }
+      }
+      if(!rel.verificacao) rel.verificacao = {esperados: ids.length, encontrados: encontrados.size,
+        faltando: ids.filter(id => !encontrados.has(id))};
+      progresso(arq.nome + ': ' + rel.importados.length + ' importado(s), ' + rel.pulados.length +
+        ' já existia(m)/excluído(s), ' + rel.falhas.length + ' falha(s).');
+    }
+    if(algumComCategoria){
+      /* Categoria mora nas configurações: sincroniza tudo para ela viajar. */
+      saveDb();
+      const okSync = await sbPush().catch(() => false);
+      relatorio.sincronizacao = okSync ? 'completa (com categoria)' : 'produtos gravados; categoria aguarda a próxima sincronização';
+    }else{
+      sbSetLastSync(Date.now()); sbClearDirty(); sbStampOwner();
+      sbSetStatus('sincronizado às ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}));
+      relatorio.sincronizacao = 'produtos gravados direto no servidor e conferidos';
+    }
+    relatorio.fim = new Date().toISOString();
+    relatorio.catalogoDepois = db.products.length;
+    const totImp = relatorio.arquivos.reduce((n, a) => n + a.importados.length, 0);
+    const totFal = relatorio.arquivos.reduce((n, a) => n + a.falhas.length, 0);
+    importJsonBaixar('relatorio-importacao-json-' + importJsonCarimbo() + '.json', relatorio);
+    const box = $('#import-json-preview');
+    if(box) box.innerHTML =
+      '<h3 style="margin:16px 0 4px">Importação JSON terminada</h3>' +
+      relatorio.arquivos.map(a => '<div class="small" style="padding:6px 0;border-top:1px solid rgba(0,0,0,.08)"><strong>' + esc(a.nome) +
+        '</strong> — ' + a.importados.length + ' importado(s) (' + a.comFoto + ' com foto, ' + a.semFoto + ' sem foto) · ' +
+        a.pulados.length + ' já existia(m)/excluído(s) · ' + a.falhas.length + ' falha(s)' +
+        (a.verificacao && a.verificacao.faltando && a.verificacao.faltando.length
+          ? ' · <strong style="color:#b00020">conferência no servidor não achou ' + a.verificacao.faltando.length + '</strong>' : '') +
+        '</div>').join('') +
+      '<p class="small" style="margin:8px 0 0"><strong>Total importado: ' + totImp + ' · falhas: ' + totFal +
+      ' · catálogo agora: ' + db.products.length + ' produto(s).</strong> Relatório e backup baixaram em JSON. ' +
+      'Importar o mesmo arquivo de novo não duplica.</p>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+      '<button class="btn secondary" data-action="download-import-json-relatorio">Baixar relatório de novo</button>' +
+      '<button class="btn secondary" data-action="download-import-json-backup">Baixar backup de novo</button></div>';
+    toast(totImp + ' produto(s) importado(s) do JSON' + (totFal ? ' · ' + totFal + ' falha(s), veja o relatório' : '') + '.', totFal > 0);
+  }catch(e){
+    relatorio.fim = new Date().toISOString();
+    relatorio.erroGeral = String(e.message || e);
+    importJsonBaixar('relatorio-importacao-json-' + importJsonCarimbo() + '.json', relatorio);
+    progresso('Parou com erro: ' + relatorio.erroGeral + ' O que já gravou ficou gravado e não duplica se importar de novo. Veja o relatório baixado.');
+    toast('Importação JSON parou: ' + relatorio.erroGeral, true);
+  }finally{
+    estado.importando = false;
+    renderCatalog(); renderMissing(); updateStats();
+  }
+}
 function toggleEsgotado(id){
   const p = findProduct(id); if(!p) return;
   p.esgotado = !p.esgotado; p.editado = true;
@@ -9503,6 +9970,10 @@ document.addEventListener('click', e => {
     case 'import-products': importProducts(); break;
     case 'confirm-import-products': confirmImportProducts(); break;
     case 'cancel-import-products': cancelImportProducts(); break;
+    case 'confirm-import-json': confirmImportJson(); break;
+    case 'cancel-import-json': cancelImportJson(); break;
+    case 'download-import-json-relatorio': if(importJsonEstado && importJsonEstado.relatorio) importJsonBaixar('relatorio-importacao-json-' + importJsonCarimbo() + '.json', importJsonEstado.relatorio); break;
+    case 'download-import-json-backup': if(importJsonEstado && importJsonEstado.backup) importJsonBaixar('backup-smart-insert-antes-importacao-json-' + importJsonCarimbo() + '.json', importJsonEstado.backup); break;
     case 'confirm-batch-photos': confirmBatchPhotos(); break;
     case 'limpar-duplicados': limparDuplicados(); break;
     case 'cancel-batch-photos': cancelBatchPhotos(); break;
@@ -9724,6 +10195,7 @@ document.addEventListener('change', e => {
   else if(el.dataset.change === 'manual-qty') manualQty(Number(el.dataset.idx));
   else if(el.dataset.change === 'missing-file') useMissingFile(el, el.dataset.id);
   else if(el.dataset.change === 'import-list-file') importListFile(el);
+  else if(el.dataset.change === 'import-json-file') importJsonArquivosSelecionados(el);
   else if(el.dataset.change === 'batch-photos-file') batchPhotosSelected(el);
   else if(el.dataset.change === 'draft-photo-file') useDraftPhotoFile(el, el.dataset.id);
   else if(el.dataset.change === 'logo-file') useLogoFile(el);
@@ -9899,7 +10371,7 @@ window.addEventListener('hashchange', () => {
     navigate('painel', {push: false});
   }
 });
-window.__si = {produtoChave, embalagemChave, produtoDuplicadoDe, gruposDuplicados, limparDuplicados, renderDuplicados, selecaoDuplicados, onDupItemChange, parsePaste, parseImportLine, parseImportList, matchBatchPhoto, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, precoCaixaEfetivo, orderRecordItems, validFuncionamento, validBloqueios, slotsDoDia, validateBackup, parseBloqueioLine, bloqueioRange, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
+window.__si = {produtoChave, embalagemChave, produtoDuplicadoDe, gruposDuplicados, limparDuplicados, renderDuplicados, selecaoDuplicados, onDupItemChange, parsePaste, parseImportLine, parseImportList, matchBatchPhoto, analisarImportacaoJson, importJsonLocalId, buildOrderMessage, money, parseBRL, unb64url, b64url, buildQuoteDataV2, decodeQuote, sellerLogo, validLogo, openLightbox, closeLightbox, INSTRUCAO, get db(){ return db; }, get draft(){ return draft; }, CATALOGO, navigate, goBack, metricPrice, validUnidadesCaixa, validValidadeProduto, formatValidade, validadeFromLink, validadeToLink, mensagemCliente, mensagemCatalogo, mensagemPromocao, catalogoInstrucao, itemMode, setItemMode, servicoSettings, buildCatalogoData, decodeCatalogo, mensagemCliente, precoCaixaEfetivo, orderRecordItems, validFuncionamento, validBloqueios, slotsDoDia, validateBackup, parseBloqueioLine, bloqueioRange, INSTRUCAO_CATALOGO, INSTRUCAO_PROMOCAO, temaAtual, THEMES, renderPersonalizar, selectTheme, applyCustomerTheme, get currentPage(){ return currentPage; },
 sbConfig, sbReady, sbLogin, sbSync, sbPush, sbPull, sbEnsureToken, sbLocalVazia, saveDb, testConnection, migrateToCloud, doLogin, doLogout, showLogin, showAdmin, previaMarcaAtiva, workerPreviaUrl,
 sbSignup, ensureProfile, sbCheckBlocked, isDiogo, renderAdmin, renderAdminTab, doSignup, doRecover, doResetPassword, handleAuthHash, setLoginMode, loginSubmit, adminToggle, renderProfileBanner,
 buildCatalogoData, decodeCatalogo, catalogoUrl, catalogoInstrucao, findCatalogo, findPromocao, createCatalogo, createPromocao, renderCatalogos, renderPromocoes, validCatalogos, validPromocoes, catalogoLinkCurto, shortCode, shortUrl, saveShortLink, shortLinkFor, fetchShortLink, loadShortLink, showQuoteCustomer, showCustomerError, generateLink, quoteUrl, quoteUrlComPrevia,
