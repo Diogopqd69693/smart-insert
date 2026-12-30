@@ -8475,7 +8475,7 @@ function loadCustomer(){
     return false;
   }
 }
-const MAX_ITENS_CATALOGO = 1000;
+const MAX_ITENS_CATALOGO = 6000; /* ION Diogo: catalogo geral >1000 (2026-12-30) */
 function decodeCatalogo(raw, tipo){
   const data = unb64url(raw);
   if(!data || typeof data !== 'object' || data.v !== 1 || data.k !== tipo) throw new Error('invalid');
