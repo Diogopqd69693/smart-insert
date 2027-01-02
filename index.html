@@ -25,15 +25,15 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Smart Insert","applicationCategory":"BusinessApplication","operatingSystem":"Web","url":"https://diogopqd69693.github.io/smart-insert/","description":"Aplicativo de cotações, catálogos, promoções, pedidos e agendamentos pelo WhatsApp para vendedores de produtos e serviços.","inLanguage":"pt-BR","author":{"@type":"Organization","name":"DIOGO SILVA BAPTISTA","identifier":"42.906.916/0001-55"}}</script>
 <style>
 :root{
-  --ink:#1d1d1f; --ink-soft:#424245; --muted:#6e6e73; --line:#d2d2d7; --line-soft:#e8e8ed;
-  --bg:#f5f5f7; --card:#ffffff; --brand:#0066cc; --brand-dark:#0055aa; --brand-soft:#e8f1fc;
-  --accent:#0066cc; --accent-ink:#0066cc; --accent-soft:#e8f1fc;
-  --green:#1e7a4c; --green-dark:#14603b; --green-soft:#e6f4ec;
+  --ink:#17211b; --ink-soft:#33413a; --muted:#4c5a52; --line:#e3d5c8; --line-soft:#f0e6dc;
+  --bg:#fffaf6; --card:#ffffff; --brand:#0b6b38; --brand-dark:#084f2a; --brand-soft:#e6f4ec;
+  --accent:#c73e2a; --accent-ink:#b23420; --accent-soft:#ffe9e2;
+  --green:#0b6b38; --green-dark:#084f2a; --green-soft:#e6f4ec;
   --red:#b3261e; --red-soft:#fdecea; --amber-soft:#fff6e0;
-  --radius:14px; --radius-sm:10px; --radius-lg:20px;
-  --shadow:0 1px 2px rgba(16,42,67,.07),0 4px 16px rgba(16,42,67,.06);
-  --shadow-lg:0 10px 30px rgba(16,42,67,.16);
-  --ring:rgba(0,102,204,.18);
+  --radius:16px; --radius-sm:12px; --radius-lg:22px;
+  --shadow:0 1px 2px rgba(23,33,27,.06),0 6px 20px rgba(23,33,27,.07);
+  --shadow-lg:0 12px 32px rgba(23,33,27,.16);
+  --ring:rgba(11,107,56,.20);
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -396,6 +396,21 @@ body{font-size:16px;letter-spacing:-.01em}
   .qr-cartaz canvas{width:150mm;max-width:150mm;margin:8mm auto 6mm}
   .qr-url{font-size:13pt}
 }
+/* Rodada 108 — paleta da página de venda nova no aplicativo:
+   fundo quente claro, verde WhatsApp na ação, coral acessível no
+   destaque. Só estilo: nenhum fluxo, dado ou regra muda. O tema da
+   página do cliente continua o escolhido pelo vendedor. */
+:root{--ink-soft:#33413a;--shadow:0 2px 12px rgba(23,33,27,.07);--shadow-lg:0 10px 30px rgba(23,33,27,.14);--radius-lg:20px}
+body{background:linear-gradient(180deg,#fff3ea 0,var(--bg) 340px)}
+.topbar{background:color-mix(in srgb,var(--card) 90%,transparent);border-bottom:1px solid var(--line-soft)}
+.tab{background:#f6ece3;color:var(--ink-soft)}
+.tab.active{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 6px 16px rgba(11,107,56,.30)}
+.btn{background:var(--brand);box-shadow:0 8px 20px rgba(11,107,56,.26)}
+.btn.secondary{background:var(--brand-soft);color:var(--brand-dark);box-shadow:none}
+.btn.ghost{background:var(--card);color:var(--ink);box-shadow:none}
+.panel{border:1px solid var(--line-soft)}
+.eyebrow{color:var(--accent-ink)}
+.search,.field input,.field textarea,.field select{background:#fdf4ec}
 </style>
 </head>
 <body>
@@ -1348,6 +1363,7 @@ function removeLogo(){
 const INSTRUCAO = 'Olá! Segue sua cotação. Para pedir é simples: 1) Clique no link abaixo; 2) Toque na foto de um produto para ampliar e ver melhor; 3) Digite a quantidade de cada produto que você quer; 4) Confira o total e toque em Enviar pedido no WhatsApp. Qualquer dúvida, me chama aqui.';
 const THEMES = {
   azul: {nome: 'Azul Confiança', desc: 'Limpo e profissional, combina com tudo', brand: '#0066cc', brandDark: '#0055aa', accent: '#0066cc', accentInk: '#0066cc', green: '#1e7a4c', greenDark: '#14603b', bg: '#f5f5f7', card: '#ffffff', ink: '#1d1d1f', muted: '#5f5f66', line: '#d2d2d7', lineSoft: '#e8e8ed'},
+  venda: {nome: 'Smart Insert', desc: 'A cara nova: verde WhatsApp e coral, igual à página de venda', brand: '#0b6b38', brandDark: '#084f2a', accent: '#c73e2a', accentInk: '#b23420', green: '#0b6b38', greenDark: '#084f2a', bg: '#fffaf6', card: '#ffffff', ink: '#17211b', muted: '#4c5a52', line: '#e3d5c8', lineSoft: '#f0e6dc'},
   vermelho: {nome: 'Vermelho Apetite', desc: 'Abre o apetite: comida e promoções', brand: '#b3261e', brandDark: '#8f1d16', accent: '#c2410c', accentInk: '#9a3412', green: '#1e7a4c', greenDark: '#14603b', bg: '#fdf3f2', card: '#ffffff', ink: '#2b1a1a', muted: '#6b5757', line: '#e8d5d3', lineSoft: '#f0e3e1'},
   verde: {nome: 'Verde Frescor', desc: 'Natural e saudável: hortifruti e bem-estar', brand: '#14603b', brandDark: '#0d4a2c', accent: '#c2410c', accentInk: '#9a3412', green: '#1e7a4c', greenDark: '#14603b', bg: '#f2f7f3', card: '#ffffff', ink: '#1a2a1f', muted: '#54655a', line: '#d5e3da', lineSoft: '#e3ebe5'},
   roxo: {nome: 'Roxo Criativo', desc: 'Beleza, moda e serviços com estilo', brand: '#6d28d9', brandDark: '#5b21b6', accent: '#be185d', accentInk: '#9d174d', green: '#1e7a4c', greenDark: '#14603b', bg: '#f7f3fc', card: '#ffffff', ink: '#241733', muted: '#655a75', line: '#ddd2ee', lineSoft: '#eae2f6'},
