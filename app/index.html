@@ -425,6 +425,7 @@ body{background:linear-gradient(180deg,#fff3ea 0,var(--bg) 340px)}
       <div id="signup-fields" class="hidden">
         <div class="field"><label for="signup-business">Nome da empresa</label><input id="signup-business" type="text" autocomplete="organization" placeholder="Ex.: Padaria da Maria"></div>
         <div class="field"><label for="signup-whatsapp">WhatsApp</label><input id="signup-whatsapp" type="tel" autocomplete="tel" placeholder="(21) 99999-9999"></div>
+        <label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0;min-height:44px"><input type="checkbox" id="signup-aceite" style="width:22px;height:22px;margin-top:2px;flex:none"><span class="small">Li e aceito os <a href="../termos/" target="_blank" rel="noopener">Termos de Uso</a> e a <a href="../privacidade/" target="_blank" rel="noopener">Política de Privacidade</a> (versão 1, 02/01/2027).</span></label>
       </div>
       <div id="recover-fields" class="hidden">
         <div class="field"><label for="recover-email">E-mail da conta</label><input id="recover-email" type="email" autocomplete="username" placeholder="seu@email.com"></div>
@@ -436,7 +437,7 @@ body{background:linear-gradient(180deg,#fff3ea 0,var(--bg) 340px)}
       <div class="btn-row"><button class="btn" id="login-submit" data-action="login-submit">Entrar</button></div>
       <p class="small muted" style="margin:16px 0 0"><span id="login-mode-signup">Ainda não tem conta? <button type="button" class="btn ghost small" data-action="show-signup">Criar conta</button></span> <span id="login-mode-login" class="hidden">Já tem conta? <button type="button" class="btn ghost small" data-action="show-login-form">Entrar</button></span> <span id="login-forgot"><button type="button" class="btn ghost small" data-action="show-recover">Esqueci a senha</button></span></p>
       <p class="small muted" style="margin:16px 0 0">Sem internet ou sem acesso ao banco? <button type="button" class="btn ghost small" data-action="local-only">Continuar só neste aparelho, sem sincronizar</button></p>
-      <p class="small muted" style="margin:8px 0 0">Ao criar a conta, você concorda com os <button type="button" class="btn ghost small" data-action="termos">Termos de uso e privacidade</button>.</p>
+      <p class="small muted" style="margin:8px 0 0"><a href="../termos/" target="_blank" rel="noopener">Termos de Uso</a> · <a href="../privacidade/" target="_blank" rel="noopener">Política de Privacidade</a></p>
     </div>
   </div>
 </div>
@@ -794,7 +795,7 @@ body{background:linear-gradient(180deg,#fff3ea 0,var(--bg) 340px)}
     <div class="field" style="margin-top:16px"><span class="lbl">Privacidade e conta</span>
       <span class="small muted">Termos e privacidade valem para a sua conta. Excluir a conta apaga seus dados do servidor e deste aparelho, sem volta — baixe a cópia antes, se quiser guardar.</span>
       <div class="btn-row" style="margin-top:8px">
-        <button class="btn secondary small" data-action="termos">Termos de uso e privacidade</button>
+        <button class="btn secondary small" data-action="termos">Resumo dos termos</button><a class="btn secondary small" href="../termos/" target="_blank" rel="noopener">Termos de Uso</a><a class="btn secondary small" href="../privacidade/" target="_blank" rel="noopener">Privacidade</a>
         <span id="delete-account-slot"></span>
       </div>
     </div>
@@ -4228,11 +4229,14 @@ async function doSignup(){
   if(emailDescartavel(email)){ loginShowError('Esse e-mail é temporário/descartável e não pode criar conta. Use um e-mail de verdade, como Gmail, Hotmail ou o da sua empresa — é ele que guarda o acesso à sua conta e à degustação.'); return; }
   if(pw.length < 6){ loginShowError('A senha precisa ter pelo menos 6 caracteres.'); return; }
   if(wa.length < 10){ loginShowError('Informe um WhatsApp válido com DDD.'); return; }
+  const aceiteChk = $('#signup-aceite');
+  if(!aceiteChk || !aceiteChk.checked){ loginShowError('Para criar a conta, marque que leu e aceita os Termos de Uso e a Política de Privacidade.'); if(aceiteChk) aceiteChk.focus(); return; }
   const tinhaDadosLocais = !sbLocalVazia();
   if(tinhaDadosLocais && !confirm('Este aparelho já tem dados salvos (produtos, clientes ou cotações). Criar uma conta nova começa do zero neste aparelho — uma cópia de segurança dos dados atuais será guardada automaticamente. Continuar?')) return;
   try{
     const sess = await sbSignup(email, pw, business, wa);
     if(!sess){
+      try{ localStorage.setItem(KEY + '.aceitePendente', TERMOS_VERSAO); }catch(e){}
       loginShowError('Conta criada! Abra o e-mail de confirmação e clique no link para entrar.', true);
       toast('Conta criada! Confira o e-mail de confirmação.');
       return;
@@ -4250,6 +4254,7 @@ async function doSignup(){
     sbStampOwner();
     saveDb();
     await ensureProfile(email, business, wa);
+    await registrarAceiteTermos();
     showAdmin();
     toast('Conta criada. Bem-vindo ao Smart Insert!');
     sbSync();
@@ -5015,8 +5020,8 @@ function renderCatalog(){
   renderRemoved(); renderDuplicados();
 }
 function loadMore(){ catalogShown += BATCH; renderCatalog(); }
-const TERMOS_VERSAO = '2026-12-21';
-const APP_VERSAO = '2026-12-15';
+const TERMOS_VERSAO = '2027-01-02';
+const APP_VERSAO = '2027-01-02';
 /* Texto canônico dos termos/privacidade exibidos em showTermos(): é dele
    que sai o hash gravado no aceite do servidor. Mudou o texto da tela,
    mude aqui e suba a TERMOS_VERSAO. */
@@ -5028,7 +5033,7 @@ const TERMOS_TEXTO = [
   'Dados dos clientes do vendedor: nome e WhatsApp que o vendedor cadastra, e o nome que o cliente informa na página do pedido, ficam na conta do vendedor. O vendedor é responsável por usar esses dados conforme a LGPD.',
   'Compartilhamento: dados não são vendidos. A página do cliente abre sem login para quem tem o link; trate o link como documento da cotação.',
   'Cópia e exclusão: em Personalizar, "Baixar meus dados" exporta tudo e "Excluir minha conta e meus dados" apaga a conta e os dados do servidor e do aparelho.',
-  'Fornecedor: Smart Insert, CNPJ 42.906.916/0001-55. Canal de privacidade e direitos do titular: pelo WhatsApp de suporte informado na venda.',
+  'Fornecedor: DIOGO SILVA BAPTISTA (Empresário Individual), CNPJ 42.906.916/0001-55. Termos de Uso completos em smartinsert.com.br/termos e Política de Privacidade em smartinsert.com.br/privacidade (versão 1, 02/01/2027). Canal de privacidade e direitos do titular: WhatsApp (21) 96495-1774.',
   'Disponibilidade: o serviço pode passar por manutenção e ajustes. Links antigos podem deixar de abrir se forem desativados pelo vendedor.'
 ].join('\n');
 async function sha256Hex(texto){
@@ -5103,6 +5108,20 @@ async function pedirAceiteTermos(){
     if(a && !a.servidor && !aceiteServidorTentado[uid]){ aceiteServidorTentado[uid] = true; registrarAceiteTermos(); }
     return;
   }
+  /* Aceite marcado no cadastro, conta confirmada por e-mail depois:
+     registra agora, sem pedir de novo. */
+  try{
+    if(localStorage.getItem(KEY + '.aceitePendente') === TERMOS_VERSAO){
+      localStorage.removeItem(KEY + '.aceitePendente');
+      registrarAceiteTermos();
+      return;
+    }
+  }catch(e){}
+  /* Quem já tinha conta e aceitou a versão anterior não é travado
+     retroativamente nesta rodada; o aceite novo é pedido no cadastro
+     e numa próxima mudança material, com aviso. */
+  const aceiteAntigo = aceitesLocais()[uid] || (db.settings && db.settings.aceiteTermos && db.settings.aceiteTermos.usuario === uid ? db.settings.aceiteTermos : null);
+  if(aceiteAntigo && aceiteAntigo.versao) return;
   /* Sem aceite neste aparelho: antes de pedir, confere uma vez se esta
      conta já aceitou em outro aparelho (aceites_termos é legível pelo
      próprio vendedor). Tabela ausente, sem rede ou demora: pede o
@@ -5131,7 +5150,8 @@ async function pedirAceiteTermos(){
   $('#modal-root').innerHTML =
     '<div class="modal-backdrop"><div class="modal"><h2>Termos de uso e privacidade</h2>' +
     '<p class="small">Para continuar usando o Smart Insert, leia e aceite os termos atualizados (versão ' + TERMOS_VERSAO + '). Resumo: você é responsável por preços, condições e imagens que cadastra; seus dados e os dos seus clientes servem só para o funcionamento da conta; você pode baixar ou excluir seus dados em Personalizar.</p>' +
-    '<div class="modal-actions"><button class="btn secondary" data-action="termos">Ler os termos</button>' +
+    '<p class="small"><a href="../termos/" target="_blank" rel="noopener">Termos de Uso completos</a> · <a href="../privacidade/" target="_blank" rel="noopener">Política de Privacidade</a></p>' +
+    '<div class="modal-actions"><button class="btn secondary" data-action="termos">Ler o resumo</button>' +
     '<button class="btn" data-action="aceitar-termos">Li e aceito</button></div></div></div>';
   enhanceModal();
   if(!overlayOpen) pushOverlayState('modal');
