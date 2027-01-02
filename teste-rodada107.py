@@ -7,7 +7,7 @@ Conta fictícia logada com Supabase mockado nas rotas. Não publica."""
 import sys, json, base64, hashlib, time
 sys.path.insert(0, '/home/hatch/.local/lib/python3.12/site-packages')
 from playwright.sync_api import sync_playwright
-URL = 'file:///home/hatch/workspace/smart-insert/index.html'
+URL = 'file:///home/hatch/workspace/smart-insert/app/index.html'
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')
 # JPEG mínimo válido o bastante p/ blob image/jpeg (conteúdo não é decodificado no upload)
 JPG = base64.b64decode('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwcJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==')
